@@ -1,7 +1,7 @@
 # Biashara Kidigit — Project 2: Super Admin, Plans & Subscriptions
 
 **Date:** 2026-11-27
-**Status:** Draft for approval
+**Status:** Approved 2026-11-27
 **Builds on:** `2026-11-26-multi-tenant-saas-design.md` (Part A decisions) and Project 1. Project 1 is live, and Railway deploys from `feature/multi-tenant-foundation`.
 
 ## Intent
@@ -217,7 +217,7 @@ While impersonating, the read-only and grace rules apply exactly as for the real
 
 The migration (additive) sets:
 - plan **Professional**
-- `owner_name` from a value the user provides before deploy (placeholder until then: `Hair & Beauty Owner`)
+- `owner_name` **`SmartOne Company`**
 - one `subscription` entry:
   - annual, period 2026-11-26 to 2027-11-25
   - amount 862,500 (the annual price)
