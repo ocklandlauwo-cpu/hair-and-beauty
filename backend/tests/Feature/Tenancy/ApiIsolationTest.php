@@ -40,11 +40,27 @@ it('returns 404 for another business product and sale', function () {
     $this->getJson("/api/v1/expenses/{$this->f['expenseId']}")->assertNotFound();
 });
 
-it('does not list another business data', function () {
-    foreach (['products', 'categories', 'locations', 'expenses', 'news', 'clients', 'sales'] as $path) {
-        $response = $this->getJson("/api/v1/{$path}?per_page=500")->assertOk();
-        expect($response->getContent())->not->toContain($this->f['tag'], "leak in /{$path}");
+it('does not list another business data, while B admin sees it', function () {
+    $paths = ['products', 'categories', 'locations', 'expenses', 'news', 'clients', 'sales'];
+    $bAdmin = $this->f['admin'];
+
+    // Positive control: B's own admin sees B's data on every endpoint.
+    Sanctum::actingAs($bAdmin);
+    foreach ($paths as $path) {
+        $response = BusinessContext::run($this->f['business'], fn () => $this->getJson("/api/v1/{$path}?per_page=500")->assertOk());
+        expect(str_contains($response->getContent(), $this->f['tag']))->toBeTrue("B admin should see its data in /{$path}");
     }
+    $sales = BusinessContext::run($this->f['business'], fn () => $this->getJson('/api/v1/sales')->assertOk());
+    expect(collect($sales->json('data'))->pluck('id')->all())->toContain($this->f['saleId']);
+
+    // Business 1 admin sees none of it.
+    Sanctum::actingAs(User::factory()->admin()->create());
+    foreach ($paths as $path) {
+        $response = $this->getJson("/api/v1/{$path}?per_page=500")->assertOk();
+        expect(str_contains($response->getContent(), $this->f['tag']))->toBeFalse("leak in /{$path}");
+    }
+    $sales = $this->getJson('/api/v1/sales')->assertOk();
+    expect(collect($sales->json('data'))->pluck('id')->all())->not->toContain($this->f['saleId']);
 });
 
 it('cannot update or delete another business product', function () {
@@ -54,6 +70,7 @@ it('cannot update or delete another business product', function () {
 
     BusinessContext::run($this->f['business'], function () {
         expect(DB::table('products')->where('id', $this->f['prodId'])->value('name'))->toBe("{$this->f['tag']}Prod")
+            ->and(DB::table('products')->where('id', $this->f['prodId'])->exists())->toBeTrue()
             ->and(DB::table('clients')->where('id', $this->f['clientId'])->value('name'))->toBe("{$this->f['tag']}Client");
     });
 });
@@ -76,4 +93,22 @@ it('rejects creating or updating a user with another business location', functio
     $own = User::factory()->seller()->create();
     $this->putJson("/api/v1/users/{$own->id}", ['location_id' => $this->f['locId']])
         ->assertStatus(422)->assertJsonValidationErrors('location_id');
+});
+
+it('rejects a sale of another business product at an own location', function () {
+    $ownLoc = DB::table('locations')->insertGetId(['name' => 'OwnLoc'.uniqid(), 'type' => 'shop', 'geofence_radius_m' => 100, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+
+    $this->postJson('/api/v1/sales', [
+        'location_id' => $ownLoc,
+        'payment_method' => 'nmb',
+        'sale_date' => today()->toDateString(),
+        'items' => [['product_id' => $this->f['prodId'], 'quantity' => 1]],
+    ])->assertStatus(422)->assertJsonValidationErrors('items.0.product_id');
+});
+
+it('rejects an expense at another business location', function () {
+    $this->postJson('/api/v1/expenses', [
+        'location_id' => $this->f['locId'], 'category' => 'rent', 'amount' => 100,
+        'expense_date' => today()->toDateString(),
+    ])->assertStatus(422)->assertJsonValidationErrors('location_id');
 });
