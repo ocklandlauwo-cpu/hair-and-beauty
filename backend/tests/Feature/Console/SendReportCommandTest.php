@@ -35,3 +35,36 @@ it('send-weekly --dry-run does not send mail', function () {
 
     Mail::assertNothingSent();
 });
+
+it('send-weekly runs per business and mails only that business admins', function () {
+    Mail::fake();
+
+    $b = \App\Models\Business::create(['name' => 'Biz B', 'slug' => 'biz-b-'.uniqid(), 'industry' => 'retail']);
+    $a1 = User::factory()->admin()->create(['email' => 'a1-'.uniqid().'@test.com', 'is_active' => true]);
+    $bAdmin = User::factory()->admin()->create(['email' => 'b-'.uniqid().'@test.com', 'is_active' => true, 'business_id' => $b->id]);
+
+    $this->artisan('reports:send-weekly')
+        ->expectsOutputToContain('Biz B: weekly report sent to 1 admin(s).')
+        ->assertSuccessful();
+
+    $b1Ids = User::withoutGlobalScopes()->where('business_id', 1)->where('role', 'admin')->where('is_active', true)->pluck('email');
+
+    // Every business-1 admin got exactly one mail; the B admin got exactly one.
+    foreach ($b1Ids as $email) {
+        Mail::assertSent(WeeklyReportMail::class, fn ($m) => $m->hasTo($email), 1);
+    }
+    Mail::assertSent(WeeklyReportMail::class, fn ($m) => $m->hasTo($bAdmin->email) && $m->adminName === $bAdmin->name, 1);
+    Mail::assertSent(WeeklyReportMail::class, $b1Ids->count() + 1);
+    expect(\App\Support\BusinessContext::id())->toBe(1);
+});
+
+it('send-monthly --dry-run names each business', function () {
+    Mail::fake();
+    $b = \App\Models\Business::create(['name' => 'Biz C', 'slug' => 'biz-c-'.uniqid(), 'industry' => 'retail']);
+
+    $this->artisan('reports:send-monthly --dry-run')
+        ->expectsOutputToContain('Biz C: would send monthly report')
+        ->assertSuccessful();
+
+    Mail::assertNothingSent();
+});

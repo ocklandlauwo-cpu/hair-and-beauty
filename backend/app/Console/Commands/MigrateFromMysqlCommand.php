@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\BusinessContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -43,13 +44,23 @@ class MigrateFromMysqlCommand extends Command
             return Command::FAILURE;
         }
 
-        $this->migrateLocations($dry);
-        $this->migrateCategories($dry);
-        $this->migrateProducts($dry);
-        $this->migrateUsers($dry);
-        $this->migrateClients($dry);
-        $this->migratePurchases($dry);
-        $this->migrateSales($dry);
+        // Legacy data belongs to the Hair & Beauty business (id 1). The import writes through
+        // pgsql_owner, so the business GUC (read by the business_id column default) is set there too.
+        BusinessContext::run(1, function () use ($dry) {
+            $this->pg()->statement("SELECT set_config('app.business_id', '1', false)");
+
+            try {
+                $this->migrateLocations($dry);
+                $this->migrateCategories($dry);
+                $this->migrateProducts($dry);
+                $this->migrateUsers($dry);
+                $this->migrateClients($dry);
+                $this->migratePurchases($dry);
+                $this->migrateSales($dry);
+            } finally {
+                $this->pg()->unprepared('RESET app.business_id');
+            }
+        });
 
         $this->newLine();
         $this->info($dry ? '[DRY RUN] Preview complete — no data was written.' : 'Migration complete.');
