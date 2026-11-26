@@ -1,7 +1,9 @@
-import { createBrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, Navigate } from 'react-router-dom'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import RoleRoute from '@/components/RoleRoute'
 import AppLayout from '@/components/layout/AppLayout'
+import PlatformLayout from '@/components/layout/PlatformLayout'
+import BusinessesPage from '@/pages/platform/BusinessesPage'
 import LoginPage from '@/pages/auth/LoginPage'
 import DashboardPage from '@/pages/DashboardPage'
 import ProductsPage from '@/pages/ProductsPage'
@@ -35,12 +37,32 @@ import SaloonToolsPage from '@/pages/SaloonToolsPage'
 
 export const router = createBrowserRouter([
   {
-    path: '/login',
+    path: '/biashara-kidigit',
     element: <LoginPage />,
+  },
+  {
+    path: '/login',
+    element: <Navigate to="/biashara-kidigit" replace />,
   },
   {
     element: <ProtectedRoute />,
     children: [
+      {
+        element: <RoleRoute allow={['super_admin']} />,
+        children: [
+          {
+            path: '/platform',
+            element: <PlatformLayout />,
+            children: [
+              { index: true, element: <Navigate to="/platform/businesses" replace /> },
+              { path: 'businesses', element: <BusinessesPage /> },
+            ],
+          },
+        ],
+      },
+      {
+        element: <RoleRoute allow={['admin', 'store_keeper', 'seller']} redirectTo="/platform/businesses" />,
+        children: [
       {
         path: '/',
         element: <AppLayout />,
@@ -94,6 +116,8 @@ export const router = createBrowserRouter([
               { path: 'sales/new', element: <NewSalePage /> },
             ],
           },
+        ],
+      },
         ],
       },
     ],

@@ -1,4 +1,4 @@
-export type Role = 'admin' | 'store_keeper' | 'seller'
+export type Role = 'admin' | 'store_keeper' | 'seller' | 'super_admin'
 
 export interface User {
   id: number
@@ -8,6 +8,7 @@ export interface User {
   role: Role
   location_id: number | null
   is_active: boolean
+  business?: { id: number; name: string } | null
   created_at: string
   updated_at: string
 }

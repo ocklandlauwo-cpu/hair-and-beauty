@@ -19,7 +19,7 @@ export default function AppLayout() {
     setShowWarning(false)
     try { await authApi.logout() } catch { /* ignore — token may already be invalid */ }
     logout()
-    navigate('/login', { replace: true })
+    navigate('/biashara-kidigit', { replace: true })
   }, [logout, navigate])
 
   const { reset } = useIdleTimer(onWarn, onTimeout)

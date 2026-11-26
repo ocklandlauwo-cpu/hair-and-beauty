@@ -2,7 +2,7 @@ import api from '@/lib/axios'
 import type { ApiResponse, User } from '@/types'
 
 export interface LoginPayload {
-  email: string
+  login: string
   password: string
 }
 

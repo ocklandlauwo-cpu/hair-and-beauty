@@ -16,7 +16,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
   const handleLogout = async () => {
     try { await authApi.logout() } catch { /* ignore */ }
     logout()
-    navigate('/login', { replace: true })
+    navigate('/biashara-kidigit', { replace: true })
   }
 
   return (
@@ -34,6 +34,9 @@ export default function Header({ onMenuClick }: HeaderProps) {
         {user && <PendingDistributionsBell />}
         {user && (
           <div className="flex items-center gap-2 min-w-0">
+            {user.business && (
+              <span className="hidden md:block text-sm font-semibold text-primary-900 truncate">{user.business.name}</span>
+            )}
             <span className="hidden sm:block text-sm font-medium text-gray-700 truncate">{user.name}</span>
             <span className="rounded-full bg-primary-50 px-2.5 py-0.5 text-xs font-semibold text-primary-700 capitalize whitespace-nowrap">
               {user.role.replace('_', ' ')}

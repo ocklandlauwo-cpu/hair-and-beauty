@@ -3,5 +3,5 @@ import { useAuth } from '@/contexts/AuthContext'
 
 export default function ProtectedRoute() {
   const { isAuthenticated } = useAuth()
-  return isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />
+  return isAuthenticated ? <Outlet /> : <Navigate to="/biashara-kidigit" replace />
 }

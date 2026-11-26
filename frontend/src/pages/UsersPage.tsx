@@ -62,7 +62,7 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
           email:       user.email,
           phone:       user.phone ?? '',
           password:    '',
-          role:        user.role,
+          role:        user.role as FormValues['role'],
           location_id: user.location_id,
           is_active:   user.is_active,
         }
