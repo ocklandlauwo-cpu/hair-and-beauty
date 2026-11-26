@@ -352,7 +352,8 @@ final class MultiTenantMigrationChecks
             FROM pg_constraint
             WHERE contype = 'f'
               AND conrelid = 'public.users'::regclass
-              AND confrelid <> 'public.businesses'::regclass
+              -- to_regclass: the preflight runs before 090000 creates businesses.
+              AND confrelid IS DISTINCT FROM to_regclass('public.businesses')
         "))->pluck('def', 'conname');
 
         if ($live->all() === [self::USER_LOCATION_FK => self::USER_LOCATION_FK_ORIGINAL]) {

@@ -127,3 +127,29 @@ test('the email migration stops with a readable list before changing anything', 
             ->and($migration->canonicalizeEmails($owner))->toBe(0);
     });
 });
+
+/**
+ * The preflight runs before 090000 creates businesses. Simulate that by renaming the table
+ * inside a rolled-back owner transaction (FKs follow the table by OID, nothing else changes),
+ * then run every check: none may reference a relation that does not exist yet.
+ */
+test('preflight checks run when the businesses table does not exist yet', function () {
+    $owner = DB::connection('pgsql_owner');
+    $owner->beginTransaction();
+
+    try {
+        $owner->statement("SET LOCAL lock_timeout = '5s'");
+        $owner->statement('ALTER TABLE businesses RENAME TO businesses_preflight_hidden');
+        expect($owner->selectOne("SELECT to_regclass('public.businesses') AS r")->r)->toBeNull();
+
+        $problems = Checks::preflightProblems($owner, []);
+        // Only schema problems (dev schema is migrated); crucially no SQL error was raised.
+        expect(implode("\n", $problems))->toContain('Foreign keys from users differ from what this migration expects');
+
+        expect(Checks::userLocationForeignKeyProblem($owner))->toBeString();
+    } finally {
+        $owner->rollBack();
+    }
+
+    expect($owner->selectOne("SELECT to_regclass('public.businesses') AS r")->r)->toBe('businesses');
+});
