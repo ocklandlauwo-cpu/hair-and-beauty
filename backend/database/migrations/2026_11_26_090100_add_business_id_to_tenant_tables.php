@@ -75,6 +75,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Fails once two businesses share a category name or product SKU (global uniques cannot be restored).
         $db = $this->db();
 
         $db->transaction(function () use ($db) {

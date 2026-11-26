@@ -56,7 +56,59 @@ test('cannot insert a row for another business', function () {
 
     expect(fn () => DB::transaction(fn () => DB::table('categories')->insert([
         'name' => 'Foreign'.uniqid(), 'business_id' => $b->id, 'created_at' => now(), 'updated_at' => now(),
-    ])))->toThrow(QueryException::class);
+    ])))->toThrow(QueryException::class, 'row-level security');
+});
+
+test('cannot update or delete another business row', function () {
+    $b = otherBusiness();
+    $f = BusinessContext::run($b, fn () => seedTenantFixtures());
+
+    $updated = DB::update('UPDATE categories SET name = ? WHERE id = ?', ['Hijacked', $f['catId']]);
+    $deleted = DB::delete('DELETE FROM products WHERE id = ?', [$f['prodId']]);
+    $deletedCat = DB::delete('DELETE FROM categories WHERE id = ?', [$f['catId']]);
+
+    expect($updated)->toBe(0)->and($deleted)->toBe(0)->and($deletedCat)->toBe(0);
+
+    BusinessContext::run($b, function () use ($f) {
+        expect(DB::table('categories')->where('id', $f['catId'])->value('name'))->toStartWith('TCat')
+            ->and(DB::table('products')->where('id', $f['prodId'])->exists())->toBeTrue();
+    });
+});
+
+test('cannot reference another business row through a foreign key', function () {
+    $b = otherBusiness();
+    $fb = BusinessContext::run($b, fn () => seedTenantFixtures());
+    $f1 = seedTenantFixtures();
+
+    // Sale in business 1 at business B's location.
+    expect(fn () => DB::transaction(fn () => DB::table('sales')->insert([
+        'location_id' => $fb['locId'], 'sold_by' => $f1['userId'], 'payment_method' => 'nmb',
+        'total_amount' => 100, 'discount_amount' => 0, 'sale_date' => today(), 'created_at' => now(), 'updated_at' => now(),
+    ])))->toThrow(QueryException::class, 'foreign key');
+
+    // Sale item in business 1 for business B's product.
+    expect(fn () => DB::transaction(fn () => DB::table('sale_items')->insert([
+        'sale_id' => $f1['saleId'], 'product_id' => $fb['prodId'], 'quantity' => 1, 'unit_price' => 150, 'unit_cost' => 50, 'price_tier' => 'retail',
+        'created_at' => now(),
+    ])))->toThrow(QueryException::class, 'foreign key');
+
+    // The same-business reference still works, and NULL optional FKs still pass.
+    DB::table('sale_items')->insert([
+        'sale_id' => $f1['saleId'], 'product_id' => $f1['prodId'], 'batch_id' => null, 'quantity' => 1, 'unit_price' => 150, 'unit_cost' => 50, 'price_tier' => 'retail',
+        'created_at' => now(),
+    ]);
+    expect(DB::table('sale_items')->where('sale_id', $f1['saleId'])->count())->toBe(1);
+});
+
+test('ON DELETE SET NULL clears only the reference column, not business_id', function () {
+    $f = seedTenantFixtures();
+    $clientId = DB::table('clients')->insertGetId(['name' => 'C'.uniqid(), 'phone' => '0700'.random_int(100000, 999999), 'location_id' => $f['locId'], 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('sales')->where('id', $f['saleId'])->update(['client_id' => $clientId]);
+
+    DB::table('clients')->where('id', $clientId)->delete();
+
+    $sale = DB::table('sales')->where('id', $f['saleId'])->first();
+    expect($sale->client_id)->toBeNull()->and((int) $sale->business_id)->toBe(1);
 });
 
 test('no context sees nothing', function () {
@@ -133,12 +185,12 @@ test('latest-cost trigger cannot touch another business product', function () {
     BusinessContext::run($b, function () use ($f1) {
         $f = seedTenantFixtures();
         $purchaseId = DB::table('purchases')->insertGetId(['purchased_by' => $f['userId'], 'purchase_date' => today(), 'created_at' => now(), 'updated_at' => now()]);
-        // FK checks bypass RLS, so B can reference business 1's product id; the
-        // SECURITY DEFINER trigger must still not update it.
-        DB::table('purchase_items')->insert([
+        // The composite FK rejects business 1's product id. The SECURITY DEFINER trigger
+        // also filters on NEW.business_id as defence in depth.
+        expect(fn () => DB::transaction(fn () => DB::table('purchase_items')->insert([
             'purchase_id' => $purchaseId, 'product_id' => $f1['prodId'], 'quantity' => 1, 'unit_cost' => 999,
             'created_at' => now(), 'updated_at' => now(),
-        ]);
+        ])))->toThrow(QueryException::class, 'foreign key');
     });
 
     expect((float) DB::table('products')->where('id', $f1['prodId'])->value('latest_cost'))->toBe(10.0);
