@@ -56,9 +56,11 @@ test('every public table is either allowlisted or tenant-scoped', function () {
     }
 });
 
-test('every foreign key between two tenant tables includes business_id', function () {
+test('every foreign key from a tenant table to a tenant table or users includes business_id', function () {
     $tables = tenantTables();
     $list = "'".implode("','", $tables)."'";
+    // users is not RLS-scoped, but a tenant row must still only reference a user of its own business.
+    $parents = "'".implode("','", [...$tables, 'users'])."'";
 
     $fks = DB::connection('pgsql_owner')->select("
         SELECT c.conname, c.conrelid::regclass::text AS child, c.confrelid::regclass::text AS parent,
@@ -68,10 +70,11 @@ test('every foreign key between two tenant tables includes business_id', functio
         WHERE c.contype = 'f'
           AND c.connamespace = 'public'::regnamespace
           AND c.conrelid::regclass::text IN ({$list})
-          AND c.confrelid::regclass::text IN ({$list})
+          AND c.confrelid::regclass::text IN ({$parents})
     ");
 
     expect($fks)->not->toBeEmpty();
+    expect(collect($fks)->where('parent', 'users'))->not->toBeEmpty();
 
     foreach ($fks as $fk) {
         expect(str_contains($fk->child_cols, 'business_id') && str_contains($fk->parent_cols, 'business_id'))

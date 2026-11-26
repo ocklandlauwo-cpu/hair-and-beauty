@@ -57,7 +57,7 @@ it('phone is optional on create and can be added, changed and cleared on edit', 
     ])->assertCreated()->assertJsonPath('data.phone', null)->json('data.id');
 
     $this->putJson("/api/v1/users/{$id}", ['phone' => '+255 712 345 678'])
-        ->assertOk()->assertJsonPath('data.phone', '+255 712 345 678');
+        ->assertOk()->assertJsonPath('data.phone', '255712345678'); // stored normalized
 
     $this->putJson("/api/v1/users/{$id}", ['phone' => ''])
         ->assertOk()->assertJsonPath('data.phone', null);

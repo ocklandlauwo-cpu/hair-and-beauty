@@ -17,6 +17,7 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
+            'business_id' => 1,
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'password' => static::$password ??= Hash::make('password'),
@@ -31,6 +32,11 @@ class UserFactory extends Factory
     public function admin(): static
     {
         return $this->state(['role' => 'admin', 'location_id' => null]);
+    }
+
+    public function superAdmin(): static
+    {
+        return $this->state(['role' => 'super_admin', 'business_id' => null, 'location_id' => null]);
     }
 
     public function storeKeeper(): static
