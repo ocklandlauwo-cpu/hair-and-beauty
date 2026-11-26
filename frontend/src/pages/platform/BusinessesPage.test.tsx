@@ -23,4 +23,12 @@ describe('BusinessesPage', () => {
     expect(screen.getByText('beauty')).toBeInTheDocument()
     expect(screen.getByText('Active')).toBeInTheDocument()
   })
+
+  it('shows an error instead of an empty list when loading fails', async () => {
+    vi.mocked(platformApi.businesses).mockRejectedValue(new Error('Network Error'))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={qc}><BusinessesPage /></QueryClientProvider>)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load businesses.')
+    expect(screen.queryByText('No businesses found.')).not.toBeInTheDocument()
+  })
 })
