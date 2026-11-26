@@ -81,3 +81,24 @@ test('every foreign key from a tenant table to a tenant table or users includes 
             ->toBeTrue("FK [{$fk->conname}] {$fk->child} -> {$fk->parent} does not include business_id on both sides");
     }
 });
+
+test('every foreign key from users to a tenant table includes business_id', function () {
+    $list = "'".implode("','", tenantTables())."'";
+
+    $fks = DB::connection('pgsql_owner')->select("
+        SELECT c.conname, c.confrelid::regclass::text AS parent,
+            ARRAY(SELECT attname FROM pg_attribute WHERE attrelid = c.conrelid AND attnum = ANY (c.conkey))::text[] AS child_cols,
+            ARRAY(SELECT attname FROM pg_attribute WHERE attrelid = c.confrelid AND attnum = ANY (c.confkey))::text[] AS parent_cols
+        FROM pg_constraint c
+        WHERE c.contype = 'f'
+          AND c.conrelid = 'public.users'::regclass
+          AND c.confrelid::regclass::text IN ({$list})
+    ");
+
+    expect($fks)->not->toBeEmpty();
+
+    foreach ($fks as $fk) {
+        expect(str_contains($fk->child_cols, 'business_id') && str_contains($fk->parent_cols, 'business_id'))
+            ->toBeTrue("FK [{$fk->conname}] users -> {$fk->parent} does not include business_id on both sides");
+    }
+});

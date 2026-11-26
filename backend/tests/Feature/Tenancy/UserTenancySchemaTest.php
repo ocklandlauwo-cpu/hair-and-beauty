@@ -89,7 +89,13 @@ function withPreMigrationPhones(array $phones, callable $assert): void
     $owner->beginTransaction();
 
     try {
+        // The DDL below needs an ACCESS EXCLUSIVE lock on users. The owner connection is not
+        // part of the test's DatabaseTransactions transaction, so if the default connection
+        // held any lock on users (e.g. a query earlier in this test) this would wait forever.
+        // Fail fast instead of hanging the suite.
+        $owner->statement("SET LOCAL lock_timeout = '5s'");
         $owner->statement('ALTER TABLE users DROP CONSTRAINT users_phone_unique');
+        $owner->statement('ALTER TABLE users DROP CONSTRAINT users_phone_digits_check');
         $owner->table('users')->whereNotNull('phone')->update(['phone' => null]);
         foreach ($phones as $email => $phone) {
             $owner->table('users')->insert(['name' => $email, 'email' => $email, 'password' => 'x', 'role' => 'seller', 'is_active' => true, 'business_id' => 1, 'phone' => $phone]);
@@ -124,4 +130,25 @@ test('migration stops with a readable list when normalized phones collide', func
         // Nothing was merged or deleted.
         expect($owner->table('users')->where('email', 'like', '%@dup.test')->count())->toBe(4);
     });
+});
+
+test('a raw insert cannot store a formatted phone', function () {
+    expect(fn () => DB::transaction(fn () => DB::table('users')->insert([
+        'name' => 'Raw Phone', 'email' => uniqid().'@t.com', 'password' => 'x', 'role' => 'seller', 'is_active' => true, 'phone' => '0754 405 596',
+    ])))->toThrow(QueryException::class, 'users_phone_digits_check');
+});
+
+test('a user cannot be assigned to another business location', function () {
+    $b = Business::create(['name' => 'Other Biz', 'slug' => 'other-'.uniqid(), 'industry' => 'retail']);
+    $foreignLoc = BusinessContext::run($b, fn () => DB::table('locations')->insertGetId([
+        'name' => 'BLoc'.uniqid(), 'type' => 'shop', 'geofence_radius_m' => 100, 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+    ]));
+    $ownLoc = DB::table('locations')->insertGetId([
+        'name' => 'OLoc'.uniqid(), 'type' => 'shop', 'geofence_radius_m' => 100, 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    expect(fn () => DB::transaction(fn () => User::factory()->create(['location_id' => $foreignLoc])))
+        ->toThrow(QueryException::class, 'foreign key constraint "users_location_id_foreign"');
+
+    expect(User::factory()->create(['location_id' => $ownLoc])->fresh()->location_id)->toBe($ownLoc);
 });
