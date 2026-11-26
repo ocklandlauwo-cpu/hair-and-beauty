@@ -112,3 +112,13 @@ it('rejects an expense at another business location', function () {
         'expense_date' => today()->toDateString(),
     ])->assertStatus(422)->assertJsonValidationErrors('location_id');
 });
+
+it('does not count another business active users on the admin dashboard', function () {
+    expect($this->f['admin']->is_active)->toBeTrue();
+
+    $expected = DB::table('users')->where('business_id', 1)->where('is_active', true)->count();
+    $all = DB::table('users')->where('is_active', true)->count();
+    expect($all)->toBeGreaterThan($expected); // business B's active admin exists
+
+    $this->getJson('/api/v1/dashboard')->assertOk()->assertJsonPath('data.users.active', $expected);
+});

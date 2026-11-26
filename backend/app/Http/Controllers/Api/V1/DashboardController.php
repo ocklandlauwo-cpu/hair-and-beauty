@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\BusinessContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -262,8 +263,22 @@ class DashboardController extends Controller
                 'expiry_alerts'    => (int) $expiryAlerts,
                 'low_stock_alerts' => (int) $lowStockAlerts,
             ],
-            'users' => ['active' => (int) DB::table('users')->where('is_active', true)->count()],
+            'users' => ['active' => $this->activeUsersInBusiness()],
         ];
+    }
+
+    /**
+     * users is not row-level-secured (login needs it before any business context), so a raw
+     * query here would count every business. Count only the current business; none without one.
+     */
+    private function activeUsersInBusiness(): int
+    {
+        $businessId = BusinessContext::id();
+
+        return $businessId === null ? 0 : DB::table('users')
+            ->where('business_id', $businessId)
+            ->where('is_active', true)
+            ->count();
     }
 
     private function storeKeeperData(): array
