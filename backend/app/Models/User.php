@@ -2,11 +2,11 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToBusiness;
 use App\Support\PhoneNumber;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -15,7 +15,7 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, HasRoles, Notifiable;
+    use BelongsToBusiness, HasApiTokens, HasFactory, HasRoles, Notifiable;
 
     protected $fillable = [
         'name',
@@ -43,13 +43,10 @@ class User extends Authenticatable
         ];
     }
 
-    /**
-     * business_id is deliberately not fillable: it comes from the DB default (the session's
-     * business context) or from trusted code, never from request input.
-     */
-    public function business(): BelongsTo
+    /** business_id is deliberately not fillable: it comes from the DB default or trusted code. */
+    public function shouldAssignBusiness(): bool
     {
-        return $this->belongsTo(Business::class);
+        return ! $this->isSuperAdmin();
     }
 
     public function isSuperAdmin(): bool

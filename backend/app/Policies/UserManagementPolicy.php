@@ -6,23 +6,25 @@ use App\Models\User;
 
 class UserManagementPolicy
 {
+    /** Non-admins are always denied; admins fall through to the per-ability checks. */
     public function before(User $user): ?bool
     {
-        return $user->role === 'admin' ? true : false;
+        return $user->role === 'admin' ? null : false;
     }
 
     public function viewAny(User $user): bool
     {
-        return false; // handled by before()
+        return true;
     }
 
     public function create(User $user): bool
     {
-        return false; // handled by before()
+        return true;
     }
 
+    /** A business admin may only manage users of their own business, never platform users. */
     public function update(User $user, User $target): bool
     {
-        return false; // handled by before()
+        return $target->business_id === $user->business_id && ! $target->isSuperAdmin();
     }
 }

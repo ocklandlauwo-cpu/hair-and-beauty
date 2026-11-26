@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Purchase extends Model
 {
+    use BelongsToBusiness;
+
     protected $fillable = ['purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes'];
 
     protected function casts(): array

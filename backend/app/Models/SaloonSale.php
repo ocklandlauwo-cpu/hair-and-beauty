@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SaloonSale extends Model
 {
+    use BelongsToBusiness;
+
     protected $fillable = ['location_id', 'provider_id', 'saloon_service_id', 'product_id', 'product_quantity', 'amount', 'sale_date', 'created_by'];
 
     protected function casts(): array

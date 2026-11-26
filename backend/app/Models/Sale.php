@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Sale extends Model
 {
+    use BelongsToBusiness;
+
     protected $fillable = [
         'location_id', 'sold_by', 'client_id', 'payment_method',
         'total_amount', 'discount_amount', 'is_reverted',

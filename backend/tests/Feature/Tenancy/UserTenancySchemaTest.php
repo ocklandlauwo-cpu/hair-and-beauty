@@ -24,7 +24,7 @@ test('super admin has no business', function () {
 });
 
 test('a non super admin must have a business', function () {
-    expect(fn () => DB::transaction(fn () => User::factory()->create(['role' => 'seller', 'business_id' => null])))
+    expect(fn () => DB::transaction(fn () => User::withoutEvents(fn () => User::factory()->create(['role' => 'seller', 'business_id' => null]))))
         ->toThrow(QueryException::class, 'users_business_role_check');
 });
 

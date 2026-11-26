@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Model;
 
 class StockMovement extends Model
 {
+    use BelongsToBusiness;
+
     public $timestamps = false; // immutable: only created_at, set by DB default
 
     protected $fillable = [

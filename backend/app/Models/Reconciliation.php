@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Reconciliation extends Model
 {
+    use BelongsToBusiness;
+
     protected $fillable = [
         'location_id', 'seller_id', 'reconciliation_date',
         'total_sold_amount', 'receipt_path', 'notes',
