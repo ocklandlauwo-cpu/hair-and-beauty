@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Models\User;
 use App\Support\PhoneNumber;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
@@ -13,13 +14,27 @@ class UpdateUserRequest extends FormRequest
         return $this->user()->role === 'admin';
     }
 
+    /** Emails are canonical (trimmed, lowercase), like the User model stores them. */
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => User::canonicalEmail($this->input('email'))]);
+        }
+    }
+
     public function rules(): array
     {
         $userId = $this->route('user')?->id;
 
         return [
             'name' => ['sometimes', 'string', 'max:255'],
-            'email' => ['sometimes', 'email', "unique:users,email,{$userId}"],
+            'email' => ['sometimes', 'email',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    if (is_string($value) && $this->emailIsTaken($value, $this->route('user')?->id)) {
+                        $fail('The email has already been taken.');
+                    }
+                },
+            ],
             'phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9][0-9\s\-]{6,19}$/',
                 function (string $attribute, mixed $value, \Closure $fail) {
                     if (is_string($value) && $this->phoneIsTaken($value, $this->route('user')?->id)) {
@@ -32,6 +47,18 @@ class UpdateUserRequest extends FormRequest
             'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'is_active' => ['sometimes', 'boolean'],
         ];
+    }
+
+    /**
+     * Email uniqueness is global and ignores case (login matches lower(email)), so query the
+     * table directly: the User business scope would hide other businesses' users.
+     */
+    protected function emailIsTaken(string $email, ?int $ignoreId): bool
+    {
+        return DB::table('users')
+            ->whereRaw('lower(email) = ?', [User::canonicalEmail($email)])
+            ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
+            ->exists();
     }
 
     /** Phone uniqueness is global (one login = one business), so bypass the business scope. */

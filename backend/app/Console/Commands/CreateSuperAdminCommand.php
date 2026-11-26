@@ -13,9 +13,10 @@ class CreateSuperAdminCommand extends Command
 
     public function handle(): int
     {
-        $email = $this->argument('email');
+        // Stored lowercase (User mutator); login and the unique index ignore case.
+        $email = User::canonicalEmail($this->argument('email'));
 
-        if (User::withoutGlobalScopes()->where('email', $email)->exists()) {
+        if (User::withoutGlobalScopes()->whereRaw('lower(email) = ?', [$email])->exists()) {
             $this->error("A user with email {$email} already exists.");
 
             return self::FAILURE;

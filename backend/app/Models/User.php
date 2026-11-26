@@ -55,6 +55,22 @@ class User extends Authenticatable
     }
 
     /**
+     * Login matches emails ignoring case, and lower(email) is unique, so store them
+     * canonical: trimmed and lowercase.
+     */
+    protected function email(): Attribute
+    {
+        return Attribute::make(
+            set: fn (?string $value) => $value === null ? null : self::canonicalEmail($value),
+        );
+    }
+
+    public static function canonicalEmail(string $email): string
+    {
+        return mb_strtolower(trim($email));
+    }
+
+    /**
      * Store phones in canonical form so the unique index treats every format of a
      * number as the same. Blank becomes NULL (many users have no phone).
      */
