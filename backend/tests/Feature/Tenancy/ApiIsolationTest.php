@@ -9,7 +9,7 @@ use Laravel\Sanctum\Sanctum;
 /** Create business B with one of everything, plus a B admin. */
 function apiIsolationFixtures(): array
 {
-    $b = Business::create(['name' => 'Iso Biz', 'slug' => 'iso-'.uniqid(), 'industry' => 'retail']);
+    $b = Business::create(['name' => 'Iso Biz', 'slug' => 'iso-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail']);
     $tag = 'ISO'.uniqid();
 
     $f = BusinessContext::run($b, function () use ($b, $tag) {

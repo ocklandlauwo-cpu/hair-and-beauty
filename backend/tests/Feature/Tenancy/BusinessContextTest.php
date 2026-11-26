@@ -24,7 +24,7 @@ test('run() restores previous context', function () {
     BusinessContext::set(1);
     $prevRole = gucValue('app.role');
     $prevLocs = gucValue('app.location_ids');
-    $other = Business::create(['name' => 'Other', 'slug' => 'other-'.uniqid(), 'industry' => 'retail']);
+    $other = Business::create(['name' => 'Other', 'slug' => 'other-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail']);
 
     $result = BusinessContext::run($other, function () use ($other) {
         expect(BusinessContext::id())->toBe($other->id)
@@ -51,7 +51,7 @@ test('run() restores previous context', function () {
 test('run() restores context after a SQL error inside a savepoint', function () {
     BusinessContext::set(1);
     $prevRole = gucValue('app.role');
-    $other = Business::create(['name' => 'Other', 'slug' => 'other-'.uniqid(), 'industry' => 'retail']);
+    $other = Business::create(['name' => 'Other', 'slug' => 'other-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail']);
 
     BusinessContext::run($other, function () {
         expect(fn () => DB::transaction(fn () => DB::statement('SELECT 1/0')))

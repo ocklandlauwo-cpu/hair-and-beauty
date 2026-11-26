@@ -7,7 +7,7 @@ use Laravel\Sanctum\Sanctum;
 
 function scopingOtherBusiness(): Business
 {
-    return Business::create(['name' => 'Other Biz', 'slug' => 'other-'.uniqid(), 'industry' => 'retail']);
+    return Business::create(['name' => 'Other Biz', 'slug' => 'other-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail']);
 }
 
 function scopingActAsAdmin1(): User

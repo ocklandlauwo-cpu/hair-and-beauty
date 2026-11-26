@@ -104,7 +104,7 @@ it('rejects a wrong password with a login error', function () {
 });
 
 it('refuses users of an inactive business', function () {
-    $b = \App\Models\Business::create(['name' => 'Dormant', 'slug' => 'dormant', 'industry' => 'beauty', 'is_active' => false]);
+    $b = \App\Models\Business::create(['name' => 'Dormant', 'slug' => 'dormant', 'owner_name' => 'Test Owner', 'industry' => 'beauty', 'is_active' => false]);
     User::factory()->create(['business_id' => $b->id, 'email' => 'd@example.com', 'password' => Hash::make('password')]);
 
     $this->postJson('/api/v1/auth/login', ['login' => 'd@example.com', 'password' => 'password'])

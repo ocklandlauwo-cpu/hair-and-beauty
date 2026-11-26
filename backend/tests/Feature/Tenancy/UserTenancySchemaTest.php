@@ -60,7 +60,7 @@ test('the same phone in another format is rejected', function () {
 });
 
 test('a sale cannot be attributed to another business user', function () {
-    $b = Business::create(['name' => 'Other Biz', 'slug' => 'other-'.uniqid(), 'industry' => 'retail']);
+    $b = Business::create(['name' => 'Other Biz', 'slug' => 'other-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail']);
     $foreignUser = BusinessContext::run($b, fn () => User::factory()->create(['business_id' => $b->id]));
     $locId = DB::table('locations')->insertGetId(['name' => 'ULoc'.uniqid(), 'type' => 'store', 'geofence_radius_m' => 100, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
 
@@ -139,7 +139,7 @@ test('a raw insert cannot store a formatted phone', function () {
 });
 
 test('a user cannot be assigned to another business location', function () {
-    $b = Business::create(['name' => 'Other Biz', 'slug' => 'other-'.uniqid(), 'industry' => 'retail']);
+    $b = Business::create(['name' => 'Other Biz', 'slug' => 'other-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail']);
     $foreignLoc = BusinessContext::run($b, fn () => DB::table('locations')->insertGetId([
         'name' => 'BLoc'.uniqid(), 'type' => 'shop', 'geofence_radius_m' => 100, 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
     ]));

@@ -1,0 +1,126 @@
+<?php
+
+use App\Models\Business;
+use App\Models\Plan;
+use App\Models\SubscriptionEntry;
+use App\Models\User;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+
+function entryRow(array $overrides = []): array
+{
+    return array_merge([
+        'business_id' => 1,
+        'type' => 'extension',
+        'period_start' => '2030-01-01',
+        'period_end' => '2030-01-10',
+        'amount' => 0,
+        'note' => 'Test extension',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ], $overrides);
+}
+
+test('the three plans are seeded with the price sheet values', function () {
+    $plans = Plan::orderBy('id')->get()->keyBy('code');
+
+    expect($plans->keys()->all())->toBe(['starter', 'business', 'professional']);
+
+    $expected = [
+        'starter' => ['Starter', '25000.00', '287500.00', 1, 3, 2000, 0, []],
+        'business' => ['Business', '40000.00', '460000.00', 3, 10, 10000, 40,
+            ['bank_cash', 'purchase_forecast', 'branch_transfers', 'attendance']],
+        'professional' => ['Professional', '75000.00', '862500.00', 6, 30, 10000, 200,
+            ['bank_cash', 'purchase_forecast', 'branch_transfers', 'attendance',
+                'consolidated_dashboard', 'branch_comparison', 'excel_pdf_reports', 'priority_support']],
+    ];
+
+    foreach ($expected as $code => [$name, $monthly, $annual, $shops, $users, $products, $sms, $features]) {
+        $p = $plans[$code];
+        expect($p->name)->toBe($name)
+            ->and($p->monthly_price)->toBe($monthly)
+            ->and($p->annual_price)->toBe($annual)
+            ->and($p->max_shops)->toBe($shops)
+            ->and($p->max_users)->toBe($users)
+            ->and($p->max_products)->toBe($products)
+            ->and($p->sms_per_month)->toBe($sms)
+            ->and($p->features)->toBe($features)
+            ->and($p->is_active)->toBeTrue();
+    }
+});
+
+test('Hair & Beauty is on Professional with one migrated annual entry', function () {
+    $b = Business::findOrFail(1);
+
+    expect($b->owner_name)->toBe('SmartOne Company')
+        ->and($b->plan->code)->toBe('professional')
+        ->and($b->trial_ends_at)->toBeNull();
+
+    $entries = $b->subscriptionEntries()->notVoided()->get();
+    expect($entries)->toHaveCount(1);
+
+    $e = $entries->first();
+    expect($e->type)->toBe('subscription')
+        ->and($e->billing_cycle)->toBe('annual')
+        ->and($e->plan_id)->toBe($b->plan_id)
+        ->and($e->period_start->toDateString())->toBe('2026-11-26')
+        ->and($e->period_end->toDateString())->toBe('2027-11-25')
+        ->and($e->amount)->toBe('862500.00')
+        ->and($e->payment_method)->toBe('other')
+        ->and($e->note)->toBe('Migrated: paid 12 months at platform launch');
+});
+
+test('no business is left without an owner name', function () {
+    expect(DB::table('businesses')->whereNull('owner_name')->count())->toBe(0);
+});
+
+test('an extension needs a note', function () {
+    expect(fn () => DB::transaction(fn () => DB::table('subscription_entries')->insert(entryRow(['note' => null]))))
+        ->toThrow(QueryException::class, 'subscription_entries_extension_note_check');
+});
+
+test('an unknown payment method is rejected', function () {
+    expect(fn () => DB::transaction(fn () => DB::table('subscription_entries')->insert(entryRow(['payment_method' => 'visa']))))
+        ->toThrow(QueryException::class, 'subscription_entries_payment_method_check');
+});
+
+test('a subscription needs a plan and a billing cycle', function () {
+    expect(fn () => DB::transaction(fn () => DB::table('subscription_entries')->insert(entryRow(['type' => 'subscription']))))
+        ->toThrow(QueryException::class, 'subscription_entries_subscription_plan_check');
+});
+
+test('a period cannot end before it starts', function () {
+    expect(fn () => DB::transaction(fn () => DB::table('subscription_entries')->insert(entryRow(['period_end' => '2029-12-31']))))
+        ->toThrow(QueryException::class, 'subscription_entries_period_check');
+});
+
+test('a valid extension is accepted and voided entries are excluded by notVoided', function () {
+    $id = DB::table('subscription_entries')->insertGetId(entryRow(['voided_at' => now(), 'void_reason' => 'Mistake']));
+
+    expect(SubscriptionEntry::find($id)->voided_at)->not->toBeNull()
+        ->and(SubscriptionEntry::notVoided()->whereKey($id)->exists())->toBeFalse();
+});
+
+test('a super admin cannot have a location', function () {
+    $locId = DB::table('locations')->insertGetId([
+        'name' => 'SaLoc'.uniqid(), 'type' => 'shop', 'geofence_radius_m' => 100, 'is_active' => true,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $sa = User::factory()->superAdmin()->create();
+
+    expect(fn () => DB::transaction(fn () => DB::table('users')->where('id', $sa->id)->update(['location_id' => $locId])))
+        ->toThrow(QueryException::class, 'users_super_admin_no_location_check');
+});
+
+test('the impersonation log accepts a row', function () {
+    $sa = User::factory()->superAdmin()->create();
+    $admin = User::factory()->admin()->create();
+
+    $id = DB::table('impersonation_logs')->insertGetId([
+        'super_admin_id' => $sa->id, 'business_id' => 1, 'user_id' => $admin->id,
+        'token_id' => null, 'started_at' => now(), 'ip' => '127.0.0.1', 'user_agent' => 'pest',
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    expect(\App\Models\ImpersonationLog::find($id)->started_at)->not->toBeNull();
+});

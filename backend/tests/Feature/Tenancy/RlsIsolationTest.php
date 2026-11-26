@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 
 function otherBusiness(): Business
 {
-    return Business::create(['name' => 'Other Biz', 'slug' => 'other-'.uniqid(), 'industry' => 'retail']);
+    return Business::create(['name' => 'Other Biz', 'slug' => 'other-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail']);
 }
 
 /**

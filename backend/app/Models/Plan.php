@@ -1,0 +1,34 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/** A platform price-sheet plan (platform table, not tenant-scoped). */
+class Plan extends Model
+{
+    protected $fillable = [
+        'code', 'name', 'monthly_price', 'annual_price', 'max_shops', 'max_users',
+        'max_products', 'sms_per_month', 'features', 'is_active',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'monthly_price' => 'decimal:2',
+            'annual_price' => 'decimal:2',
+            'max_shops' => 'integer',
+            'max_users' => 'integer',
+            'max_products' => 'integer',
+            'sms_per_month' => 'integer',
+            'features' => 'array',
+            'is_active' => 'boolean',
+        ];
+    }
+
+    public function businesses(): HasMany
+    {
+        return $this->hasMany(Business::class);
+    }
+}
