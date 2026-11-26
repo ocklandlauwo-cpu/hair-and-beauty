@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\PreventDuplicateSubmission;
 use App\Http\Middleware\SetDbSessionContext;
 use Illuminate\Foundation\Application;
@@ -17,7 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->prepend(HandleCors::class);
         $middleware->prependToGroup('api', SetDbSessionContext::class);
-        $middleware->alias(['no-dups' => PreventDuplicateSubmission::class]);
+        $middleware->alias(['no-dups' => PreventDuplicateSubmission::class, 'super-admin' => EnsureSuperAdmin::class]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->shouldRenderJsonWhen(

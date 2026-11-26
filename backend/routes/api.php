@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\V1\FastestProductsController;
 use App\Http\Controllers\Api\V1\LocationController;
 use App\Http\Controllers\Api\V1\NewsController;
 use App\Http\Controllers\Api\V1\PnlController;
+use App\Http\Controllers\Api\V1\Platform\BusinessController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProviderController;
 use App\Http\Controllers\Api\V1\PurchaseController;
@@ -48,6 +49,10 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('/logout', LogoutController::class)->name('logout');
             Route::get('/me', MeController::class)->name('me');
         });
+    });
+
+    Route::middleware(['auth:sanctum', 'super-admin'])->prefix('platform')->name('platform.')->group(function () {
+        Route::get('/businesses', [BusinessController::class, 'index'])->name('businesses.index');
     });
 
     Route::middleware('auth:sanctum')->group(function () {
