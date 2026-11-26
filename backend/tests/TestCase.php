@@ -3,6 +3,7 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use App\Support\BusinessContext;
 use Illuminate\Support\Facades\DB;
 
 abstract class TestCase extends BaseTestCase
@@ -26,6 +27,7 @@ abstract class TestCase extends BaseTestCase
         try {
             DB::unprepared('RESET app.role');
             DB::unprepared('RESET app.location_ids');
+            BusinessContext::clear();
         } catch (\Throwable) {
             // Ignore if connection already closed
         }
