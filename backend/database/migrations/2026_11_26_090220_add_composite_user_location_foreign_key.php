@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Tenancy\MultiTenantMigrationChecks as Checks;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
@@ -16,9 +17,9 @@ return new class extends Migration
 {
     protected $connection = 'pgsql_owner';
 
-    private const NAME = 'users_location_id_foreign';
+    private const NAME = Checks::USER_LOCATION_FK;
 
-    private const ORIGINAL = 'FOREIGN KEY (location_id) REFERENCES locations(id) ON DELETE SET NULL';
+    private const ORIGINAL = Checks::USER_LOCATION_FK_ORIGINAL;
 
     private function db(): Connection
     {
@@ -49,21 +50,13 @@ return new class extends Migration
 
     /**
      * Refuse to run unless users has exactly the one expected FK to a tenant table,
-     * because down() restores exactly that.
+     * because down() restores exactly that. Same check as the preflight.
      */
     private function assertSchemaMatches(): void
     {
-        $live = collect($this->db()->select("
-            SELECT conname, pg_get_constraintdef(oid) AS def
-            FROM pg_constraint
-            WHERE contype = 'f'
-              AND conrelid = 'public.users'::regclass
-              AND confrelid <> 'public.businesses'::regclass
-        "))->pluck('def', 'conname');
-
-        if ($live->all() !== [self::NAME => self::ORIGINAL]) {
-            throw new RuntimeException('Foreign keys from users differ from what this migration expects: '
-                .$live->map(fn ($def, $name) => "{$name} [{$def}]")->implode('; '));
+        $problem = Checks::userLocationForeignKeyProblem($this->db());
+        if ($problem !== null) {
+            throw new RuntimeException($problem);
         }
     }
 };

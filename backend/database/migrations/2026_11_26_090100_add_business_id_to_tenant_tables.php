@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Tenancy\MultiTenantMigrationChecks as Checks;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
@@ -58,9 +59,10 @@ return new class extends Migration
             }
 
             foreach (self::UNIQUES as [$table, $column, $newName]) {
-                $old = $this->singleColumnUnique($table, $column);
+                // Same check the preflight (2026_11_26_085900) runs before anything commits.
+                $old = Checks::singleColumnUnique($db, $table, $column);
                 if ($old === null) {
-                    throw new RuntimeException("Expected a unique constraint on {$table}({$column}); none found.");
+                    throw new RuntimeException(Checks::missingUniqueMessage($table, $column));
                 }
                 $db->statement("ALTER TABLE {$table} DROP CONSTRAINT {$old}");
                 $db->statement("ALTER TABLE {$table} ADD CONSTRAINT {$newName} UNIQUE (business_id, {$column})");
@@ -93,21 +95,6 @@ return new class extends Migration
                 $db->statement("ALTER TABLE {$t} DROP COLUMN IF EXISTS business_id");
             }
         });
-    }
-
-    private function singleColumnUnique(string $table, string $column): ?string
-    {
-        $row = $this->db()->selectOne("
-            SELECT c.conname
-            FROM pg_constraint c
-            JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
-            WHERE c.contype = 'u'
-              AND c.conrelid = ?::regclass
-              AND array_length(c.conkey, 1) = 1
-              AND a.attname = ?
-        ", ["public.{$table}", $column]);
-
-        return $row?->conname;
     }
 
     /** Body as in 2026_06_26_192435, with only the UPDATE's WHERE clause varying. */

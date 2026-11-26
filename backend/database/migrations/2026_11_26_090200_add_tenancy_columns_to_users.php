@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\PhoneNumber;
+use App\Support\Tenancy\MultiTenantMigrationChecks as Checks;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +40,7 @@ return new class extends Migration
         $db = $this->db();
 
         $db->transaction(function () use ($db) {
-            $roleCheck = $this->roleCheckName($db);
+            $roleCheck = Checks::roleCheckName($db);
 
             $db->statement('ALTER TABLE users ADD COLUMN business_id bigint NULL REFERENCES businesses(id) ON DELETE RESTRICT');
             // No super_admin exists yet (the role CHECK does not allow it), so every user is business 1.
@@ -104,40 +105,13 @@ return new class extends Migration
             fwrite(STDOUT, "  {$message}\n");
         }
 
-        $duplicates = $db->select("
-            SELECT phone, string_agg(email, ', ' ORDER BY email) AS emails
-            FROM users
-            WHERE phone IS NOT NULL
-            GROUP BY phone
-            HAVING count(*) > 1
-            ORDER BY phone
-        ");
-
+        // Same check (and message) as the preflight (2026_11_26_085900).
+        $duplicates = Checks::duplicatePhones($db);
         if ($duplicates !== []) {
-            $list = collect($duplicates)->map(fn ($d) => "{$d->phone}: {$d->emails}")->implode('; ');
-            throw new RuntimeException("Duplicate phone numbers: {$list}. Give each user a distinct phone (or clear it) and re-run the migration.");
+            throw new RuntimeException(Checks::duplicatePhonesMessage($duplicates));
         }
 
         return $changed;
-    }
-
-    /**
-     * Laravel's enum() is a CHECK constraint on PostgreSQL. Find it by its definition
-     * instead of trusting the conventional name.
-     */
-    private function roleCheckName(Connection $db): string
-    {
-        $checks = collect($db->select("
-            SELECT conname, pg_get_constraintdef(oid) AS def
-            FROM pg_constraint
-            WHERE conrelid = 'public.users'::regclass AND contype = 'c'
-        "))->filter(fn ($c) => str_contains($c->def, '(role)') && str_contains($c->def, 'store_keeper'));
-
-        if ($checks->count() !== 1) {
-            throw new RuntimeException('Expected exactly one role CHECK constraint on users, found: '.$checks->pluck('conname')->implode(', '));
-        }
-
-        return $checks->first()->conname;
     }
 
     private function roleIn(array $roles): string
