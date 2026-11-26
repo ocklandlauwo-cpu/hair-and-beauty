@@ -47,3 +47,35 @@ test('run() restores previous context', function () {
         ->and(gucValue('app.business_id'))->toBe('1')
         ->and(gucValue('app.role'))->toBe($prevRole);
 });
+
+test('run() restores context after a SQL error inside a savepoint', function () {
+    BusinessContext::set(1);
+    $prevRole = gucValue('app.role');
+    $other = Business::create(['name' => 'Other', 'slug' => 'other-'.uniqid(), 'industry' => 'retail']);
+
+    BusinessContext::run($other, function () {
+        expect(fn () => DB::transaction(fn () => DB::statement('SELECT 1/0')))
+            ->toThrow(\Illuminate\Database\QueryException::class);
+    });
+
+    expect(BusinessContext::id())->toBe(1)
+        ->and(gucValue('app.business_id'))->toBe('1')
+        ->and(gucValue('app.role'))->toBe($prevRole);
+});
+
+test('run() with no prior context leaves none behind', function () {
+    BusinessContext::clear();
+
+    BusinessContext::run(1, fn () => expect(BusinessContext::id())->toBe(1));
+
+    expect(BusinessContext::id())->toBeNull()
+        ->and(gucValue('app.business_id'))->toBeIn([null, '']);
+});
+
+test('clear() resets the context', function () {
+    BusinessContext::set(1);
+    BusinessContext::clear();
+
+    expect(BusinessContext::id())->toBeNull()
+        ->and(gucValue('app.business_id'))->toBeIn([null, '']);
+});

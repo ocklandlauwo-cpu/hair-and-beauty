@@ -11,8 +11,9 @@ class BusinessContext
 
     public static function set(?int $businessId): void
     {
-        self::$id = $businessId;
         DB::statement('SELECT set_config(?, ?, false)', ['app.business_id', $businessId === null ? '' : (string) $businessId]);
+        // Only update the PHP value once the DB session variable has actually changed.
+        self::$id = $businessId;
     }
 
     public static function id(): ?int
@@ -22,8 +23,8 @@ class BusinessContext
 
     public static function clear(): void
     {
-        self::$id = null;
         DB::unprepared('RESET app.business_id');
+        self::$id = null;
     }
 
     /**
@@ -56,8 +57,9 @@ class BusinessContext
                         DB::unprepared("RESET {$guc}");
                     }
                 }
-            } catch (\Throwable) {
-                // Connection may be closed or in error state
+            } catch (\Throwable $e) {
+                // Do not mask an exception from $fn, but never fail silently either.
+                report($e);
             }
         }
     }

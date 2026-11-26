@@ -2,8 +2,8 @@
 
 namespace Tests;
 
-use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use App\Support\BusinessContext;
+use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 
 abstract class TestCase extends BaseTestCase
@@ -19,6 +19,7 @@ abstract class TestCase extends BaseTestCase
 
         DB::statement("SELECT set_config('app.role', 'admin', false)");
         DB::statement("SELECT set_config('app.location_ids', '[]', false)");
+        BusinessContext::set(1);
     }
 
     protected function tearDown(): void
