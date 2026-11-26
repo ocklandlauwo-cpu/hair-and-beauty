@@ -24,24 +24,6 @@ final class SubscriptionMigrationChecks
         return ! $db->table('businesses')->where('id', self::HAIR_BEAUTY_ID)->exists();
     }
 
-    /**
-     * Businesses other than Hair & Beauty that have no owner name. 090400 makes owner_name
-     * NOT NULL and only backfills Hair & Beauty. Before 090100 adds the column, every other
-     * business counts as missing one.
-     *
-     * @return list<string> "id name" labels
-     */
-    public static function businessesWithoutOwner(Connection $db): array
-    {
-        $query = $db->table('businesses')->where('id', '<>', self::HAIR_BEAUTY_ID)->orderBy('id');
-
-        if ($db->getSchemaBuilder()->hasColumn('businesses', 'owner_name')) {
-            $query->whereNull('owner_name');
-        }
-
-        return $query->get(['id', 'name'])->map(fn ($b) => "{$b->id} {$b->name}")->all();
-    }
-
     /** @return list<string> emails of super admins that have a location */
     public static function superAdminsWithLocation(Connection $db): array
     {
@@ -56,11 +38,6 @@ final class SubscriptionMigrationChecks
 
         if (self::hairBeautyMissing($db)) {
             $problems[] = 'Business '.self::HAIR_BEAUTY_ID.' (Hair & Beauty) does not exist.';
-        }
-
-        $withoutOwner = self::businessesWithoutOwner($db);
-        if ($withoutOwner !== []) {
-            $problems[] = 'Businesses without an owner name (owner_name becomes NOT NULL): '.implode(', ', $withoutOwner).'.';
         }
 
         $superAdmins = self::superAdminsWithLocation($db);

@@ -7,7 +7,7 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
-function entryRow(array $overrides = []): array
+function subscriptionEntryRow(array $overrides = []): array
 {
     return array_merge([
         'business_id' => 1,
@@ -67,6 +67,7 @@ test('Hair & Beauty is on Professional with one migrated annual entry', function
         ->and($e->period_end->toDateString())->toBe('2027-11-25')
         ->and($e->amount)->toBe('862500.00')
         ->and($e->payment_method)->toBe('other')
+        ->and($e->paid_at?->toDateString())->toBe('2026-11-26')
         ->and($e->note)->toBe('Migrated: paid 12 months at platform launch');
 });
 
@@ -74,28 +75,58 @@ test('no business is left without an owner name', function () {
     expect(DB::table('businesses')->whereNull('owner_name')->count())->toBe(0);
 });
 
+/**
+ * Replays the Hair & Beauty migration against pre-migration-shaped data: on the owner
+ * connection, in a transaction that is always rolled back, owner_name is made nullable
+ * again and another business without an owner is inserted.
+ */
+test('the migration backfills other businesses without an owner instead of aborting', function () {
+    $owner = DB::connection('pgsql_owner');
+    $owner->beginTransaction();
+
+    try {
+        // The owner connection is outside the test transaction; fail fast rather than wait on a lock.
+        $owner->statement("SET LOCAL lock_timeout = '5s'");
+        $owner->statement('ALTER TABLE businesses ALTER COLUMN owner_name DROP NOT NULL');
+        $id = $owner->table('businesses')->insertGetId([
+            'name' => 'Prod Test Biz', 'slug' => 'prod-test-'.uniqid(), 'industry' => 'retail',
+            'owner_name' => null, 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $migration = require database_path('migrations/2026_11_27_090400_migrate_hair_beauty_subscription.php');
+        $migration->up();
+
+        expect($owner->table('businesses')->where('id', $id)->value('owner_name'))->toBe('Owner not set')
+            ->and($owner->table('businesses')->where('id', 1)->value('owner_name'))->toBe('SmartOne Company')
+            ->and($owner->table('subscription_entries')->where('business_id', 1)->whereNull('voided_at')->count())->toBe(1)
+            ->and($owner->selectOne("SELECT is_nullable FROM information_schema.columns WHERE table_name = 'businesses' AND column_name = 'owner_name'")->is_nullable)->toBe('NO');
+    } finally {
+        $owner->rollBack();
+    }
+});
+
 test('an extension needs a note', function () {
-    expect(fn () => DB::transaction(fn () => DB::table('subscription_entries')->insert(entryRow(['note' => null]))))
+    expect(fn () => DB::transaction(fn () => DB::table('subscription_entries')->insert(subscriptionEntryRow(['note' => null]))))
         ->toThrow(QueryException::class, 'subscription_entries_extension_note_check');
 });
 
 test('an unknown payment method is rejected', function () {
-    expect(fn () => DB::transaction(fn () => DB::table('subscription_entries')->insert(entryRow(['payment_method' => 'visa']))))
+    expect(fn () => DB::transaction(fn () => DB::table('subscription_entries')->insert(subscriptionEntryRow(['payment_method' => 'visa']))))
         ->toThrow(QueryException::class, 'subscription_entries_payment_method_check');
 });
 
 test('a subscription needs a plan and a billing cycle', function () {
-    expect(fn () => DB::transaction(fn () => DB::table('subscription_entries')->insert(entryRow(['type' => 'subscription']))))
+    expect(fn () => DB::transaction(fn () => DB::table('subscription_entries')->insert(subscriptionEntryRow(['type' => 'subscription']))))
         ->toThrow(QueryException::class, 'subscription_entries_subscription_plan_check');
 });
 
 test('a period cannot end before it starts', function () {
-    expect(fn () => DB::transaction(fn () => DB::table('subscription_entries')->insert(entryRow(['period_end' => '2029-12-31']))))
+    expect(fn () => DB::transaction(fn () => DB::table('subscription_entries')->insert(subscriptionEntryRow(['period_end' => '2029-12-31']))))
         ->toThrow(QueryException::class, 'subscription_entries_period_check');
 });
 
 test('a valid extension is accepted and voided entries are excluded by notVoided', function () {
-    $id = DB::table('subscription_entries')->insertGetId(entryRow(['voided_at' => now(), 'void_reason' => 'Mistake']));
+    $id = DB::table('subscription_entries')->insertGetId(subscriptionEntryRow(['voided_at' => now(), 'void_reason' => 'Mistake']));
 
     expect(SubscriptionEntry::find($id)->voided_at)->not->toBeNull()
         ->and(SubscriptionEntry::notVoided()->whereKey($id)->exists())->toBeFalse();

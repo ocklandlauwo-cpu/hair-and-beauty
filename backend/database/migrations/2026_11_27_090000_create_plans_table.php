@@ -10,8 +10,7 @@ use Illuminate\Support\Facades\DB;
  * professional. Features are cumulative; Project 3 enforces them.
  *
  * First of the 2026_11_27 subscription migrations, so it also runs their preflight: every
- * abort condition of the later ones (Hair & Beauty missing, other businesses without an owner
- * name, super admins with a location) is checked here before anything changes.
+ * abort condition of the later ones (Hair & Beauty missing, super admins with a location) is checked here before anything changes.
  */
 return new class extends Migration
 {
