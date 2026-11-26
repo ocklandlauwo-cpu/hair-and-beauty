@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -14,21 +15,34 @@ class LoginController extends Controller
     public function __invoke(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'email' => ['required', 'email'],
+            'login' => ['required', 'string'],
             'password' => ['required', 'string'],
         ]);
 
-        $user = User::where('email', $validated['email'])->first();
+        $login = trim($validated['login']);
+
+        // Global lookup: the caller is a guest, and super admins / other businesses
+        // must be reachable regardless of the current business context.
+        $query = User::withoutGlobalScopes();
+        $user = str_contains($login, '@')
+            ? $query->whereRaw('lower(email) = ?', [mb_strtolower($login)])->first()
+            : $query->where('phone', PhoneNumber::normalize($login))->first();
 
         if (! $user || ! Hash::check($validated['password'], $user->password)) {
             throw ValidationException::withMessages([
-                'email' => ['The provided credentials are incorrect.'],
+                'login' => ['The provided credentials are incorrect.'],
             ]);
         }
 
         if (! $user->is_active) {
             throw ValidationException::withMessages([
-                'email' => ['Your account has been deactivated.'],
+                'login' => ['Your account has been deactivated.'],
+            ]);
+        }
+
+        if ($user->business_id !== null && ! $user->business()->withoutGlobalScopes()->value('is_active')) {
+            throw ValidationException::withMessages([
+                'login' => ['This business account is not active.'],
             ]);
         }
 
@@ -37,7 +51,7 @@ class LoginController extends Controller
         return response()->json([
             'data' => [
                 'token' => $token,
-                'user' => $user->only(['id', 'name', 'email', 'role', 'location_id', 'is_active']),
+                'user' => MeController::payload($user),
             ],
         ]);
     }

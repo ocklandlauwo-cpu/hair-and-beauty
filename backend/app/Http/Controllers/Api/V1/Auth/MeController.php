@@ -14,10 +14,17 @@ class MeController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        return response()->json([
-            'data' => $user->only([
-                'id', 'name', 'email', 'role', 'location_id', 'is_active',
-            ]),
-        ]);
+        return response()->json(['data' => self::payload($user)]);
+    }
+
+    public static function payload(User $user): array
+    {
+        $business = $user->business_id === null
+            ? null
+            : $user->business()->withoutGlobalScopes()->first(['id', 'name']);
+
+        return $user->only([
+            'id', 'name', 'email', 'phone', 'role', 'location_id', 'is_active',
+        ]) + ['business' => $business ? ['id' => $business->id, 'name' => $business->name] : null];
     }
 }

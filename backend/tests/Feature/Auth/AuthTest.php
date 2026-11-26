@@ -13,7 +13,7 @@ it('issues a bearer token on valid credentials', function () {
     ]);
 
     $this->postJson('/api/v1/auth/login', [
-        'email'    => 'admin@example.com',
+        'login'    => 'admin@example.com',
         'password' => 'password',
     ])
         ->assertOk()
@@ -29,7 +29,7 @@ it('returns 422 for invalid credentials', function () {
     User::factory()->create(['email' => 'user@example.com']);
 
     $this->postJson('/api/v1/auth/login', [
-        'email'    => 'user@example.com',
+        'login'    => 'user@example.com',
         'password' => 'wrong',
     ])->assertUnprocessable();
 });
@@ -41,7 +41,7 @@ it('returns 422 for inactive users', function () {
     ]);
 
     $this->postJson('/api/v1/auth/login', [
-        'email'    => 'inactive@example.com',
+        'login'    => 'inactive@example.com',
         'password' => 'password',
     ])->assertUnprocessable();
 });
@@ -78,4 +78,58 @@ it('revokes the current token on POST /logout', function () {
 
 it('returns 401 for unauthenticated POST /logout', function () {
     $this->postJson('/api/v1/auth/logout')->assertUnauthorized();
+});
+
+it('logs in by phone in every accepted format', function (string $input) {
+    User::factory()->create(['phone' => '0754405596', 'password' => Hash::make('password')]);
+
+    $this->postJson('/api/v1/auth/login', ['login' => $input, 'password' => 'password'])
+        ->assertOk()
+        ->assertJsonPath('data.user.phone', '255754405596');
+})->with(['0754 405 596', '+255754405596', '255754405596', '0754-405-596', '0754405596']);
+
+it('matches email case-insensitively', function () {
+    User::factory()->create(['email' => 'Mixed@Example.com', 'password' => Hash::make('password')]);
+
+    $this->postJson('/api/v1/auth/login', ['login' => 'MIXED@example.com', 'password' => 'password'])
+        ->assertOk();
+});
+
+it('rejects a wrong password with a login error', function () {
+    User::factory()->create(['phone' => '0754405596', 'password' => Hash::make('password')]);
+
+    $this->postJson('/api/v1/auth/login', ['login' => '0754405596', 'password' => 'wrong'])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.login.0', 'The provided credentials are incorrect.');
+});
+
+it('refuses users of an inactive business', function () {
+    $b = \App\Models\Business::create(['name' => 'Dormant', 'slug' => 'dormant', 'industry' => 'beauty', 'is_active' => false]);
+    User::factory()->create(['business_id' => $b->id, 'email' => 'd@example.com', 'password' => Hash::make('password')]);
+
+    $this->postJson('/api/v1/auth/login', ['login' => 'd@example.com', 'password' => 'password'])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.login.0', 'This business account is not active.');
+});
+
+it('logs in a super admin with a null business', function () {
+    User::factory()->superAdmin()->create(['email' => 'sa@example.com', 'password' => Hash::make('password')]);
+
+    $this->postJson('/api/v1/auth/login', ['login' => 'sa@example.com', 'password' => 'password'])
+        ->assertOk()
+        ->assertJsonPath('data.user.business', null);
+});
+
+it('includes the business on login and me', function () {
+    $user = User::factory()->create(['email' => 'b1@example.com', 'password' => Hash::make('password')]);
+
+    $this->postJson('/api/v1/auth/login', ['login' => 'b1@example.com', 'password' => 'password'])
+        ->assertOk()
+        ->assertJsonPath('data.user.business.id', 1)
+        ->assertJsonPath('data.user.business.name', 'Hair & Beauty Intelligence');
+
+    Sanctum::actingAs($user);
+    $this->getJson('/api/v1/auth/me')
+        ->assertOk()
+        ->assertJsonPath('data.business.name', 'Hair & Beauty Intelligence');
 });

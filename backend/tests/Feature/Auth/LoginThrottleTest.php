@@ -13,13 +13,13 @@ it('blocks login after 5 failed attempts within 1 minute', function () {
 
     for ($i = 0; $i < 5; $i++) {
         $this->postJson('/api/v1/auth/login', [
-            'email'    => 'throttle@test.com',
+            'login'    => 'throttle@test.com',
             'password' => 'wrong',
         ]);
     }
 
     $this->postJson('/api/v1/auth/login', [
-        'email'    => 'throttle@test.com',
+        'login'    => 'throttle@test.com',
         'password' => 'wrong',
     ])->assertStatus(429);
 });
