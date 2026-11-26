@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Console\Concerns;
+
+use App\Models\Business;
+use App\Support\BusinessContext;
+use Illuminate\Console\Command;
+
+trait RunsPerBusiness
+{
+    /**
+     * Run $fn once per active business inside its context. A failure in one business is
+     * reported and does not stop the others. Returns FAILURE if any business failed.
+     */
+    protected function forEachBusiness(callable $fn): int
+    {
+        $failed = false;
+
+        foreach (Business::where('is_active', true)->get() as $business) {
+            try {
+                BusinessContext::run($business, fn () => $fn($business));
+            } catch (\Throwable $e) {
+                $failed = true;
+                report($e);
+                $this->error("{$business->name}: failed - {$e->getMessage()}");
+            }
+        }
+
+        return $failed ? Command::FAILURE : Command::SUCCESS;
+    }
+}

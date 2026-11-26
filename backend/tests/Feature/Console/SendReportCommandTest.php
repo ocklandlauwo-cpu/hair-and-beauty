@@ -68,3 +68,48 @@ it('send-monthly --dry-run names each business', function () {
 
     Mail::assertNothingSent();
 });
+
+it('send-weekly continues to other businesses when one fails and exits with failure', function () {
+    Mail::fake();
+
+    $b = \App\Models\Business::create(['name' => 'Biz Fail', 'slug' => 'biz-f-'.uniqid(), 'industry' => 'retail']);
+    $bAdmin = User::factory()->admin()->create(['email' => 'f-'.uniqid().'@test.com', 'is_active' => true, 'business_id' => $b->id]);
+
+    $real = app(\App\Services\ReportService::class);
+    $this->app->instance(\App\Services\ReportService::class, new class($real, $b->id) extends \App\Services\ReportService {
+        public function __construct(private $real, private int $failId) {}
+
+        public function gatherData(...$args): array
+        {
+            if (\App\Support\BusinessContext::id() === $this->failId) {
+                throw new \RuntimeException('boom');
+            }
+
+            return $this->real->gatherData(...$args);
+        }
+    });
+
+    $this->artisan('reports:send-weekly')
+        ->expectsOutputToContain('Biz Fail: failed - boom')
+        ->assertFailed();
+
+    Mail::assertNotSent(WeeklyReportMail::class, fn ($m) => $m->hasTo($bAdmin->email));
+    $b1 = User::withoutGlobalScopes()->where('business_id', 1)->where('role', 'admin')->where('is_active', true)->count();
+    Mail::assertSent(WeeklyReportMail::class, $b1);
+    expect(\App\Support\BusinessContext::id())->toBe(1);
+});
+
+it('send-monthly runs per business and mails only that business admins', function () {
+    Mail::fake();
+
+    $b = \App\Models\Business::create(['name' => 'Biz M', 'slug' => 'biz-m-'.uniqid(), 'industry' => 'retail']);
+    $bAdmin = User::factory()->admin()->create(['email' => 'm-'.uniqid().'@test.com', 'is_active' => true, 'business_id' => $b->id]);
+
+    $this->artisan('reports:send-monthly')
+        ->expectsOutputToContain('Biz M: monthly report sent to 1 admin(s).')
+        ->assertSuccessful();
+
+    Mail::assertSent(MonthlyReportMail::class, fn ($m) => $m->hasTo($bAdmin->email), 1);
+    $b1 = User::withoutGlobalScopes()->where('business_id', 1)->where('role', 'admin')->where('is_active', true)->count();
+    Mail::assertSent(MonthlyReportMail::class, $b1 + 1);
+});

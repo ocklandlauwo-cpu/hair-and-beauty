@@ -6,13 +6,15 @@ use App\Mail\WeeklyReportMail;
 use App\Models\Business;
 use App\Models\User;
 use App\Services\ReportService;
-use App\Support\BusinessContext;
 use Barryvdh\DomPDF\Facade\Pdf;
+use App\Console\Concerns\RunsPerBusiness;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Mail;
 
 class SendWeeklyReportCommand extends Command
 {
+    use RunsPerBusiness;
+
     protected $signature = 'reports:send-weekly {--dry-run}';
 
     protected $description = 'Generate and email weekly sales report to all active admins';
@@ -29,35 +31,31 @@ class SendWeeklyReportCommand extends Command
 
         $dry = (bool) $this->option('dry-run');
 
-        foreach (Business::where('is_active', true)->get() as $business) {
-            BusinessContext::run($business, function () use ($business, $from, $to, $dry) {
-                if ($dry) {
-                    $this->info("[dry-run] {$business->name}: would send weekly report ({$from}–{$to}) to active admins.");
+        return $this->forEachBusiness(function (Business $business) use ($from, $to, $dry) {
+            if ($dry) {
+                $this->info("[dry-run] {$business->name}: would send weekly report ({$from}-{$to}) to active admins.");
 
-                    return;
-                }
+                return;
+            }
 
-                $data = $this->reports->gatherData($from, $to, 'weekly');
-                $pdf = Pdf::loadView('reports.weekly', $data)->setPaper('a4', 'portrait');
-                $content = $pdf->output();
-                $filename = "weekly-report-{$from}-{$to}.pdf";
+            $data = $this->reports->gatherData($from, $to, 'weekly');
+            $pdf = Pdf::loadView('reports.weekly', $data)->setPaper('a4', 'portrait');
+            $content = $pdf->output();
+            $filename = "weekly-report-{$from}-{$to}.pdf";
 
-                $admins = User::where('role', 'admin')->where('is_active', true)->get();
+            $admins = User::where('role', 'admin')->where('is_active', true)->get();
 
-                foreach ($admins as $admin) {
-                    Mail::to($admin->email)->send(new WeeklyReportMail(
-                        adminName: $admin->name,
-                        dateFrom: $from,
-                        dateTo: $to,
-                        pdfContent: $content,
-                        filename: $filename,
-                    ));
-                }
+            foreach ($admins as $admin) {
+                Mail::to($admin->email)->send(new WeeklyReportMail(
+                    adminName: $admin->name,
+                    dateFrom: $from,
+                    dateTo: $to,
+                    pdfContent: $content,
+                    filename: $filename,
+                ));
+            }
 
-                $this->info("{$business->name}: weekly report sent to {$admins->count()} admin(s).");
-            });
-        }
-
-        return Command::SUCCESS;
+            $this->info("{$business->name}: weekly report sent to {$admins->count()} admin(s).");
+        });
     }
 }
