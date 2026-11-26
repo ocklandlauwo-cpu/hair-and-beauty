@@ -18,6 +18,9 @@ class MigrateFromMysqlCommand extends Command
     private array $productMap  = []; // legacy Item_id    → new product_id
     private array $userMap     = []; // legacy User_id    → new user_id
 
+    /** Legacy data belongs to the Hair & Beauty business. */
+    private const BUSINESS_ID = 1;
+
     // ── Only these 5 legacy users are migrated ───────────────────────────────
     private const USER_ROLES = [
         8 => 'admin',
@@ -76,13 +79,13 @@ class MigrateFromMysqlCommand extends Command
         $this->line('');
         $this->info('── Locations ──────────────────────────────────────');
 
-        $existing = $this->pg()->table('locations')->count();
+        $existing = $this->ownBusiness('locations')->count();
 
         if ($existing > 0) {
             $this->warn("  {$existing} locations already exist — building ID map from existing names.");
             $shops = $this->legacy()->table('tbl_shops')->get();
             foreach ($shops as $shop) {
-                $newId = $this->pg()->table('locations')->where('name', $shop->shopName)->value('id');
+                $newId = $this->ownBusiness('locations')->where('name', $shop->shopName)->value('id');
                 if ($newId) {
                     $this->locationMap[$shop->id] = $newId;
                 }
@@ -126,7 +129,7 @@ class MigrateFromMysqlCommand extends Command
         $this->line('');
         $this->info('── Categories ─────────────────────────────────────');
 
-        if ($this->pg()->table('categories')->where('name', 'Hair')->exists()) {
+        if ($this->ownBusiness('categories')->where('name', 'Hair')->exists()) {
             $this->warn("  Category 'Hair' already exists — skipping.");
 
             return;
@@ -148,13 +151,13 @@ class MigrateFromMysqlCommand extends Command
         $this->line('');
         $this->info('── Products ───────────────────────────────────────');
 
-        $existing = $this->pg()->table('products')->count();
+        $existing = $this->ownBusiness('products')->count();
 
         if ($existing > 0) {
             $this->warn("  {$existing} products already exist — building ID map by name.");
             $items = $this->legacy()->table('tbl_items')->where('Status', 'Active')->get();
             foreach ($items as $item) {
-                $newId = $this->pg()->table('products')->where('name', $item->Item_name)->value('id');
+                $newId = $this->ownBusiness('products')->where('name', $item->Item_name)->value('id');
                 if ($newId) {
                     $this->productMap[$item->Item_id] = $newId;
                 }
@@ -163,7 +166,7 @@ class MigrateFromMysqlCommand extends Command
             return;
         }
 
-        $catId = $this->pg()->table('categories')->where('name', 'Hair')->value('id');
+        $catId = $this->ownBusiness('categories')->where('name', 'Hair')->value('id');
         if (! $catId && ! $dry) {
             $this->error("  Category 'Hair' not found — run migrateCategories first.");
 
@@ -234,11 +237,12 @@ class MigrateFromMysqlCommand extends Command
             ->get();
 
         foreach ($rows as $row) {
-            $email      = $row->Email.'@hairbeauty.local';
+            // Lowercase: the raw insert below bypasses the User model's email mutator.
+            $email      = mb_strtolower(trim($row->Email).'@hairbeauty.local');
             $role       = self::USER_ROLES[$row->User_id];
             $locationId = $this->locationMap[$row->shop_id] ?? null;
 
-            $existingId = $this->pg()->table('users')->where('email', $email)->value('id');
+            $existingId = $this->ownBusiness('users')->whereRaw('lower(email) = ?', [$email])->value('id');
             if ($existingId) {
                 $this->warn("  User {$email} already exists [{$existingId}] — mapping.");
                 $this->userMap[$row->User_id] = $existingId;
@@ -276,7 +280,7 @@ class MigrateFromMysqlCommand extends Command
         $this->line('');
         $this->info('── Clients ────────────────────────────────────────');
 
-        if ($this->pg()->table('clients')->count() > 0) {
+        if ($this->ownBusiness('clients')->count() > 0) {
             $this->warn('  Clients already exist — skipping.');
 
             return;
@@ -337,14 +341,14 @@ class MigrateFromMysqlCommand extends Command
         $this->line('');
         $this->info('── Purchases ──────────────────────────────────────');
 
-        if ($this->pg()->table('purchases')->count() > 0) {
+        if ($this->ownBusiness('purchases')->count() > 0) {
             $this->warn('  Purchases already exist — skipping.');
 
             return;
         }
 
         // Admin user (Auck Lanaz, legacy id=8) performs all purchases
-        $adminId = $this->userMap[8] ?? $this->pg()->table('users')->where('role', 'admin')->value('id');
+        $adminId = $this->userMap[8] ?? $this->ownBusiness('users')->where('role', 'admin')->value('id');
         if (! $adminId) {
             $this->error('  Admin user not found — cannot migrate purchases.');
 
@@ -461,7 +465,7 @@ class MigrateFromMysqlCommand extends Command
         $this->line('');
         $this->info('── Sales ──────────────────────────────────────────');
 
-        if ($this->pg()->table('sales')->count() > 0) {
+        if ($this->ownBusiness('sales')->count() > 0) {
             $this->warn('  Sales already exist — skipping.');
 
             return;
@@ -477,8 +481,8 @@ class MigrateFromMysqlCommand extends Command
         $this->line("  Found {$rows->count()} ON sales with seller_id in legacy.");
 
         // Pre-load product thresholds and costs for price_tier computation
-        $thresholds = $this->pg()->table('products')->pluck('wholesale_threshold', 'id');
-        $costs      = $this->pg()->table('products')->pluck('latest_cost', 'id');
+        $thresholds = $this->ownBusiness('products')->pluck('wholesale_threshold', 'id');
+        $costs      = $this->ownBusiness('products')->pluck('latest_cost', 'id');
 
         $saleCount  = 0;
         $skipped    = 0;
@@ -559,6 +563,15 @@ class MigrateFromMysqlCommand extends Command
     private function pg(): \Illuminate\Database\Connection
     {
         return DB::connection('pgsql_owner');
+    }
+
+    /**
+     * Reads for the import's business only. pgsql_owner owns the tables, so RLS does not
+     * filter it: an unscoped lookup would see (and map to) other businesses' rows.
+     */
+    private function ownBusiness(string $table): \Illuminate\Database\Query\Builder
+    {
+        return $this->pg()->table($table)->where('business_id', self::BUSINESS_ID);
     }
 
     /** Legacy MySQL connection. */
