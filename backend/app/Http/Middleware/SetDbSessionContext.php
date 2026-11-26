@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Support\BusinessContext;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,6 +23,9 @@ class SetDbSessionContext
             ? json_encode([$user->location_id])
             : '[]';
 
+        $businessId = $user?->business_id !== null ? (int) $user->business_id : null;
+        $prevBusinessId = BusinessContext::id();
+
         // Capture previous values so we can restore them (supports nested/test contexts).
         $prev = DB::selectOne("
             SELECT
@@ -31,6 +35,7 @@ class SetDbSessionContext
         ");
 
         try {
+            BusinessContext::set($businessId);
             DB::statement('SELECT set_config(?, ?, false)', ['app.user_id', $userId]);
             DB::statement('SELECT set_config(?, ?, false)', ['app.role', $role]);
             DB::statement('SELECT set_config(?, ?, false)', ['app.location_ids', $locationIds]);
@@ -38,6 +43,8 @@ class SetDbSessionContext
             return $next($request);
         } finally {
             try {
+                BusinessContext::set($prevBusinessId);
+
                 // Restore to whatever was set before this request (empty string → RESET).
                 if ($prev->user_id !== null && $prev->user_id !== '') {
                     DB::statement('SELECT set_config(?, ?, false)', ['app.user_id', $prev->user_id]);
