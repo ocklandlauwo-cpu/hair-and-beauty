@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\LocationController;
 use App\Http\Controllers\Api\V1\NewsController;
 use App\Http\Controllers\Api\V1\PnlController;
 use App\Http\Controllers\Api\V1\Platform\BusinessController;
+use App\Http\Controllers\Api\V1\Platform\BusinessLocationController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProviderController;
 use App\Http\Controllers\Api\V1\PurchaseController;
@@ -53,6 +54,12 @@ Route::prefix('v1')->name('v1.')->group(function () {
 
     Route::middleware(['auth:sanctum', 'super-admin'])->prefix('platform')->name('platform.')->group(function () {
         Route::get('/businesses', [BusinessController::class, 'index'])->name('businesses.index');
+        Route::post('/businesses', [BusinessController::class, 'store'])->name('businesses.store');
+        Route::get('/businesses/{business}', [BusinessController::class, 'show'])->whereNumber('business')->name('businesses.show');
+        Route::put('/businesses/{business}', [BusinessController::class, 'update'])->whereNumber('business')->name('businesses.update');
+        Route::patch('/businesses/{business}/active', [BusinessController::class, 'setActive'])->whereNumber('business')->name('businesses.active');
+        Route::post('/businesses/{business}/locations', [BusinessLocationController::class, 'store'])->whereNumber('business')->name('businesses.locations.store');
+        Route::patch('/businesses/{business}/locations/{location}', [BusinessLocationController::class, 'update'])->whereNumber(['business', 'location'])->name('businesses.locations.update');
     });
 
     Route::middleware(['auth:sanctum', 'business-access'])->group(function () {

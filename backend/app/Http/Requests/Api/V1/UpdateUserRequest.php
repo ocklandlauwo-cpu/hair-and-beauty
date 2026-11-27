@@ -3,9 +3,8 @@
 namespace App\Http\Requests\Api\V1;
 
 use App\Models\User;
-use App\Support\PhoneNumber;
+use App\Support\UserIdentity;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Facades\DB;
 
 class UpdateUserRequest extends FormRequest
 {
@@ -49,26 +48,15 @@ class UpdateUserRequest extends FormRequest
         ];
     }
 
-    /**
-     * Email uniqueness is global and ignores case (login matches lower(email)), so query the
-     * table directly: the User business scope would hide other businesses' users.
-     */
+    /** Global, case-insensitive email uniqueness (see UserIdentity). */
     protected function emailIsTaken(string $email, ?int $ignoreId): bool
     {
-        return DB::table('users')
-            ->whereRaw('lower(email) = ?', [User::canonicalEmail($email)])
-            ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
-            ->exists();
+        return UserIdentity::emailIsTaken($email, $ignoreId);
     }
 
-    /** Phone uniqueness is global (one login = one business), so bypass the business scope. */
+    /** Global phone uniqueness in canonical form (see UserIdentity). */
     protected function phoneIsTaken(string $phone, ?int $ignoreId): bool
     {
-        $normalized = PhoneNumber::normalize($phone);
-
-        return $normalized !== '' && DB::table('users')
-            ->where('phone', $normalized)
-            ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
-            ->exists();
+        return UserIdentity::phoneIsTaken($phone, $ignoreId);
     }
 }

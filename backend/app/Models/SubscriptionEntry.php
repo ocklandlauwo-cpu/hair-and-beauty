@@ -12,6 +12,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class SubscriptionEntry extends Model
 {
+    /** Mirrors the subscription_entries CHECK constraints. */
+    public const BILLING_CYCLES = ['monthly', 'annual'];
+
+    public const PAYMENT_METHODS = ['cash', 'bank', 'mpesa', 'tigo_pesa', 'airtel_money', 'halopesa', 'other'];
+
     protected $fillable = [
         'business_id', 'type', 'plan_id', 'billing_cycle', 'addon_type', 'addon_quantity',
         'period_start', 'period_end', 'amount', 'payment_method', 'payment_reference', 'paid_at',

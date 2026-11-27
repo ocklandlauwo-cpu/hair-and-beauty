@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Http\Requests\Api\V1\Platform;
+
+use App\Models\SubscriptionEntry;
+use App\Models\User;
+use App\Support\UserIdentity;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/** The one-shot new-business wizard (Super Admin only; the route middleware enforces it). */
+class StoreBusinessRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /** The admin email is canonical (trimmed, lowercase), like the User model stores it. */
+    protected function prepareForValidation(): void
+    {
+        $admin = $this->input('admin');
+        if (is_array($admin) && is_string($admin['email'] ?? null)) {
+            $admin['email'] = User::canonicalEmail($admin['email']);
+            $this->merge(['admin' => $admin]);
+        }
+        if (! $this->has('store_name')) {
+            $this->merge(['store_name' => 'Main Store']);
+        }
+    }
+
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:150'],
+            'industry' => ['required', 'string', 'max:50'],
+            'contact_phone' => ['required', 'string', 'max:20'],
+            'owner_name' => ['required', 'string', 'max:150'],
+            'contact_email' => ['nullable', 'email', 'max:255'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'tin' => ['nullable', 'string', 'max:30'],
+            'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('is_active', true)],
+
+            'start' => ['required', Rule::in(['trial', 'payment'])],
+            'payment' => ['exclude_unless:start,payment', 'required', 'array'],
+            'payment.billing_cycle' => ['exclude_unless:start,payment', 'required', Rule::in(SubscriptionEntry::BILLING_CYCLES)],
+            'payment.period_start' => ['exclude_unless:start,payment', 'nullable', 'date_format:Y-m-d'],
+            'payment.amount' => ['exclude_unless:start,payment', 'required', 'numeric', 'min:0', 'max:9999999999'],
+            'payment.payment_method' => ['exclude_unless:start,payment', 'required', Rule::in(SubscriptionEntry::PAYMENT_METHODS)],
+            'payment.payment_reference' => ['exclude_unless:start,payment', 'nullable', 'string', 'max:100'],
+            'payment.paid_at' => ['exclude_unless:start,payment', 'required', 'date_format:Y-m-d'],
+
+            'admin' => ['required', 'array'],
+            'admin.name' => ['required', 'string', 'max:255'],
+            'admin.email' => ['required', 'email', 'max:255',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    if (is_string($value) && UserIdentity::emailIsTaken($value)) {
+                        $fail('The email has already been taken.');
+                    }
+                },
+            ],
+            'admin.phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9][0-9\s\-]{6,19}$/',
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    if (is_string($value) && UserIdentity::phoneIsTaken($value)) {
+                        $fail('The phone has already been taken.');
+                    }
+                },
+            ],
+            'admin.password' => ['required', 'string', 'min:8'],
+
+            'store_name' => ['required', 'string', 'max:100'],
+            'shops' => ['required', 'array', 'min:1'],
+            'shops.*' => ['required', 'string', 'max:100', 'distinct'],
+        ];
+    }
+}
