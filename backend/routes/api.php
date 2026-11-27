@@ -55,7 +55,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::get('/businesses', [BusinessController::class, 'index'])->name('businesses.index');
     });
 
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'business-access'])->group(function () {
         // Catalogue
         Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
         Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');

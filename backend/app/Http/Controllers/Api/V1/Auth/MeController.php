@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Subscription\AccessStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -21,10 +22,14 @@ class MeController extends Controller
     {
         $business = $user->business_id === null
             ? null
-            : $user->business()->withoutGlobalScopes()->first(['id', 'name']);
+            : $user->business()->withoutGlobalScopes()->first();
 
         return $user->only([
             'id', 'name', 'email', 'phone', 'role', 'location_id', 'is_active',
-        ]) + ['business' => $business ? ['id' => $business->id, 'name' => $business->name] : null];
+        ]) + ['business' => $business ? [
+            'id' => $business->id,
+            'name' => $business->name,
+            'access' => AccessStatus::for($business)->toArray(),
+        ] : null];
     }
 }

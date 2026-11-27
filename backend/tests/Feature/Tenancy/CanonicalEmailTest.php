@@ -11,7 +11,8 @@ use Laravel\Sanctum\Sanctum;
 /** Login matches lower(email), so emails are stored lowercase and unique case-insensitively. */
 function canonicalEmailOtherAdmin(): User
 {
-    $b = Business::create(['name' => 'Email Biz', 'slug' => 'email-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail']);
+    $b = Business::create(['name' => 'Email Biz', 'slug' => 'email-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail',
+        'trial_ends_at' => now('Africa/Dar_es_Salaam')->addDays(29)->toDateString()]);
 
     return BusinessContext::run($b, fn () => User::factory()->admin()->create(['business_id' => $b->id]));
 }
