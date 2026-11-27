@@ -7,7 +7,7 @@ use App\Models\Location;
 use App\Models\SubscriptionEntry;
 use App\Models\User;
 use App\Support\BusinessContext;
-use App\Support\Subscription\AccessStatus;
+use App\Support\Subscription\SubscriptionPeriod;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -26,7 +26,7 @@ class CreateBusiness
         // One transaction on the default connection (the same one BusinessContext sets its
         // GUCs on), so a failure anywhere also removes the businesses row.
         return DB::transaction(function () use ($data, $actor) {
-            $today = Carbon::now(AccessStatus::TIMEZONE)->startOfDay();
+            $today = SubscriptionPeriod::today();
             $isTrial = $data['start'] === 'trial';
 
             $business = Business::create([
@@ -75,11 +75,9 @@ class CreateBusiness
     private function recordFirstPayment(Business $business, array $payment, ?User $actor, Carbon $today): void
     {
         $start = isset($payment['period_start'])
-            ? Carbon::parse($payment['period_start'], AccessStatus::TIMEZONE)->startOfDay()
+            ? SubscriptionPeriod::parse($payment['period_start'])
             : $today->copy();
-        $end = $payment['billing_cycle'] === 'annual'
-            ? $start->copy()->addYearNoOverflow()->subDay()
-            : $start->copy()->addMonthNoOverflow()->subDay();
+        $end = SubscriptionPeriod::end($start, $payment['billing_cycle']);
 
         SubscriptionEntry::create([
             'business_id' => $business->id,

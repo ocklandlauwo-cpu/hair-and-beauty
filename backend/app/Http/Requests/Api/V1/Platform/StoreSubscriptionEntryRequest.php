@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Http\Requests\Api\V1\Platform;
+
+use App\Models\SubscriptionEntry;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/** A payment, add-on or "add days" extension recorded by the Super Admin (route middleware enforces the role). */
+class StoreSubscriptionEntryRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    public function rules(): array
+    {
+        $paid = fn () => is_numeric($this->input('amount')) && (float) $this->input('amount') > 0;
+
+        return [
+            'type' => ['required', Rule::in(SubscriptionEntry::TYPES)],
+
+            'plan_id' => ['exclude_unless:type,subscription', 'required', 'integer',
+                Rule::exists('plans', 'id')->where('is_active', true)],
+            'billing_cycle' => ['exclude_unless:type,subscription', 'required', Rule::in(SubscriptionEntry::BILLING_CYCLES)],
+
+            'addon_type' => ['exclude_unless:type,addon', 'required', Rule::in(SubscriptionEntry::ADDON_TYPES)],
+            'addon_quantity' => ['exclude_unless:type,addon', 'required', 'integer', 'min:1', 'max:100000'],
+
+            'days' => ['exclude_unless:type,extension', 'required', 'integer', 'min:1', 'max:366'],
+
+            'period_start' => ['exclude_if:type,extension', 'nullable', 'date_format:Y-m-d'],
+            'period_end' => ['exclude_if:type,extension', 'nullable', 'date_format:Y-m-d', 'after_or_equal:period_start'],
+
+            // An extension is always free: its payment fields are dropped and the amount forced to 0.
+            'amount' => ['exclude_if:type,extension', 'required', 'numeric', 'min:0', 'max:9999999999'],
+            'payment_method' => ['exclude_if:type,extension', Rule::requiredIf($paid), 'nullable', Rule::in(SubscriptionEntry::PAYMENT_METHODS)],
+            'payment_reference' => ['exclude_if:type,extension', 'nullable', 'string', 'max:100'],
+            'paid_at' => ['exclude_if:type,extension', Rule::requiredIf($paid), 'nullable', 'date_format:Y-m-d'],
+
+            'note' => [Rule::requiredIf(fn () => $this->input('type') === 'extension'), 'nullable', 'string', 'max:1000'],
+        ];
+    }
+}

@@ -229,8 +229,15 @@ it('index shows plan and access status and filters by status and expiry', functi
     expect($trial->pluck('id'))->toContain($b->id)->not->toContain(1)
         ->and($trial->pluck('access.status')->unique()->all())->toBe(['trial']);
 
+    // Businesses in grace are the most urgent to chase, so the expiry filter includes them; read-only ones are past it.
+    $grace = bmCreate();
+    $grace->update(['trial_ends_at' => now('Africa/Dar_es_Salaam')->subDays(3)->toDateString()]);
+    $readOnly = bmCreate();
+    $readOnly->update(['trial_ends_at' => now('Africa/Dar_es_Salaam')->subDays(8)->toDateString()]);
+
     $expiring = collect($this->getJson('/api/v1/platform/businesses?expiring_within=30', $headers)->assertOk()->json('data'));
-    expect($expiring->pluck('id'))->toContain($b->id)->not->toContain(1);
+    expect($expiring->pluck('id'))->toContain($b->id, $grace->id)->not->toContain(1, $readOnly->id)
+        ->and($expiring->firstWhere('id', $grace->id)['access']['status'])->toBe('grace');
 
     $this->getJson('/api/v1/platform/businesses?status=bogus', $headers)->assertUnprocessable();
 });

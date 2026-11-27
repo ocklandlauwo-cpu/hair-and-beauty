@@ -23,6 +23,9 @@ use App\Http\Controllers\Api\V1\NewsController;
 use App\Http\Controllers\Api\V1\PnlController;
 use App\Http\Controllers\Api\V1\Platform\BusinessController;
 use App\Http\Controllers\Api\V1\Platform\BusinessLocationController;
+use App\Http\Controllers\Api\V1\Platform\PlanController;
+use App\Http\Controllers\Api\V1\Platform\RevenueController;
+use App\Http\Controllers\Api\V1\Platform\SubscriptionEntryController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProviderController;
 use App\Http\Controllers\Api\V1\PurchaseController;
@@ -60,6 +63,11 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::patch('/businesses/{business}/active', [BusinessController::class, 'setActive'])->whereNumber('business')->name('businesses.active');
         Route::post('/businesses/{business}/locations', [BusinessLocationController::class, 'store'])->whereNumber('business')->name('businesses.locations.store');
         Route::patch('/businesses/{business}/locations/{location}', [BusinessLocationController::class, 'update'])->whereNumber(['business', 'location'])->name('businesses.locations.update');
+        Route::post('/businesses/{business}/entries', [SubscriptionEntryController::class, 'store'])->whereNumber('business')->name('businesses.entries.store');
+        Route::post('/entries/{entry}/void', [SubscriptionEntryController::class, 'void'])->whereNumber('entry')->name('entries.void');
+        Route::get('/plans', [PlanController::class, 'index'])->name('plans.index');
+        Route::put('/plans/{plan}', [PlanController::class, 'update'])->whereNumber('plan')->name('plans.update');
+        Route::get('/revenue', RevenueController::class)->name('revenue');
     });
 
     Route::middleware(['auth:sanctum', 'business-access'])->group(function () {

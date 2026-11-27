@@ -36,10 +36,12 @@ class BusinessController extends Controller
             ->get()
             ->map(fn (Business $b) => $this->summary($b))
             ->when($filters['status'] ?? null, fn ($c, $status) => $c->where('access.status', $status))
-            ->when(isset($filters['expiring_within']), fn ($c) => $c->filter(fn (array $row) => in_array($row['access']['status'], [AccessStatus::TRIAL, AccessStatus::ACTIVE], true)
-                && $row['access']['days_left'] !== null
-                && $row['access']['days_left'] >= 0
-                && $row['access']['days_left'] <= (int) $filters['expiring_within']))
+            // Grace businesses are already past their end date and the most urgent to chase.
+            ->when(isset($filters['expiring_within']), fn ($c) => $c->filter(fn (array $row) => $row['access']['status'] === AccessStatus::GRACE
+                || (in_array($row['access']['status'], [AccessStatus::TRIAL, AccessStatus::ACTIVE], true)
+                    && $row['access']['days_left'] !== null
+                    && $row['access']['days_left'] >= 0
+                    && $row['access']['days_left'] <= (int) $filters['expiring_within'])))
             ->values();
 
         return response()->json(['data' => $rows]);
@@ -64,7 +66,7 @@ class BusinessController extends Controller
         $entries = SubscriptionEntry::where('business_id', $business->id)
             ->orderByDesc('created_at')->orderByDesc('id')
             ->get()
-            ->map(fn (SubscriptionEntry $e) => $this->entry($e));
+            ->map(fn (SubscriptionEntry $e) => $e->toPlatformArray());
 
         return response()->json(['data' => $this->summary($business) + [
             'email' => $business->contact_email,
@@ -120,30 +122,6 @@ class BusinessController extends Controller
             'is_active' => $b->is_active,
             'users_count' => $b->users_count,
             'access' => AccessStatus::for($b)->toArray(),
-        ];
-    }
-
-    private function entry(SubscriptionEntry $e): array
-    {
-        return [
-            'id' => $e->id,
-            'type' => $e->type,
-            'plan_id' => $e->plan_id,
-            'billing_cycle' => $e->billing_cycle,
-            'addon_type' => $e->addon_type,
-            'addon_quantity' => $e->addon_quantity,
-            'period_start' => $e->period_start?->toDateString(),
-            'period_end' => $e->period_end?->toDateString(),
-            'amount' => $e->amount,
-            'payment_method' => $e->payment_method,
-            'payment_reference' => $e->payment_reference,
-            'paid_at' => $e->paid_at?->toDateString(),
-            'note' => $e->note,
-            'created_by' => $e->created_by,
-            'created_at' => $e->created_at?->toIso8601String(),
-            'voided_at' => $e->voided_at?->toIso8601String(),
-            'voided_by' => $e->voided_by,
-            'void_reason' => $e->void_reason,
         ];
     }
 }
