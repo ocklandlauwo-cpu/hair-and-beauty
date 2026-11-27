@@ -6,6 +6,7 @@ use App\Models\Business;
 use App\Models\SubscriptionEntry;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 
 /**
  * Single source of truth for a business's access status, derived from its
@@ -37,8 +38,9 @@ final class AccessStatus
 
     public static function for(Business $b, ?Carbon $today = null): self
     {
-        $today = self::day($today ?? now(self::TIMEZONE));
-        $endsAt = self::endsAt($b);
+        $today = self::day(($today ?? now())->copy()->setTimezone(self::TIMEZONE));
+        $entries = self::entries($b);
+        $endsAt = self::endsAtFrom($b, $entries);
         $graceEndsAt = $endsAt?->copy()->addDays(self::GRACE_DAYS);
         $daysLeft = $endsAt ? (int) $today->diffInDays($endsAt, false) : null;
 
@@ -48,7 +50,7 @@ final class AccessStatus
             $status = self::READ_ONLY;
         } elseif ($today->gt($endsAt)) {
             $status = self::GRACE;
-        } elseif (self::hasPaidSubscription($b)) {
+        } elseif (self::hasPaidSubscription($entries)) {
             $status = self::ACTIVE;
         } else {
             // endsAt came from the trial (or only from extensions): trial applies
@@ -63,7 +65,12 @@ final class AccessStatus
     /** Latest of trial_ends_at and non-voided subscription/extension period_end. Add-ons excluded. */
     public static function endsAt(Business $b): ?Carbon
     {
-        $dates = self::accessEntries($b)
+        return self::endsAtFrom($b, self::entries($b));
+    }
+
+    private static function endsAtFrom(Business $b, Collection $entries): ?Carbon
+    {
+        $dates = self::accessEntries($entries)
             ->map(fn (SubscriptionEntry $e) => self::day($e->period_end))
             ->all();
 
@@ -89,19 +96,19 @@ final class AccessStatus
         ];
     }
 
-    private static function hasPaidSubscription(Business $b): bool
+    private static function hasPaidSubscription(Collection $entries): bool
     {
-        return self::entries($b)->contains(fn (SubscriptionEntry $e) => $e->type === 'subscription');
+        return $entries->contains(fn (SubscriptionEntry $e) => $e->type === 'subscription');
     }
 
     /** Non-voided subscription and extension entries. */
-    private static function accessEntries(Business $b)
+    private static function accessEntries(Collection $entries): Collection
     {
-        return self::entries($b)->filter(fn (SubscriptionEntry $e) => in_array($e->type, ['subscription', 'extension'], true));
+        return $entries->filter(fn (SubscriptionEntry $e) => in_array($e->type, ['subscription', 'extension'], true));
     }
 
     /** Non-voided entries; uses the loaded relation when present, otherwise one query. */
-    private static function entries(Business $b)
+    private static function entries(Business $b): Collection
     {
         $entries = $b->relationLoaded('subscriptionEntries')
             ? $b->subscriptionEntries
