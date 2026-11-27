@@ -28,7 +28,7 @@ class PlanController extends Controller
             'max_products' => ['nullable', 'integer', 'min:0', 'max:100000000'], // null = unlimited
             'sms_per_month' => ['required', 'integer', 'min:0', 'max:100000000'],
             'features' => ['present', 'array'],
-            'features.*' => ['required', 'string', 'max:50', 'distinct'],
+            'features.*' => ['required', 'string', 'distinct', Rule::in(Plan::FEATURES)],
             'is_active' => ['required', 'boolean'],
         ], ['code.in' => 'The plan code cannot be changed.']);
 

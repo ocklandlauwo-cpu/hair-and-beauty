@@ -221,6 +221,58 @@ it('voiding the only paid entry makes the business read-only again; voiding twic
     expect($entry->fresh()->void_reason)->toBe('Wrong business');
 });
 
+it('add days on a read-only business counts from today and makes it active', function () {
+    [$b] = seWizard();
+    $b->update(['trial_ends_at' => seToday()->subDays(30)->toDateString()]);
+
+    $res = sePost($b, ['type' => 'extension', 'days' => 10, 'note' => 'Goodwill after outage'])->assertCreated();
+
+    expect($res->json('data.entry.period_start'))->toBe(seToday()->toDateString())
+        ->and($res->json('data.entry.period_end'))->toBe(seToday()->addDays(9)->toDateString())
+        ->and($res->json('data.access.ends_at'))->toBe(seToday()->addDays(9)->toDateString())
+        ->and($res->json('data.access.status'))->toBe('active');
+});
+
+it('voiding the newest subscription reverts the plan to the latest remaining subscription', function () {
+    $b = seActiveBusiness(); // business plan, monthly from today
+    sePost($b, ['type' => 'subscription', 'plan_id' => sePlanId('professional'), 'billing_cycle' => 'monthly',
+        'amount' => 75000, 'payment_method' => 'cash', 'paid_at' => seToday()->toDateString()])->assertCreated();
+    expect($b->fresh()->plan_id)->toBe(sePlanId('professional'));
+    $newer = SubscriptionEntry::where('business_id', $b->id)->orderByDesc('id')->first();
+
+    $headers = seHeaders(User::factory()->superAdmin()->create());
+    $this->postJson("/api/v1/platform/entries/{$newer->id}/void", ['reason' => 'Wrong plan'], $headers)->assertOk();
+    expect($b->fresh()->plan_id)->toBe(sePlanId('business'));
+
+    // Voiding the last remaining subscription leaves the plan as it is.
+    $older = SubscriptionEntry::where('business_id', $b->id)->notVoided()->sole();
+    $this->postJson("/api/v1/platform/entries/{$older->id}/void", ['reason' => 'Refunded'], seHeaders(User::factory()->superAdmin()->create()))->assertOk();
+    expect($b->fresh()->plan_id)->toBe(sePlanId('business'));
+});
+
+it('monthly periods at month end do not overflow', function () {
+    $b = seActiveBusiness();
+    $body = ['type' => 'subscription', 'plan_id' => sePlanId('business'), 'billing_cycle' => 'monthly',
+        'amount' => 40000, 'payment_method' => 'cash', 'paid_at' => '2026-11-27'];
+
+    expect(sePost($b, $body + ['period_start' => '2027-01-31'])->assertCreated()->json('data.entry.period_end'))->toBe('2027-02-27')
+        ->and(sePost($b, $body + ['period_start' => '2027-03-31'])->assertCreated()->json('data.entry.period_end'))->toBe('2027-04-29');
+});
+
+it('a renewal on the business current plan is allowed after that plan is deactivated', function () {
+    $b = seActiveBusiness(); // business plan
+    $other = seActiveBusiness();
+    $other->update(['plan_id' => sePlanId('starter')]);
+    Plan::whereKey(sePlanId('business'))->update(['is_active' => false]);
+
+    sePost($b, ['type' => 'subscription', 'plan_id' => sePlanId('business'), 'billing_cycle' => 'monthly',
+        'amount' => 40000, 'payment_method' => 'cash', 'paid_at' => seToday()->toDateString()])->assertCreated();
+
+    // Another business on a different plan still can't move to the deactivated plan.
+    sePost($other, ['type' => 'subscription', 'plan_id' => sePlanId('business'), 'billing_cycle' => 'monthly', 'amount' => 0])
+        ->assertUnprocessable()->assertJsonValidationErrors(['plan_id']);
+});
+
 it('non-super-admins get 403 on entry, plan and revenue routes', function () {
     $b = Business::findOrFail(1);
     $entryId = SubscriptionEntry::where('business_id', 1)->value('id');

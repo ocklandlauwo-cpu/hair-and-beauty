@@ -8,6 +8,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** A platform price-sheet plan (platform table, not tenant-scoped). */
 class Plan extends Model
 {
+    /** The plan-gated feature keys (enforced in Project 3). */
+    public const FEATURES = [
+        'bank_cash', 'purchase_forecast', 'branch_transfers', 'attendance',
+        'consolidated_dashboard', 'branch_comparison', 'excel_pdf_reports', 'priority_support',
+    ];
+
     protected $fillable = [
         'code', 'name', 'monthly_price', 'annual_price', 'max_shops', 'max_users',
         'max_products', 'sms_per_month', 'features', 'is_active',

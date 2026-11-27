@@ -82,8 +82,9 @@ class RecordSubscriptionEntry
 
     private function extension(array $data, Carbon $today, ?Carbon $endsAt): array
     {
-        // start = endsAt + 1, end = endsAt + N. With no end date yet, the N days start today.
-        $base = $endsAt ? $endsAt->copy() : $today->copy()->subDay();
+        // The N days count from the later of (endsAt + 1, today): start = base + 1, end = base + N.
+        // An expired (or never-started) business therefore gets N days from today, not days in the past.
+        $base = ($endsAt && $endsAt->gte($today)) ? $endsAt->copy() : $today->copy()->subDay();
 
         return [
             'period_start' => $base->copy()->addDay()->toDateString(),

@@ -84,6 +84,9 @@ it('updates a plan and the code cannot change', function () {
     expect($plan->fresh()->features)->toBe([]);
     $this->putJson("/api/v1/platform/plans/{$plan->id}", ['monthly_price' => -1] + $body, $headers)
         ->assertUnprocessable()->assertJsonValidationErrors(['monthly_price']);
+    $this->putJson("/api/v1/platform/plans/{$plan->id}", ['features' => ['bank_cash', 'teleport']] + $body, $headers)
+        ->assertUnprocessable()->assertJsonValidationErrors(['features.1']);
+    expect($plan->fresh()->features)->toBe([]);
 });
 
 it('revenue totals, by_month and payments exclude voided and zero-amount entries', function () {

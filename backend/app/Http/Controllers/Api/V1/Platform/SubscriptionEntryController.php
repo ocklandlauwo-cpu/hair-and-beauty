@@ -10,6 +10,7 @@ use App\Services\Platform\RecordSubscriptionEntry;
 use App\Support\Subscription\AccessStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class SubscriptionEntryController extends Controller
@@ -26,15 +27,30 @@ class SubscriptionEntryController extends Controller
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
 
-        // Conditional update, so two concurrent voids can't both succeed.
-        $updated = SubscriptionEntry::whereKey($entry->id)->whereNull('voided_at')->update([
-            'voided_at' => now(),
-            'voided_by' => $request->user()->id,
-            'void_reason' => $data['reason'],
-        ]);
-        if ($updated === 0) {
-            throw ValidationException::withMessages(['entry' => 'This entry is already voided.']);
-        }
+        DB::transaction(function () use ($request, $entry, $data) {
+            $business = Business::whereKey($entry->business_id)->lockForUpdate()->firstOrFail();
+
+            // Conditional update, so two concurrent voids can't both succeed.
+            $updated = SubscriptionEntry::whereKey($entry->id)->whereNull('voided_at')->update([
+                'voided_at' => now(),
+                'voided_by' => $request->user()->id,
+                'void_reason' => $data['reason'],
+            ]);
+            if ($updated === 0) {
+                throw ValidationException::withMessages(['entry' => 'This entry is already voided.']);
+            }
+
+            // The current plan follows the latest remaining subscription; with none left it stays as is.
+            if ($entry->type === 'subscription') {
+                $planId = SubscriptionEntry::where('business_id', $business->id)->notVoided()
+                    ->where('type', 'subscription')
+                    ->orderByDesc('period_end')->orderByDesc('id')
+                    ->value('plan_id');
+                if ($planId !== null && $planId !== $business->plan_id) {
+                    $business->update(['plan_id' => $planId]);
+                }
+            }
+        });
 
         return response()->json(['data' => $this->payload($entry)]);
     }
