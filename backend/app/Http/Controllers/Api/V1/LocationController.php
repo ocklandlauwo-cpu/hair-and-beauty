@@ -17,6 +17,22 @@ class LocationController extends Controller
         ]);
     }
 
+    public function store(Request $request): JsonResponse
+    {
+        if ($request->user()->role !== 'admin') {
+            return response()->json(['message' => 'Unauthorized.'], 403);
+        }
+
+        $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
+
+        // Only shops can be added here; the store is created with the business.
+        $location = Location::create(['name' => trim($data['name']), 'type' => 'shop'])->refresh();
+
+        return response()->json([
+            'data' => $location->only(['id', 'name', 'type', 'geofence_lat', 'geofence_lng', 'geofence_radius_m', 'is_active']),
+        ], 201);
+    }
+
     public function update(Request $request, Location $location): JsonResponse
     {
         if ($request->user()->role !== 'admin') {
