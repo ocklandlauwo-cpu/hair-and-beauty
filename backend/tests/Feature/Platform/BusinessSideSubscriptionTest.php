@@ -76,3 +76,18 @@ it('a read-only business cannot add a shop', function () {
     $this->postJson('/api/v1/locations', ['name' => 'RO Shop'])
         ->assertForbidden()->assertJsonPath('code', 'subscription_read_only');
 });
+
+it('orders entries by period start, newest first, with unpaid extensions not floating to the top', function () {
+    bssEntry(1, ['type' => 'extension', 'plan_id' => null, 'billing_cycle' => null, 'amount' => 0, 'paid_at' => null, 'period_start' => '2020-01-01', 'period_end' => '2020-02-01', 'note' => 'OLD-EXT']);
+    bssEntry(1, ['period_start' => '2028-01-01', 'period_end' => '2028-12-31', 'note' => 'NEW-PAID']);
+    Sanctum::actingAs(User::factory()->admin()->create());
+
+    $notes = collect($this->getJson('/api/v1/business/subscription')->json('entries'))->pluck('note')->all();
+    expect(array_search('NEW-PAID', $notes))->toBeLessThan(array_search('OLD-EXT', $notes));
+});
+
+it('a super admin gets 403 on both business-side endpoints', function () {
+    Sanctum::actingAs(User::factory()->superAdmin()->create());
+    $this->getJson('/api/v1/business/subscription')->assertForbidden();
+    $this->postJson('/api/v1/locations', ['name' => 'SA Shop'])->assertForbidden();
+});

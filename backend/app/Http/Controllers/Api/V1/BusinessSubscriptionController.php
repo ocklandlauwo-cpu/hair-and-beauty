@@ -26,7 +26,7 @@ class BusinessSubscriptionController extends Controller
         $entries = SubscriptionEntry::with('plan')
             ->where('business_id', $business->id)
             ->notVoided()
-            ->orderByDesc('paid_at')->orderByDesc('id')
+            ->orderByDesc('period_start')->orderByDesc('id')
             ->get()
             ->map(fn (SubscriptionEntry $e) => [
                 'type' => $e->type,
