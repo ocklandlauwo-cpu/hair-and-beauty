@@ -12,6 +12,7 @@ export interface Location {
 
 export const locationsApi = {
   list: () => api.get<{ data: Location[] }>('/locations'),
+  create: (name: string) => api.post<{ data: Location }>('/locations', { name }),
   updateGeofence: (id: number, data: { geofence_lat: number; geofence_lng: number; geofence_radius_m?: number }) =>
     api.patch<{ data: Location }>(`/locations/${id}`, data),
 }

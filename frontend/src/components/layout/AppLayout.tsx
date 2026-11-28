@@ -6,6 +6,7 @@ import { authApi } from '@/api/auth'
 import { useIdleTimer } from '@/hooks/useIdleTimer'
 import Header from './Header'
 import Sidebar from './Sidebar'
+import SubscriptionBanner from './SubscriptionBanner'
 
 export default function AppLayout() {
   const { logout } = useAuth()
@@ -34,6 +35,7 @@ export default function AppLayout() {
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex flex-1 flex-col overflow-hidden min-w-0">
         <Header onMenuClick={() => setSidebarOpen(true)} />
+        <SubscriptionBanner />
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
           <Outlet />
         </main>

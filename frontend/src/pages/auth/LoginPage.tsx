@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import axios from 'axios'
 import { z } from 'zod/v4'
@@ -16,6 +16,8 @@ type FormValues = z.infer<typeof schema>
 export default function LoginPage() {
   const { login } = useAuth()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const inactive = params.get('reason') === 'inactive'
   const [serverError, setServerError] = useState<string | null>(null)
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormValues>({
@@ -86,6 +88,10 @@ export default function LoginPage() {
               />
               {errors.password && <p className="text-xs text-red-500">{errors.password.message}</p>}
             </div>
+
+            {inactive && !serverError && (
+              <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">This business account is not active.</p>
+            )}
 
             {serverError && (
               <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{serverError}</p>

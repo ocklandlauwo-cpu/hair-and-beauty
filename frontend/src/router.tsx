@@ -34,6 +34,7 @@ import SaloonCenterPage from '@/pages/SaloonCenterPage'
 import ProvidersPage from '@/pages/ProvidersPage'
 import SaloonServicesPage from '@/pages/SaloonServicesPage'
 import SaloonToolsPage from '@/pages/SaloonToolsPage'
+import SubscriptionPage from '@/pages/SubscriptionPage'
 
 export const router = createBrowserRouter([
   {
@@ -85,6 +86,7 @@ export const router = createBrowserRouter([
           {
             element: <RoleRoute allow={['admin']} />,
             children: [
+              { path: 'subscription', element: <SubscriptionPage /> },
               { path: 'users', element: <UsersPage /> },
               { path: 'categories', element: <CategoriesPage /> },
               { path: 'providers', element: <ProvidersPage /> },

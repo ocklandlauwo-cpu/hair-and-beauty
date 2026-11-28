@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { toast } from 'sonner'
 import type { ApiError } from '@/types'
 
 const api = axios.create({
@@ -26,6 +27,16 @@ api.interceptors.response.use(
         localStorage.removeItem('auth_token')
         localStorage.removeItem('auth_user')
         window.location.href = '/biashara-kidigit'
+      }
+      if (error.response?.status === 403) {
+        const body = error.response.data as { code?: string; message?: string } | undefined
+        if (body?.code === 'business_inactive') {
+          localStorage.removeItem('auth_token')
+          localStorage.removeItem('auth_user')
+          window.location.href = '/biashara-kidigit?reason=inactive'
+        } else if (body?.code === 'subscription_read_only') {
+          toast.error(body.message ?? 'Your subscription has expired.')
+        }
       }
       if (error.response?.status === 409) {
         const msg = (error.response.data as { message?: string })?.message
