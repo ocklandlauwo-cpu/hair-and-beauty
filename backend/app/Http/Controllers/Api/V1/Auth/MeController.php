@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
+use App\Http\Controllers\Api\V1\Platform\ImpersonationController;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\Subscription\AccessStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class MeController extends Controller
 {
@@ -15,7 +17,12 @@ class MeController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        return response()->json(['data' => self::payload($user)]);
+        $token = $user->currentAccessToken();
+        $impersonation = $token instanceof PersonalAccessToken && $token->name === ImpersonationController::TOKEN_NAME
+            ? ['expires_at' => $token->expires_at?->toJSON()]
+            : null;
+
+        return response()->json(['data' => self::payload($user) + ['impersonation' => $impersonation]]);
     }
 
     public static function payload(User $user): array

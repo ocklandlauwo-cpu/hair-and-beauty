@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AttendanceController;
 use App\Http\Controllers\Api\V1\AskedProductController;
 use App\Http\Controllers\Api\V1\ChartController;
+use App\Http\Controllers\Api\V1\Auth\EndImpersonationController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
@@ -23,6 +24,7 @@ use App\Http\Controllers\Api\V1\NewsController;
 use App\Http\Controllers\Api\V1\PnlController;
 use App\Http\Controllers\Api\V1\Platform\BusinessController;
 use App\Http\Controllers\Api\V1\Platform\BusinessLocationController;
+use App\Http\Controllers\Api\V1\Platform\ImpersonationController;
 use App\Http\Controllers\Api\V1\Platform\PlanController;
 use App\Http\Controllers\Api\V1\Platform\RevenueController;
 use App\Http\Controllers\Api\V1\Platform\SubscriptionEntryController;
@@ -52,6 +54,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::middleware('auth:sanctum')->group(function () {
             Route::post('/logout', LogoutController::class)->name('logout');
             Route::get('/me', MeController::class)->name('me');
+            // Outside business-access so an impersonation can always be ended, even on a read-only or inactive business.
+            Route::post('/impersonation/end', EndImpersonationController::class)->name('impersonation.end');
         });
     });
 
@@ -63,6 +67,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::patch('/businesses/{business}/active', [BusinessController::class, 'setActive'])->whereNumber('business')->name('businesses.active');
         Route::post('/businesses/{business}/locations', [BusinessLocationController::class, 'store'])->whereNumber('business')->name('businesses.locations.store');
         Route::patch('/businesses/{business}/locations/{location}', [BusinessLocationController::class, 'update'])->whereNumber(['business', 'location'])->name('businesses.locations.update');
+        Route::post('/businesses/{business}/impersonate', [ImpersonationController::class, 'store'])->whereNumber('business')->name('businesses.impersonate');
         Route::post('/businesses/{business}/entries', [SubscriptionEntryController::class, 'store'])->whereNumber('business')->name('businesses.entries.store');
         Route::post('/entries/{entry}/void', [SubscriptionEntryController::class, 'void'])->whereNumber('entry')->name('entries.void');
         Route::get('/plans', [PlanController::class, 'index'])->name('plans.index');
