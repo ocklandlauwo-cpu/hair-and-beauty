@@ -2,13 +2,12 @@
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
-use App\Http\Controllers\Api\V1\Platform\ImpersonationController;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Platform\EndImpersonation;
 use App\Support\Subscription\AccessStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Laravel\Sanctum\PersonalAccessToken;
 
 class MeController extends Controller
 {
@@ -18,7 +17,7 @@ class MeController extends Controller
         $user = $request->user();
 
         $token = $user->currentAccessToken();
-        $impersonation = $token instanceof PersonalAccessToken && $token->name === ImpersonationController::TOKEN_NAME
+        $impersonation = EndImpersonation::isImpersonation($token)
             ? ['expires_at' => $token->expires_at?->toJSON()]
             : null;
 

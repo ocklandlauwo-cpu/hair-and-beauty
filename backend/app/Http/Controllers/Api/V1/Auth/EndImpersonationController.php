@@ -2,15 +2,12 @@
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
-use App\Http\Controllers\Api\V1\Platform\ImpersonationController;
 use App\Http\Controllers\Controller;
-use App\Models\ImpersonationLog;
 use App\Models\User;
+use App\Services\Platform\EndImpersonation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Laravel\Sanctum\PersonalAccessToken;
 
 /** Ends a "Log in as" session: revokes the impersonation token and closes its audit log row. */
 class EndImpersonationController extends Controller
@@ -21,20 +18,13 @@ class EndImpersonationController extends Controller
         $user = $request->user();
         $token = $user->currentAccessToken();
 
-        if (! $token instanceof PersonalAccessToken || $token->name !== ImpersonationController::TOKEN_NAME) {
+        if (! EndImpersonation::isImpersonation($token)) {
             throw ValidationException::withMessages([
                 'token' => 'This session is not an impersonation session.',
             ]);
         }
 
-        DB::transaction(function () use ($token, $user) {
-            ImpersonationLog::where('token_id', $token->id)
-                ->where('user_id', $user->id)
-                ->whereNull('ended_at')
-                ->update(['ended_at' => now()]);
-
-            $token->delete();
-        });
+        EndImpersonation::end($token);
 
         return response()->json(['message' => 'Impersonation ended']);
     }

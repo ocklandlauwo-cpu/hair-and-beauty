@@ -278,7 +278,7 @@ it('show returns details, users, locations and all entries newest first', functi
         ->and(array_keys($data['locations'][0]))->toEqualCanonicalizing(['id', 'name', 'type', 'is_active']);
     expect(collect($data['entries'])->pluck('id')->all())->toBe([$voided->id, $older->id])
         ->and($data['entries'][0]['void_reason'])->toBe('mistake')
-        ->and($data['entries'][1]['period_start'])->toBe('2026-11-27');
+        ->and($data['entries'][1]['period_start'])->toBe(now('Africa/Dar_es_Salaam')->toDateString());
 
     $this->getJson('/api/v1/platform/businesses/999999', $headers)->assertNotFound();
 });

@@ -187,3 +187,15 @@ it('end refuses a normal token and leaves it working', function () {
     Auth::forgetGuards();
     $this->getJson('/api/v1/auth/me', $headers)->assertOk();
 });
+
+it('logging out of an impersonation session also sets ended_at', function () {
+    [$business, $admin] = impCreateBusiness();
+    $token = impStart($business, $admin)->assertOk()->json('data.token');
+    $tokenId = PersonalAccessToken::findToken($token)->id;
+
+    $this->postJson('/api/v1/auth/logout', [], impBearer($token))->assertOk();
+
+    expect(PersonalAccessToken::find($tokenId))->toBeNull()
+        ->and(ImpersonationLog::where('token_id', $tokenId)->sole()->ended_at)->not->toBeNull();
+    $this->getJson('/api/v1/auth/me', impBearer($token))->assertUnauthorized();
+});
