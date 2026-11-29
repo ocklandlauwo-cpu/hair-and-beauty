@@ -1,17 +1,56 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { platformApi, type PlatformBusiness } from '@/api/platform'
+import { Plus } from 'lucide-react'
+import { platformApi, type BusinessFilters, type PlatformBusiness } from '@/api/platform'
 import DataTable from '@/components/ui/DataTable'
-import Badge from '@/components/ui/Badge'
+import { STATUS_OPTIONS, StatusBadge, inputClass, primaryButton } from '@/components/platform/platformUi'
+import type { AccessStatus } from '@/types'
 
 export default function BusinessesPage() {
+  const [status, setStatus] = useState<AccessStatus | ''>('')
+  const [expiring, setExpiring] = useState(false)
+
+  const filters: BusinessFilters = {
+    ...(status ? { status } : {}),
+    ...(expiring ? { expiring_within: 30 } : {}),
+  }
+
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['platform', 'businesses'],
-    queryFn: () => platformApi.businesses().then((r) => r.data.data),
+    queryKey: ['platform', 'businesses', filters],
+    queryFn: () => platformApi.businesses(filters).then((r) => r.data.data),
   })
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold text-gray-900">Businesses</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-bold text-gray-900">Businesses</h1>
+        <Link to="/platform/businesses/new" className={`${primaryButton} inline-flex items-center gap-1.5`}>
+          <Plus size={16} /> New business
+        </Link>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="space-y-1.5">
+          <label htmlFor="biz-status" className="block text-sm font-medium text-gray-700">Status</label>
+          <select
+            id="biz-status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value as AccessStatus | '')}
+            className={`${inputClass} w-44`}
+          >
+            <option value="">All</option>
+            {STATUS_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+        </div>
+        <label className="flex h-10 items-center gap-2 text-sm text-gray-700">
+          <input type="checkbox" checked={expiring} onChange={(e) => setExpiring(e.target.checked)} />
+          Expiring in 30 days
+        </label>
+      </div>
+
       {isError ? (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           Could not load businesses.{' '}
@@ -26,17 +65,24 @@ export default function BusinessesPage() {
             data={data ?? []}
             emptyMessage="No businesses found."
             columns={[
-              { key: 'name', header: 'Name' },
-              { key: 'industry', header: 'Industry' },
-              { key: 'users_count', header: 'Users' },
               {
-                key: 'is_active',
-                header: 'Status',
+                key: 'name',
+                header: 'Name',
                 render: (b) => (
-                  <Badge variant={b.is_active ? 'success' : 'danger'}>
-                    {b.is_active ? 'Active' : 'Inactive'}
-                  </Badge>
+                  <Link to={`/platform/businesses/${b.id}`} className="font-medium text-primary-700 hover:underline">
+                    {b.name}
+                  </Link>
                 ),
+              },
+              { key: 'industry', header: 'Industry' },
+              { key: 'owner_name', header: 'Owner', render: (b) => b.owner_name ?? '—' },
+              { key: 'plan', header: 'Plan', render: (b) => b.plan?.name ?? '—' },
+              { key: 'status', header: 'Status', render: (b) => <StatusBadge status={b.access.status} /> },
+              { key: 'ends_at', header: 'Ends', render: (b) => b.access.ends_at ?? '—' },
+              {
+                key: 'days_left',
+                header: 'Days left',
+                render: (b) => (b.access.days_left === null ? '—' : String(b.access.days_left)),
               },
             ]}
           />
