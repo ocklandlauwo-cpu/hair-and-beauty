@@ -18,4 +18,6 @@ export const authApi = {
   logout: () => api.post<void>('/auth/logout'),
 
   me: () => api.get<ApiResponse<User>>('/auth/me'),
+
+  endImpersonation: () => api.post<{ message: string }>('/auth/impersonation/end'),
 }

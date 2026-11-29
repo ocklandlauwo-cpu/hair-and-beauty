@@ -7,9 +7,11 @@ import { useIdleTimer } from '@/hooks/useIdleTimer'
 import Header from './Header'
 import Sidebar from './Sidebar'
 import SubscriptionBanner from './SubscriptionBanner'
+import ImpersonationBanner from './ImpersonationBanner'
+import { cn } from '@/lib/utils'
 
 export default function AppLayout() {
-  const { logout } = useAuth()
+  const { logout, isImpersonating, endImpersonation } = useAuth()
   const navigate = useNavigate()
   const [showWarning, setShowWarning] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -18,10 +20,15 @@ export default function AppLayout() {
 
   const onTimeout = useCallback(async () => {
     setShowWarning(false)
+    // An idle "log in as" session ends the impersonation but keeps the Super Admin signed in.
+    if (isImpersonating) {
+      navigate(await endImpersonation(), { replace: true })
+      return
+    }
     try { await authApi.logout() } catch { /* ignore — token may already be invalid */ }
     logout()
     navigate('/biashara-kidigit', { replace: true })
-  }, [logout, navigate])
+  }, [logout, navigate, isImpersonating, endImpersonation])
 
   const { reset } = useIdleTimer(onWarn, onTimeout)
 
@@ -31,7 +38,8 @@ export default function AppLayout() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className={cn('flex h-screen overflow-hidden bg-gray-50', isImpersonating && 'pt-10')}>
+      <ImpersonationBanner />
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex flex-1 flex-col overflow-hidden min-w-0">
         <Header onMenuClick={() => setSidebarOpen(true)} />

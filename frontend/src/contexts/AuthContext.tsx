@@ -2,25 +2,41 @@ import { createContext, useCallback, useContext, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { User } from '@/types'
+import { authApi } from '@/api/auth'
+import {
+  clearPlatformSession,
+  isImpersonating as hasStashedPlatformSession,
+  platformBusinessPath,
+  restorePlatformSession,
+  stashPlatformSession,
+} from '@/lib/impersonation'
 
 interface AuthContextValue {
   user: User | null
   isAuthenticated: boolean
+  isImpersonating: boolean
   login: (token: string, user: User) => void
   logout: () => void
+  /** Keeps the Super Admin session aside and switches to the impersonation token. The caller navigates to `/`. */
+  startImpersonation: (token: string, user: User, expiresAt: string) => void
+  /** Ends the impersonation (server errors ignored), restores the Super Admin and resolves to the business detail path. */
+  endImpersonation: () => Promise<string>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
+function readStoredUser(): User | null {
+  try {
+    const stored = localStorage.getItem('auth_user')
+    return stored ? (JSON.parse(stored) as User) : null
+  } catch {
+    return null
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(() => {
-    try {
-      const stored = localStorage.getItem('auth_user')
-      return stored ? (JSON.parse(stored) as User) : null
-    } catch {
-      return null
-    }
-  })
+  const [user, setUser] = useState<User | null>(readStoredUser)
+  const [impersonating, setImpersonating] = useState<boolean>(hasStashedPlatformSession)
 
   const queryClient = useQueryClient()
 
@@ -37,11 +53,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.clear()
     localStorage.removeItem('auth_token')
     localStorage.removeItem('auth_user')
+    clearPlatformSession()
+    setImpersonating(false)
     setUser(null)
   }, [queryClient])
 
+  const startImpersonation = useCallback((token: string, target: User, expiresAt: string) => {
+    const impersonated: User = { ...target, impersonation: { expires_at: expiresAt } }
+    queryClient.clear()
+    stashPlatformSession(token, impersonated)
+    setImpersonating(true)
+    setUser(impersonated)
+  }, [queryClient])
+
+  const endImpersonation = useCallback(async () => {
+    const businessId = readStoredUser()?.business?.id ?? null
+    try {
+      await authApi.endImpersonation()
+    } catch {
+      // The token may already be expired or revoked; the Super Admin session is restored regardless.
+    }
+    queryClient.clear()
+    const restored = restorePlatformSession()
+    setImpersonating(false)
+    // A 401 on the end call may already have restored the session; fall back to what is stored.
+    setUser(restored?.user ?? readStoredUser())
+    return platformBusinessPath(restored?.businessId ?? businessId)
+  }, [queryClient])
+
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        isAuthenticated: !!user,
+        isImpersonating: impersonating,
+        login,
+        logout,
+        startImpersonation,
+        endImpersonation,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )

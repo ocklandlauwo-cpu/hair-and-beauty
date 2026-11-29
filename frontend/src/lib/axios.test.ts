@@ -39,3 +39,37 @@ describe('axios 403 handling', () => {
     expect(localStorage.getItem('auth_token')).toBe('t')
   })
 })
+
+function fail401(): AxiosAdapter {
+  return (config: InternalAxiosRequestConfig) =>
+    Promise.reject({
+      isAxiosError: true, config, response: { status: 401, data: { message: 'Unauthenticated.' }, headers: {}, config, statusText: 'Unauthorized' },
+    })
+}
+
+describe('axios 401 handling', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    Object.defineProperty(window, 'location', { value: { href: '/' }, writable: true })
+  })
+
+  it('logs out fully when not impersonating', async () => {
+    localStorage.setItem('auth_token', 't')
+    localStorage.setItem('auth_user', '{}')
+    await expect(api.get('/x', { adapter: fail401() })).rejects.toBeDefined()
+    expect(localStorage.getItem('auth_token')).toBeNull()
+    expect(window.location.href).toBe('/biashara-kidigit')
+  })
+
+  it('restores the super admin session when the impersonation token is rejected', async () => {
+    localStorage.setItem('auth_token', 'imp-token')
+    localStorage.setItem('auth_user', JSON.stringify({ id: 5, role: 'admin', business: { id: 7, name: 'Salon One' } }))
+    localStorage.setItem('platform_auth_token', 'sa-token')
+    localStorage.setItem('platform_auth_user', JSON.stringify({ id: 9, role: 'super_admin' }))
+    await expect(api.get('/x', { adapter: fail401() })).rejects.toBeDefined()
+    expect(localStorage.getItem('auth_token')).toBe('sa-token')
+    expect(JSON.parse(localStorage.getItem('auth_user') ?? '{}').role).toBe('super_admin')
+    expect(localStorage.getItem('platform_auth_token')).toBeNull()
+    expect(window.location.href).toBe('/platform/businesses/7')
+  })
+})

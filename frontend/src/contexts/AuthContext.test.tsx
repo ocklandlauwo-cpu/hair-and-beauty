@@ -1,8 +1,13 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider, useAuth } from './AuthContext'
 import type { User } from '@/types'
+import { authApi } from '@/api/auth'
+
+vi.mock('@/api/auth', () => ({
+  authApi: { endImpersonation: vi.fn() },
+}))
 
 const mockUser: User = { id: 1, name: 'Admin', email: 'admin@test.com', role: 'admin', location_id: null, is_active: true, created_at: '', updated_at: '' }
 
@@ -53,5 +58,54 @@ describe('AuthContext', () => {
     queryClient.setQueryData(['stock-low'], [{ product_id: 2 }])
     act(() => { result.current.login('tok2', { ...mockUser, role: 'seller' }) })
     expect(queryClient.getQueryData(['stock-low'])).toBeUndefined()
+  })
+
+  describe('impersonation round trip', () => {
+    const superAdmin: User = { ...mockUser, id: 9, name: 'Super', email: 'sa@test.com', role: 'super_admin' }
+    const bizAdmin: User = { ...mockUser, id: 5, name: 'Jane', business: { id: 7, name: 'Salon One' } }
+
+    it('keeps the super admin token aside and restores it on exit', async () => {
+      vi.mocked(authApi.endImpersonation).mockResolvedValue({ data: { message: 'ok' } } as never)
+      const { result } = renderHook(() => useAuth(), { wrapper })
+      act(() => { result.current.login('sa-token', superAdmin) })
+
+      act(() => { result.current.startImpersonation('imp-token', bizAdmin, '2026-11-28T12:00:00Z') })
+      expect(localStorage.getItem('auth_token')).toBe('imp-token')
+      expect(localStorage.getItem('platform_auth_token')).toBe('sa-token')
+      expect(result.current.user?.name).toBe('Jane')
+      expect(result.current.user?.impersonation).toEqual({ expires_at: '2026-11-28T12:00:00Z' })
+      expect(result.current.isImpersonating).toBe(true)
+
+      let path = ''
+      await act(async () => { path = await result.current.endImpersonation() })
+      expect(authApi.endImpersonation).toHaveBeenCalledTimes(1)
+      expect(localStorage.getItem('auth_token')).toBe('sa-token')
+      expect(JSON.parse(localStorage.getItem('auth_user') ?? '{}').role).toBe('super_admin')
+      expect(localStorage.getItem('platform_auth_token')).toBeNull()
+      expect(localStorage.getItem('platform_auth_user')).toBeNull()
+      expect(result.current.user?.role).toBe('super_admin')
+      expect(result.current.isImpersonating).toBe(false)
+      expect(path).toBe('/platform/businesses/7')
+    })
+
+    it('restores the super admin even when ending on the server fails', async () => {
+      vi.mocked(authApi.endImpersonation).mockRejectedValue(new Error('Network Error'))
+      const { result } = renderHook(() => useAuth(), { wrapper })
+      act(() => { result.current.login('sa-token', superAdmin) })
+      act(() => { result.current.startImpersonation('imp-token', bizAdmin, '2026-11-28T12:00:00Z') })
+
+      await act(async () => { await result.current.endImpersonation() })
+      expect(localStorage.getItem('auth_token')).toBe('sa-token')
+      expect(result.current.user?.role).toBe('super_admin')
+    })
+
+    it('logout also forgets a stashed super admin session', () => {
+      const { result } = renderHook(() => useAuth(), { wrapper })
+      act(() => { result.current.login('sa-token', superAdmin) })
+      act(() => { result.current.startImpersonation('imp-token', bizAdmin, '2026-11-28T12:00:00Z') })
+      act(() => { result.current.logout() })
+      expect(localStorage.getItem('platform_auth_token')).toBeNull()
+      expect(localStorage.getItem('auth_token')).toBeNull()
+    })
   })
 })

@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { toast } from 'sonner'
 import type { ApiError } from '@/types'
+import { platformBusinessPath, restorePlatformSession } from '@/lib/impersonation'
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1',
@@ -24,16 +25,27 @@ api.interceptors.response.use(
   (error: unknown) => {
     if (axios.isAxiosError<ApiError>(error)) {
       if (error.response?.status === 401) {
-        localStorage.removeItem('auth_token')
-        localStorage.removeItem('auth_user')
-        window.location.href = '/biashara-kidigit'
+        // An expired or revoked "log in as" token returns to the Super Admin, not to the login page.
+        const restored = restorePlatformSession()
+        if (restored) {
+          window.location.href = platformBusinessPath(restored.businessId)
+        } else {
+          localStorage.removeItem('auth_token')
+          localStorage.removeItem('auth_user')
+          window.location.href = '/biashara-kidigit'
+        }
       }
       if (error.response?.status === 403) {
         const body = error.response.data as { code?: string; message?: string } | undefined
         if (body?.code === 'business_inactive') {
-          localStorage.removeItem('auth_token')
-          localStorage.removeItem('auth_user')
-          window.location.href = '/biashara-kidigit?reason=inactive'
+          const restored = restorePlatformSession()
+          if (restored) {
+            window.location.href = platformBusinessPath(restored.businessId)
+          } else {
+            localStorage.removeItem('auth_token')
+            localStorage.removeItem('auth_user')
+            window.location.href = '/biashara-kidigit?reason=inactive'
+          }
         } else if (body?.code === 'subscription_read_only') {
           toast.error(body.message ?? 'Your subscription has expired.')
         }
