@@ -6,7 +6,7 @@ import type { User } from '@/types'
 import { authApi } from '@/api/auth'
 
 vi.mock('@/api/auth', () => ({
-  authApi: { endImpersonation: vi.fn() },
+  authApi: { endImpersonation: vi.fn(), endImpersonationAs: vi.fn(), logoutAs: vi.fn() },
 }))
 
 const mockUser: User = { id: 1, name: 'Admin', email: 'admin@test.com', role: 'admin', location_id: null, is_active: true, created_at: '', updated_at: '' }

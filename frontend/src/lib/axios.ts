@@ -3,6 +3,13 @@ import { toast } from 'sonner'
 import type { ApiError } from '@/types'
 import { platformBusinessPath, restorePlatformSession } from '@/lib/impersonation'
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** Leave a 401 to the caller (no session restore or redirect). */
+    skipAuthRedirect?: boolean
+  }
+}
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1',
   headers: {
@@ -14,7 +21,8 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('auth_token')
-  if (token) {
+  // A request that names its own token keeps it.
+  if (token && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${token}`
   }
   return config
@@ -24,7 +32,7 @@ api.interceptors.response.use(
   (response) => response,
   (error: unknown) => {
     if (axios.isAxiosError<ApiError>(error)) {
-      if (error.response?.status === 401) {
+      if (error.response?.status === 401 && !error.config?.skipAuthRedirect) {
         // An expired or revoked "log in as" token returns to the Super Admin, not to the login page.
         const restored = restorePlatformSession()
         if (restored) {

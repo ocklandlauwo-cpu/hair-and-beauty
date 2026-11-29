@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { User } from '@/types'
 import { authApi } from '@/api/auth'
 import {
+  PLATFORM_TOKEN_KEY,
   clearPlatformSession,
   isImpersonating as hasStashedPlatformSession,
   platformBusinessPath,
@@ -50,12 +51,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient])
 
   const logout = useCallback(() => {
+    const stashedToken = localStorage.getItem(PLATFORM_TOKEN_KEY)
+    const currentToken = localStorage.getItem('auth_token')
     queryClient.clear()
     localStorage.removeItem('auth_token')
     localStorage.removeItem('auth_user')
     clearPlatformSession()
     setImpersonating(false)
     setUser(null)
+    // Signing out while viewing a business: Sanctum tokens never expire, so revoke the stashed
+    // Super Admin token too instead of only forgetting it. Errors are ignored.
+    if (stashedToken) {
+      void (async () => {
+        if (currentToken) {
+          try { await authApi.endImpersonationAs(currentToken) } catch { /* already ended or expired */ }
+        }
+        try { await authApi.logoutAs(stashedToken) } catch { /* already revoked */ }
+      })()
+    }
   }, [queryClient])
 
   const startImpersonation = useCallback((token: string, target: User, expiresAt: string) => {
