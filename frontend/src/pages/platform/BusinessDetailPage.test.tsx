@@ -149,6 +149,19 @@ describe('BusinessDetailPage', () => {
     })
   })
 
+  it('requires a period start when a period end is given', async () => {
+    setup()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    const dialog = screen.getByRole('dialog', { name: 'Record payment' })
+    await within(dialog).findByRole('option', { name: 'Starter' })
+    await user.type(within(dialog).getByLabelText('Period end (optional)'), '2027-12-31')
+    await user.selectOptions(within(dialog).getByLabelText('Payment method'), 'bank')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await within(dialog).findByText('Enter the period start too')).toBeInTheDocument()
+    expect(platformApi.createEntry).not.toHaveBeenCalled()
+  })
+
   it('adds an add-on', async () => {
     setup()
     const user = userEvent.setup()

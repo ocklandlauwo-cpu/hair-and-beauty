@@ -21,6 +21,9 @@ const schema = z
   .superRefine((v, ctx) => {
     if (Number(v.amount) > 0 && v.payment_method === '') ctx.addIssue({ code: 'custom', path: ['payment_method'], message: 'Choose a payment method' })
     if (Number(v.amount) > 0 && v.paid_at === '') ctx.addIssue({ code: 'custom', path: ['paid_at'], message: 'Enter the payment date' })
+    if (v.period_end && !v.period_start) {
+      ctx.addIssue({ code: 'custom', path: ['period_start'], message: 'Enter the period start too' })
+    }
     if (v.period_start && v.period_end && v.period_end < v.period_start) {
       ctx.addIssue({ code: 'custom', path: ['period_end'], message: 'End must be on or after the start' })
     }
@@ -108,7 +111,7 @@ export default function RecordPaymentDialog({ businessId, currentPlanId, onClose
               <option value="annual">Annual</option>
             </select>
           </Field>
-          <Field id="rp-start" label="Period start (optional)">
+          <Field id="rp-start" label="Period start (optional)" error={errors.period_start?.message}>
             <input id="rp-start" type="date" {...register('period_start')} className={inputClass} />
           </Field>
           <Field id="rp-end" label="Period end (optional)" error={errors.period_end?.message}>

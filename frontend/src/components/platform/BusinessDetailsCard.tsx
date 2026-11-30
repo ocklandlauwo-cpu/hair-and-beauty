@@ -84,6 +84,8 @@ export default function BusinessDetailsCard({ business }: { business: PlatformBu
       address: business.address ?? '',
       tin: business.tin ?? '',
     },
+    // A refetch (e.g. after a payment) must not wipe edits that haven't been saved.
+    resetOptions: { keepDirtyValues: true },
   })
 
   const save = useMutation({
