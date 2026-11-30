@@ -17,6 +17,8 @@ export interface Purchase {
   invoice_number: string | null
   purchase_date: string
   total_amount: number
+  deleted_at?: string | null
+  delete_reason?: string | null
 }
 
 export interface PurchaseDetail extends Purchase {
@@ -48,13 +50,100 @@ export interface ForecastRow {
   suggested_purchase_qty: number
 }
 
+/** A shop's share of a stock take-back. The store is always used first, automatically. */
+export interface Allocation {
+  location_id: number
+  quantity: number
+}
+
+export interface Availability {
+  store: { location_id: number; name: string; stock: number }
+  shops: Array<{ location_id: number; name: string; stock: number }>
+  removable: number
+  required: number
+  needs_allocation: boolean
+}
+
+export interface UpdatePurchaseItemPayload {
+  quantity?: number
+  unit_cost?: number
+  reason: string
+  allocations?: Allocation[]
+}
+
+export interface AddPurchaseItemPayload {
+  product_id: number
+  quantity: number
+  unit_cost: number
+  batch_number?: string
+  expiry_date?: string
+  reason: string
+}
+
+export interface DeletePurchaseItemPayload {
+  reason: string
+  allocations?: Allocation[]
+}
+
+/** Allocations are keyed by product_id. */
+export interface DeletePurchasePayload {
+  reason: string
+  allocations?: Record<number, Allocation[]>
+}
+
+export type AdjustmentAction = 'edit_line' | 'add_line' | 'delete_line' | 'delete_purchase'
+
+export interface LineSnapshot {
+  id?: number
+  product_id?: number
+  batch_id?: number | null
+  quantity?: number
+  unit_cost?: string
+}
+
+/** A removal plan as recorded: the store's share and each shop's. */
+export interface RemovalPlan {
+  store: Allocation
+  shops: Allocation[]
+}
+
+export interface PurchaseAdjustment {
+  id: number
+  purchase_item_id: number | null
+  action: AdjustmentAction
+  old: (LineSnapshot & { items?: LineSnapshot[] }) | null
+  new: LineSnapshot | null
+  /** A RemovalPlan for a line; for delete_purchase, plans keyed by product_id. */
+  allocations: RemovalPlan | Record<string, RemovalPlan> | null
+  reason: string
+  performed_by: number
+  performed_by_name: string | null
+  created_at: string
+}
+
 export const purchasesApi = {
-  list: (page = 1) =>
-    api.get<PaginatedResponse<Purchase>>('/purchases', { params: { page } }),
+  list: (page = 1, includeDeleted = false) =>
+    api.get<PaginatedResponse<Purchase>>('/purchases', {
+      params: includeDeleted ? { page, include_deleted: 1 } : { page },
+    }),
   show: (id: number) =>
     api.get<ApiResponse<PurchaseDetail>>(`/purchases/${id}`),
   create: (data: CreatePurchasePayload) =>
     api.post<ApiResponse<Purchase>>('/purchases', data),
   forecast: (locationId: number, months: number) =>
     api.get<{ data: ForecastRow[] }>('/purchases/forecast', { params: { location_id: locationId, months } }),
+
+  // Corrections (admin only, within 30 days of the purchase date)
+  availability: (purchaseId: number, itemId: number, remove: number) =>
+    api.get<ApiResponse<Availability>>(`/purchases/${purchaseId}/items/${itemId}/availability`, { params: { remove } }),
+  updateItem: (purchaseId: number, itemId: number, data: UpdatePurchaseItemPayload) =>
+    api.patch<ApiResponse<PurchaseItem>>(`/purchases/${purchaseId}/items/${itemId}`, data),
+  addItem: (purchaseId: number, data: AddPurchaseItemPayload) =>
+    api.post<ApiResponse<PurchaseItem>>(`/purchases/${purchaseId}/items`, data),
+  deleteItem: (purchaseId: number, itemId: number, data: DeletePurchaseItemPayload) =>
+    api.delete<{ message: string }>(`/purchases/${purchaseId}/items/${itemId}`, { data }),
+  deletePurchase: (purchaseId: number, data: DeletePurchasePayload) =>
+    api.delete<{ message: string }>(`/purchases/${purchaseId}`, { data }),
+  adjustments: (purchaseId: number) =>
+    api.get<{ data: PurchaseAdjustment[] }>(`/purchases/${purchaseId}/adjustments`),
 }
