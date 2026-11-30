@@ -435,6 +435,33 @@ test('every correction writes an audit row with old, new and allocations', funct
         ->and($del['new'])->toBeNull();
 });
 
+test('the adjustments list names every product it refers to, including deleted lines', function () {
+    $f = pcFixtures();
+    $p = pcPurchase($f, [[$f['prod'], 10, 50], [$f['prod2'], 4, 20]]);
+    $second = pcItem($p, $f['prod2']);
+    Sanctum::actingAs($f['admin']);
+
+    $this->patchJson("/api/v1/purchases/{$p}/items/{$second->id}", ['unit_cost' => 21, 'reason' => 'Cost typo'])->assertOk();
+    $this->deleteJson("/api/v1/purchases/{$p}/items/{$second->id}", ['reason' => 'Wrong product'])->assertOk();
+    $this->deleteJson("/api/v1/purchases/{$p}", ['reason' => 'Duplicate'])->assertOk();
+
+    $res = $this->getJson("/api/v1/purchases/{$p}/adjustments")->assertOk();
+    $names = DB::table('products')->whereIn('id', [$f['prod'], $f['prod2']])->pluck('name', 'id');
+
+    // prod2's line no longer exists, yet both its edit and its delete are named.
+    expect($res->json('products'))->toEqual([(string) $f['prod'] => $names[$f['prod']], (string) $f['prod2'] => $names[$f['prod2']]])
+        ->and(collect($res->json('data'))->pluck('product_id')->all())->toBe([$f['prod2'], $f['prod2'], null]);
+});
+
+test('the adjustments products map is an empty object when there are no corrections', function () {
+    $f = pcFixtures();
+    $p = pcPurchase($f, [[$f['prod'], 10, 50]]);
+    Sanctum::actingAs($f['admin']);
+
+    $raw = $this->getJson("/api/v1/purchases/{$p}/adjustments")->assertOk()->getContent();
+    expect($raw)->toContain('"products":{}');
+});
+
 // ── Listing ─────────────────────────────────────────────────────────────────
 
 test('a deleted purchase is hidden from the list unless an admin asks for it, and only admins can open it', function () {

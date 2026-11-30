@@ -7,6 +7,7 @@ use App\Http\Requests\Api\V1\Purchases\DeletePurchaseItemRequest;
 use App\Http\Requests\Api\V1\Purchases\DeletePurchaseRequest;
 use App\Http\Requests\Api\V1\Purchases\StorePurchaseItemRequest;
 use App\Http\Requests\Api\V1\Purchases\UpdatePurchaseItemRequest;
+use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseAdjustment;
 use App\Models\PurchaseItem;
@@ -70,13 +71,40 @@ class PurchaseCorrectionController extends Controller
         abort_unless($request->user()->role === 'admin', 403);
         $purchase = Purchase::findOrFail($purchase);
 
-        $rows = PurchaseAdjustment::with('performedBy:id,name')
+        $adjustments = PurchaseAdjustment::with('performedBy:id,name')
             ->where('purchase_id', $purchase->id)
             ->orderBy('id')
-            ->get()
-            ->map(fn (PurchaseAdjustment $a) => [
+            ->get();
+
+        // Each line's product: from the line if it still exists, else from any snapshot of it
+        // (a deleted line's delete_line / delete_purchase snapshot carries its product_id).
+        $itemProduct = PurchaseItem::where('purchase_id', $purchase->id)->pluck('product_id', 'id')->map(fn ($v) => (int) $v)->all();
+        $productIds = [];
+        foreach ($adjustments as $a) {
+            $snapshots = array_merge([$a->old ?? [], $a->new ?? []], $a->old['items'] ?? []);
+            foreach ($snapshots as $s) {
+                if (isset($s['product_id'])) {
+                    $productIds[] = (int) $s['product_id'];
+                    if (isset($s['id'])) {
+                        $itemProduct[(int) $s['id']] ??= (int) $s['product_id'];
+                    }
+                }
+            }
+            if ($a->action === 'delete_purchase' && is_array($a->allocations)) {
+                array_push($productIds, ...array_map('intval', array_keys($a->allocations)));
+            }
+        }
+
+        $rows = $adjustments->map(function (PurchaseAdjustment $a) use ($itemProduct, &$productIds) {
+            $productId = $a->purchase_item_id !== null ? ($itemProduct[$a->purchase_item_id] ?? null) : null;
+            if ($productId !== null) {
+                $productIds[] = $productId;
+            }
+
+            return [
                 'id' => $a->id,
                 'purchase_item_id' => $a->purchase_item_id,
+                'product_id' => $productId,
                 'action' => $a->action,
                 'old' => $a->old,
                 'new' => $a->new,
@@ -85,9 +113,12 @@ class PurchaseCorrectionController extends Controller
                 'performed_by' => $a->performed_by,
                 'performed_by_name' => $a->performedBy?->name,
                 'created_at' => $a->created_at,
-            ]);
+            ];
+        });
 
-        return response()->json(['data' => $rows]);
+        $products = Product::whereIn('id', array_values(array_unique($productIds)))->pluck('name', 'id')->all();
+
+        return response()->json(['data' => $rows, 'products' => (object) $products]);
     }
 
     public function availability(Request $request, int $purchase, int $item): JsonResponse
