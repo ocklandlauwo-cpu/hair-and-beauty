@@ -230,4 +230,5 @@ Run on a throwaway local PostgreSQL 18 database (production runs PostgreSQL 17; 
 
 ## Test results before writing this runbook (local, dev DB)
 
-See the Task 4 report for the final run: backend `artisan test` (9 known baseline failures caused by real data in the dev database), frontend `npx vitest run`, `npx tsc -b`.
+- Backend `artisan test`: 9 failed, 410 passed. The 9 failures are exactly the known baseline caused by real data in the dev database (DashboardSaloon, Purchasing, SaloonCenterRls x2, SendReportCommand x2, ReferenceTables LocationSeeder, UatSeeder, UserModel token), not regressions.
+- Frontend `npx vitest run`: 124 passed (41 files). `npx tsc -b`: no errors.
