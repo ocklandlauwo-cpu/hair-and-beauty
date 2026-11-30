@@ -12,6 +12,8 @@ interface DataTableProps<T extends { id: number }> {
   data: T[]
   emptyMessage?: string
   isLoading?: boolean
+  /** Extra classes for a row, e.g. to mark a voided record. */
+  rowClassName?: (row: T) => string | undefined
 }
 
 export default function DataTable<T extends { id: number }>({
@@ -19,6 +21,7 @@ export default function DataTable<T extends { id: number }>({
   data,
   emptyMessage = 'No records found.',
   isLoading,
+  rowClassName,
 }: DataTableProps<T>) {
   if (isLoading) {
     return <div className="py-12 text-center text-sm text-gray-400">Loading…</div>
@@ -45,7 +48,7 @@ export default function DataTable<T extends { id: number }>({
         </thead>
         <tbody className="divide-y divide-warm-50">
           {data.map(row => (
-            <tr key={row.id} className="hover:bg-warm-50/60 transition-colors">
+            <tr key={row.id} className={`hover:bg-warm-50/60 transition-colors ${rowClassName?.(row) ?? ''}`}>
               {columns.map(col => (
                 <td key={col.key} className={`px-4 py-3 text-gray-700 ${col.className ?? ''}`}>
                   {col.render ? col.render(row) : (row as Record<string, unknown>)[col.key] as React.ReactNode}

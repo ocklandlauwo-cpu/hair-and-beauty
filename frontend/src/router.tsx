@@ -5,6 +5,7 @@ import AppLayout from '@/components/layout/AppLayout'
 import PlatformLayout from '@/components/layout/PlatformLayout'
 import BusinessesPage from '@/pages/platform/BusinessesPage'
 import NewBusinessPage from '@/pages/platform/NewBusinessPage'
+import BusinessDetailPage from '@/pages/platform/BusinessDetailPage'
 import LoginPage from '@/pages/auth/LoginPage'
 import DashboardPage from '@/pages/DashboardPage'
 import ProductsPage from '@/pages/ProductsPage'
@@ -59,6 +60,7 @@ export const router = createBrowserRouter([
               { index: true, element: <Navigate to="/platform/businesses" replace /> },
               { path: 'businesses', element: <BusinessesPage /> },
               { path: 'businesses/new', element: <NewBusinessPage /> },
+              { path: 'businesses/:id', element: <BusinessDetailPage /> },
             ],
           },
         ],
