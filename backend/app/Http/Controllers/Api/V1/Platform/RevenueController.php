@@ -98,7 +98,7 @@ class RevenueController extends Controller
             ])->all();
     }
 
-    /** Active businesses ending within the next 30 days, plus every business in grace; soonest first. */
+    /** Active or trial businesses ending within the next 30 days, plus every business in grace; soonest first (same rule as the businesses list filter). */
     private function expiring(): array
     {
         return Business::query()
@@ -106,7 +106,7 @@ class RevenueController extends Controller
             ->get(['id', 'name', 'is_active', 'trial_ends_at'])
             ->map(fn (Business $b) => [$b, AccessStatus::for($b)])
             ->filter(fn (array $pair) => $pair[1]->status === AccessStatus::GRACE
-                || ($pair[1]->status === AccessStatus::ACTIVE && $pair[1]->daysLeft >= 0 && $pair[1]->daysLeft <= self::EXPIRING_DAYS))
+                || (in_array($pair[1]->status, [AccessStatus::ACTIVE, AccessStatus::TRIAL], true) && $pair[1]->daysLeft >= 0 && $pair[1]->daysLeft <= self::EXPIRING_DAYS))
             ->sortBy(fn (array $pair) => $pair[1]->endsAt->toDateString())
             ->map(fn (array $pair) => [
                 'id' => $pair[0]->id,

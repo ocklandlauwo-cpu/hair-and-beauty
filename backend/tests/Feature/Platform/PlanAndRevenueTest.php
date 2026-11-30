@@ -136,7 +136,7 @@ it('revenue totals, by_month and payments exclude voided and zero-amount entries
     $this->getJson('/api/v1/platform/revenue?from=2026-12-01&to=2026-11-01', $headers)->assertUnprocessable();
 });
 
-it('revenue lists businesses expiring in the next 30 days that are active or in grace', function () {
+it('revenue lists businesses expiring in the next 30 days that are active, on trial or in grace', function () {
     $today = now('Africa/Dar_es_Salaam')->startOfDay();
     $active = prBusiness();
     prEntry($active, ['amount' => 100, 'paid_at' => $today->toDateString(),
@@ -147,13 +147,15 @@ it('revenue lists businesses expiring in the next 30 days that are active or in 
     $grace = prBusiness($today->copy()->subDays(3)->toDateString());
     $readOnly = prBusiness($today->copy()->subDays(8)->toDateString());
     $trial = prBusiness($today->copy()->addDays(5)->toDateString());
+    $farTrial = prBusiness($today->copy()->addDays(45)->toDateString());
 
     $expiring = collect($this->getJson('/api/v1/platform/revenue', prHeaders())->assertOk()->json('data.expiring'));
 
-    expect($expiring->pluck('id'))->toContain($active->id, $grace->id)
-        ->not->toContain($farActive->id, $readOnly->id, $trial->id, 1);
+    expect($expiring->pluck('id'))->toContain($active->id, $grace->id, $trial->id)
+        ->not->toContain($farActive->id, $readOnly->id, $farTrial->id, 1);
     expect($expiring->firstWhere('id', $active->id))->toBe(['id' => $active->id, 'name' => $active->name,
         'ends_at' => $today->copy()->addDays(10)->toDateString(), 'days_left' => 10])
         ->and($expiring->firstWhere('id', $grace->id)['days_left'])->toBe(-3)
+        ->and($expiring->firstWhere('id', $trial->id)['days_left'])->toBe(5)
         ->and($expiring->pluck('ends_at')->all())->toBe($expiring->pluck('ends_at')->sort()->values()->all());
 });
