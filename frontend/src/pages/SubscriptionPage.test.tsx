@@ -38,6 +38,14 @@ describe('SubscriptionPage', () => {
     expect(await screen.findByText('Main Store')).toBeInTheDocument()
   })
 
+  it('shows Unlimited when the plan has no product limit', async () => {
+    const { businessApi } = await import('@/api/business')
+    const base = (await businessApi.subscription()).data
+    vi.mocked(businessApi.subscription).mockResolvedValueOnce({ data: { ...base, plan: { ...base.plan!, max_products: null } } } as never)
+    renderPage()
+    expect(await screen.findByText('Unlimited')).toBeInTheDocument()
+  })
+
   it('adds a shop', async () => {
     renderPage()
     const user = userEvent.setup()

@@ -6,7 +6,7 @@ export interface SubscriptionPlan {
   name: string
   max_shops: number
   max_users: number
-  max_products: number
+  max_products: number | null
   sms_per_month: number
 }
 

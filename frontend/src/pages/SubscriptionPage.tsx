@@ -138,7 +138,7 @@ export default function SubscriptionPage() {
               <>
                 <div><dt className="text-gray-500">Shops</dt><dd className="font-semibold text-gray-900">{plan.max_shops}</dd></div>
                 <div><dt className="text-gray-500">Users</dt><dd className="font-semibold text-gray-900">{plan.max_users}</dd></div>
-                <div><dt className="text-gray-500">Products</dt><dd className="font-semibold text-gray-900">{plan.max_products.toLocaleString('en-US')}</dd></div>
+                <div><dt className="text-gray-500">Products</dt><dd className="font-semibold text-gray-900">{plan.max_products === null ? 'Unlimited' : plan.max_products.toLocaleString('en-US')}</dd></div>
                 <div><dt className="text-gray-500">SMS per month</dt><dd className="font-semibold text-gray-900">{plan.sms_per_month}</dd></div>
               </>
             )}
