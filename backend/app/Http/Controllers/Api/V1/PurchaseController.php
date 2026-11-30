@@ -15,13 +15,19 @@ use Illuminate\Support\Facades\DB;
 
 class PurchaseController extends Controller
 {
-    public function index(): JsonResponse
+    /** Purchases deleted by a correction are left out unless an admin asks for them (?include_deleted=1). */
+    public function index(Request $request): JsonResponse
     {
         $this->authorize('viewAny', Purchase::class);
-        $purchases = Purchase::with('items')->latest()->paginate(50);
+        $includeDeleted = $request->boolean('include_deleted') && $request->user()->role === 'admin';
+
+        $purchases = Purchase::with('items')
+            ->when(! $includeDeleted, fn ($q) => $q->notDeleted())
+            ->latest()
+            ->paginate(50);
 
         return response()->json($purchases->through(fn ($p) => array_merge(
-            $p->only(['id', 'purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes']),
+            $p->only(['id', 'purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes', 'deleted_at', 'delete_reason']),
             ['total_amount' => $p->items->sum(fn ($i) => $i->quantity * (float) $i->unit_cost)],
         )));
     }
@@ -91,18 +97,21 @@ class PurchaseController extends Controller
         return response()->json(['data' => $rows]);
     }
 
-    public function show(Purchase $purchase): JsonResponse
+    /** A deleted purchase stays readable for admins only. */
+    public function show(Request $request, Purchase $purchase): JsonResponse
     {
         $this->authorize('view', $purchase);
+        abort_if($purchase->deleted_at !== null && $request->user()->role !== 'admin', 404);
         $purchase->load('items.product');
 
         return response()->json(['data' => array_merge(
-            $purchase->only(['id', 'purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes']),
+            $purchase->only(['id', 'purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes', 'deleted_at', 'delete_reason']),
             ['total_amount' => $purchase->items->sum(fn ($i) => $i->quantity * (float) $i->unit_cost)],
             ['items' => $purchase->items->map(fn ($i) => [
                 'id'           => $i->id,
                 'product_id'   => $i->product_id,
                 'product_name' => $i->product?->name ?? '—',
+                'batch_id'     => $i->batch_id,
                 'quantity'     => $i->quantity,
                 'unit_cost'    => $i->unit_cost,
                 'line_total'   => $i->quantity * (float) $i->unit_cost,

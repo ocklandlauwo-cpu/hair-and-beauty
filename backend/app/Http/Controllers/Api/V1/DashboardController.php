@@ -285,7 +285,7 @@ class DashboardController extends Controller
     {
         $pendingDist = DB::table('distributions')->where('status', 'pending')->count();
         $thisWeekDist = DB::table('distributions')->whereBetween('distributed_at', [now()->startOfWeek(), now()->endOfWeek()])->count();
-        $purchasesMonth = DB::table('purchases')->whereYear('purchase_date', now()->year)->whereMonth('purchase_date', now()->month)->count();
+        $purchasesMonth = DB::table('purchases')->whereNull('deleted_at')->whereYear('purchase_date', now()->year)->whereMonth('purchase_date', now()->month)->count();
         $expiryAlerts = DB::table('v_expiry_alerts')->count();
         $lowStockAlerts = DB::table('v_low_stock_alerts')->count();
 

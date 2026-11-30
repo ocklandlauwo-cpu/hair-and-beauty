@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\V1\Platform\SubscriptionEntryController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProviderController;
 use App\Http\Controllers\Api\V1\PurchaseController;
+use App\Http\Controllers\Api\V1\PurchaseCorrectionController;
 use App\Http\Controllers\Api\V1\ReconciliationController;
 use App\Http\Controllers\Api\V1\VerifyReconciliationController;
 use App\Http\Controllers\Api\V1\ReportController;
@@ -96,6 +97,12 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::patch('/locations/{location}', [LocationController::class, 'update'])->name('locations.update');
         Route::get('/purchases/forecast', [PurchaseController::class, 'forecast'])->name('purchases.forecast');
         Route::apiResource('/purchases', PurchaseController::class)->only(['index', 'show']);
+        // Purchase corrections (admin only; within 30 days of the purchase date)
+        Route::patch('/purchases/{purchase}/items/{item}', [PurchaseCorrectionController::class, 'update'])->whereNumber(['purchase', 'item'])->name('purchases.items.update');
+        Route::delete('/purchases/{purchase}/items/{item}', [PurchaseCorrectionController::class, 'destroyItem'])->whereNumber(['purchase', 'item'])->name('purchases.items.destroy');
+        Route::delete('/purchases/{purchase}', [PurchaseCorrectionController::class, 'destroy'])->whereNumber('purchase')->name('purchases.destroy');
+        Route::get('/purchases/{purchase}/adjustments', [PurchaseCorrectionController::class, 'adjustments'])->whereNumber('purchase')->name('purchases.adjustments');
+        Route::get('/purchases/{purchase}/items/{item}/availability', [PurchaseCorrectionController::class, 'availability'])->whereNumber(['purchase', 'item'])->name('purchases.items.availability');
         Route::get('/stock', [StockController::class, 'index'])->name('stock.index');
         Route::get('/stock/movements', [StockController::class, 'movements'])->name('stock.movements');
         Route::get('/stock/movements/history', [StockController::class, 'movementsHistory'])->name('stock.movements.history');
@@ -136,6 +143,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
         // Duplicate-protected create routes (10-second idempotency window)
         Route::middleware('no-dups')->group(function () {
             Route::post('/purchases', [PurchaseController::class, 'store'])->name('purchases.store');
+            Route::post('/purchases/{purchase}/items', [PurchaseCorrectionController::class, 'store'])->whereNumber('purchase')->name('purchases.items.store');
             Route::post('/stock/adjust', [StockController::class, 'adjust'])->name('stock.adjust');
             Route::post('/distributions', [DistributionController::class, 'store'])->name('distributions.store');
             Route::post('/sales', [SaleController::class, 'store'])->name('sales.store');

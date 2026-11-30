@@ -97,7 +97,7 @@ class ChartController extends Controller
                    COALESCE(SUM(total_amount), 0)::numeric AS total,
                    COUNT(*)::int AS count
             FROM purchases
-            WHERE purchase_date::date BETWEEN ? AND ?
+            WHERE purchase_date::date BETWEEN ? AND ? AND deleted_at IS NULL
             GROUP BY TO_CHAR(purchase_date, 'YYYY-MM'), TO_CHAR(purchase_date, 'Mon YYYY')
             ORDER BY month
         ", [$from, $to]);
