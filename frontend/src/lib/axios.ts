@@ -1,4 +1,4 @@
-import axios from 'axios'
+import axios, { type InternalAxiosRequestConfig } from 'axios'
 import { toast } from 'sonner'
 import type { ApiError } from '@/types'
 import { platformBusinessPath, restorePlatformSession } from '@/lib/impersonation'
@@ -28,11 +28,23 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+/**
+ * True when the failed request was sent with the token that is signed in now. A late or
+ * concurrent 401/403 from an earlier identity (e.g. the impersonation token after Exit or
+ * after another request already restored the Super Admin) must not touch the current session.
+ */
+function sentWithCurrentToken(config: InternalAxiosRequestConfig | undefined): boolean {
+  const current = localStorage.getItem('auth_token')
+  if (!current || !config?.headers) return false
+  const sent = config.headers.Authorization ?? config.headers.get?.('Authorization')
+  return sent === `Bearer ${current}`
+}
+
 api.interceptors.response.use(
   (response) => response,
-  (error: unknown) => {
+  async (error: unknown) => {
     if (axios.isAxiosError<ApiError>(error)) {
-      if (error.response?.status === 401 && !error.config?.skipAuthRedirect) {
+      if (error.response?.status === 401 && !error.config?.skipAuthRedirect && sentWithCurrentToken(error.config)) {
         // An expired or revoked "log in as" token returns to the Super Admin, not to the login page.
         const restored = restorePlatformSession()
         if (restored) {
@@ -45,9 +57,17 @@ api.interceptors.response.use(
       }
       if (error.response?.status === 403) {
         const body = error.response.data as { code?: string; message?: string } | undefined
-        if (body?.code === 'business_inactive') {
+        if (body?.code === 'business_inactive' && sentWithCurrentToken(error.config)) {
+          const impersonationToken = localStorage.getItem('auth_token')
           const restored = restorePlatformSession()
           if (restored) {
+            // End the impersonation on the server too (allowed on an inactive business), before leaving the page.
+            try {
+              await api.post('/auth/impersonation/end', null, {
+                headers: { Authorization: `Bearer ${impersonationToken}` },
+                skipAuthRedirect: true,
+              })
+            } catch { /* already ended or expired */ }
             window.location.href = platformBusinessPath(restored.businessId)
           } else {
             localStorage.removeItem('auth_token')

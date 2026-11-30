@@ -73,3 +73,66 @@ describe('axios 401 handling', () => {
     expect(window.location.href).toBe('/platform/businesses/7')
   })
 })
+
+describe('axios stale identity guard', () => {
+  const impUser = JSON.stringify({ id: 5, role: 'admin', business: { id: 7, name: 'Salon One' } })
+  const saUser = JSON.stringify({ id: 9, role: 'super_admin' })
+
+  beforeEach(() => {
+    localStorage.clear()
+    Object.defineProperty(window, 'location', { value: { href: '/' }, writable: true })
+  })
+
+  function impersonating() {
+    localStorage.setItem('auth_token', 'imp-token')
+    localStorage.setItem('auth_user', impUser)
+    localStorage.setItem('platform_auth_token', 'sa-token')
+    localStorage.setItem('platform_auth_user', saUser)
+  }
+
+  it('two simultaneous 401s while impersonating leave the super admin signed in', async () => {
+    impersonating()
+    // Hold both requests until both were sent with the impersonation token, then fail them together.
+    const pending: Array<() => void> = []
+    const adapter: AxiosAdapter = (config) => new Promise((_, reject) => {
+      pending.push(() => reject({ isAxiosError: true, config, response: { status: 401, data: {}, headers: {}, config, statusText: 'Unauthorized' } }))
+      if (pending.length === 2) pending.forEach((fail) => fail())
+    })
+    const results = await Promise.allSettled([api.get('/a', { adapter }), api.get('/b', { adapter })])
+    expect(results.every((r) => r.status === 'rejected')).toBe(true)
+    expect(localStorage.getItem('auth_token')).toBe('sa-token')
+    expect(JSON.parse(localStorage.getItem('auth_user') ?? '{}').role).toBe('super_admin')
+    expect(window.location.href).toBe('/platform/businesses/7')
+  })
+
+  it('a stale 401 from the impersonation token after Exit does not log the super admin out', async () => {
+    localStorage.setItem('auth_token', 'sa-token')
+    localStorage.setItem('auth_user', saUser)
+    await expect(api.get('/x', { adapter: fail401(), headers: { Authorization: 'Bearer imp-token' } })).rejects.toBeDefined()
+    expect(localStorage.getItem('auth_token')).toBe('sa-token')
+    expect(window.location.href).toBe('/')
+  })
+
+  it('business_inactive while impersonating ends the impersonation and restores the super admin', async () => {
+    impersonating()
+    const sent: { url?: string; auth?: unknown }[] = []
+    const adapter: AxiosAdapter = (config) => {
+      sent.push({ url: config.url, auth: config.headers.Authorization })
+      if (config.url === '/x') {
+        return Promise.reject({ isAxiosError: true, config, response: { status: 403, data: { code: 'business_inactive' }, headers: {}, config, statusText: 'Forbidden' } })
+      }
+      return Promise.resolve({ data: {}, status: 200, statusText: 'OK', headers: {}, config })
+    }
+    const original = api.defaults.adapter
+    api.defaults.adapter = adapter
+    try {
+      await expect(api.get('/x')).rejects.toBeDefined()
+    } finally {
+      api.defaults.adapter = original
+    }
+    expect(sent[1]).toEqual({ url: '/auth/impersonation/end', auth: 'Bearer imp-token' })
+    expect(localStorage.getItem('auth_token')).toBe('sa-token')
+    expect(localStorage.getItem('platform_auth_token')).toBeNull()
+    expect(window.location.href).toBe('/platform/businesses/7')
+  })
+})
