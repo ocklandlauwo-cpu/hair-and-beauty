@@ -1,7 +1,6 @@
 import { LogOut } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
-import { authApi } from '@/api/auth'
 
 const NAV = [
   { to: '/platform/businesses', label: 'Businesses' },
@@ -13,8 +12,7 @@ export default function PlatformLayout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
 
-  const handleLogout = async () => {
-    try { await authApi.logout() } catch { /* ignore */ }
+  const handleLogout = () => {
     logout()
     navigate('/biashara-kidigit', { replace: true })
   }

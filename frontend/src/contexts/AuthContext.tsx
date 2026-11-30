@@ -59,14 +59,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearPlatformSession()
     setImpersonating(false)
     setUser(null)
-    // Signing out while viewing a business: Sanctum tokens never expire, so revoke the stashed
-    // Super Admin token too instead of only forgetting it. Errors are ignored.
-    if (stashedToken) {
+    // The single sign-out path: revoke the current token on the server (for an impersonation
+    // token this also ends the impersonation and closes its log). Signing out while viewing a
+    // business also revokes the stashed Super Admin token instead of only forgetting it, since
+    // Sanctum tokens never expire. Explicit tokens and no 401 redirect, so an expired
+    // impersonation token cannot restore the Super Admin session. Errors are ignored.
+    if (currentToken || stashedToken) {
       void (async () => {
         if (currentToken) {
-          try { await authApi.endImpersonationAs(currentToken) } catch { /* already ended or expired */ }
+          try { await authApi.logoutAs(currentToken) } catch { /* already revoked or expired */ }
         }
-        try { await authApi.logoutAs(stashedToken) } catch { /* already revoked */ }
+        if (stashedToken) {
+          try { await authApi.logoutAs(stashedToken) } catch { /* already revoked */ }
+        }
       })()
     }
   }, [queryClient])

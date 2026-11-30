@@ -1,7 +1,6 @@
 import { LogOut, Menu } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
-import { authApi } from '@/api/auth'
 import PendingDistributionsBell from './PendingDistributionsBell'
 import LowStockBell from './LowStockBell'
 
@@ -13,8 +12,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
 
-  const handleLogout = async () => {
-    try { await authApi.logout() } catch { /* ignore */ }
+  const handleLogout = () => {
     logout()
     navigate('/biashara-kidigit', { replace: true })
   }

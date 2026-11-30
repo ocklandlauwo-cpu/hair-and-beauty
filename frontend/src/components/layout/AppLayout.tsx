@@ -2,7 +2,6 @@ import { useState, useCallback } from 'react'
 import { Outlet, useNavigate } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
-import { authApi } from '@/api/auth'
 import { useIdleTimer } from '@/hooks/useIdleTimer'
 import Header from './Header'
 import Sidebar from './Sidebar'
@@ -20,9 +19,8 @@ export default function AppLayout() {
 
   const onTimeout = useCallback(async () => {
     setShowWarning(false)
-    // Idle while impersonating is a full sign-out too: the server logout ends the impersonation
-    // and closes its log, and logout() then revokes the stashed Super Admin token.
-    try { await authApi.logout() } catch { /* ignore — token may already be invalid */ }
+    // Idle while impersonating is a full sign-out too: logout() revokes the impersonation token
+    // (ending the impersonation and closing its log) and the stashed Super Admin token.
     logout()
     navigate('/biashara-kidigit', { replace: true })
   }, [logout, navigate])

@@ -18,11 +18,7 @@ export const authApi = {
   login: (payload: LoginPayload) =>
     api.post<ApiResponse<AuthTokenResponse>>('/auth/login', payload),
 
-  logout: () => api.post<void>('/auth/logout'),
-
   me: () => api.get<ApiResponse<User>>('/auth/me'),
-
-  endImpersonation: () => api.post<{ message: string }>('/auth/impersonation/end'),
 
   // Clean-up calls made after local storage is cleared, so the tokens are passed explicitly.
   endImpersonationAs: (token: string) => api.post<{ message: string }>('/auth/impersonation/end', null, as(token)),

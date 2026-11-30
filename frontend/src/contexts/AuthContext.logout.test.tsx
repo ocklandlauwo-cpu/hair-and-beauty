@@ -31,7 +31,7 @@ describe('logout while impersonating', () => {
   })
   afterEach(() => { api.defaults.adapter = originalAdapter })
 
-  it('ends the impersonation and revokes the stashed super admin token, then clears storage', async () => {
+  it('revokes the impersonation token (ending it) and the stashed super admin token, then clears storage', async () => {
     const { result } = renderHook(() => useAuth(), { wrapper })
     act(() => { result.current.login('sa-token', superAdmin) })
     act(() => { result.current.startImpersonation('imp-token', bizAdmin, '2026-11-28T12:00:00Z') })
@@ -39,18 +39,19 @@ describe('logout while impersonating', () => {
     act(() => { result.current.logout() })
 
     await vi.waitFor(() => expect(sent).toHaveLength(2))
-    expect(sent[0]).toEqual({ url: '/auth/impersonation/end', auth: 'Bearer imp-token' })
+    expect(sent[0]).toEqual({ url: '/auth/logout', auth: 'Bearer imp-token' })
     expect(sent[1]).toEqual({ url: '/auth/logout', auth: 'Bearer sa-token' })
     expect(localStorage.length).toBe(0)
     expect(result.current.user).toBeNull()
   })
 
-  it('sends nothing extra for a normal logout', async () => {
+  it('revokes only the current token for a normal logout', async () => {
     const { result } = renderHook(() => useAuth(), { wrapper })
     act(() => { result.current.login('sa-token', superAdmin) })
     act(() => { result.current.logout() })
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
     await new Promise((r) => setTimeout(r, 10))
-    expect(sent).toHaveLength(0)
+    expect(sent).toEqual([{ url: '/auth/logout', auth: 'Bearer sa-token' }])
     expect(localStorage.length).toBe(0)
   })
 
