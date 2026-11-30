@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ArrowLeftRight, ChevronDown, ChevronRight, Clock, Package, Pencil, Search, Warehouse, X } from 'lucide-react'
-import { stockApi, MOVEMENT_META, type StockRow, type ExpiryAlert, type LowStockAlert } from '@/api/stock'
+import { stockApi, movementMeta, type StockRow, type ExpiryAlert, type LowStockAlert } from '@/api/stock'
 import { distributionsApi } from '@/api/distributions'
 import { locationsApi } from '@/api/locations'
 import { useAuth } from '@/contexts/AuthContext'
@@ -39,7 +39,7 @@ function MovementsPanel({ productId, locationId }: { productId: number; location
         </thead>
         <tbody>
           {data.map(m => {
-            const meta = MOVEMENT_META[m.movement_type]
+            const meta = movementMeta(m.movement_type)
             const isIncrease = meta.increase === null ? m.quantity > 0 : meta.increase
             return (
               <tr key={m.id} className="border-b border-gray-100 last:border-0">

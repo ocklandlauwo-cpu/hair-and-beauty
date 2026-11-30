@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { stockApi, MOVEMENT_META } from '@/api/stock'
+import { stockApi, movementMeta } from '@/api/stock'
 import Badge from '@/components/ui/Badge'
 
 export default function StockMovementHistoryPage() {
@@ -56,7 +56,7 @@ export default function StockMovementHistoryPage() {
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {data.data.map(m => {
-                  const meta = MOVEMENT_META[m.movement_type]
+                  const meta = movementMeta(m.movement_type)
                   const isIncrease = meta.increase === null ? m.quantity > 0 : meta.increase
                   return (
                     <tr key={m.id} className="hover:bg-gray-50 transition-colors">
