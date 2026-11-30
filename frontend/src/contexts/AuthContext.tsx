@@ -80,19 +80,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient])
 
   const endImpersonation = useCallback(async () => {
-    const businessId = readStoredUser()?.business?.id ?? null
-    try {
-      await authApi.endImpersonation()
-    } catch {
-      // The token may already be expired or revoked; the Super Admin session is restored regardless.
+    const token = localStorage.getItem('auth_token')
+    if (token) {
+      try {
+        // Explicit token, no 401 redirect: an expired token must not race the caller's navigation.
+        await authApi.endImpersonationAs(token)
+      } catch {
+        // Already expired or revoked; the Super Admin session is restored regardless.
+      }
+    }
+    const restored = restorePlatformSession()
+    if (!restored) {
+      // Nothing to go back to: don't leave a half-signed-in state.
+      logout()
+      return '/biashara-kidigit'
     }
     queryClient.clear()
-    const restored = restorePlatformSession()
     setImpersonating(false)
-    // A 401 on the end call may already have restored the session; fall back to what is stored.
-    setUser(restored?.user ?? readStoredUser())
-    return platformBusinessPath(restored?.businessId ?? businessId)
-  }, [queryClient])
+    setUser(restored.user)
+    return platformBusinessPath(restored.businessId)
+  }, [queryClient, logout])
 
   return (
     <AuthContext.Provider

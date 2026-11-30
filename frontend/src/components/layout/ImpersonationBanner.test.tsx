@@ -8,7 +8,7 @@ import { authApi } from '@/api/auth'
 import ImpersonationBanner from './ImpersonationBanner'
 
 vi.mock('@/api/auth', () => ({
-  authApi: { endImpersonation: vi.fn(() => Promise.resolve({ data: { message: 'ok' } })) },
+  authApi: { endImpersonationAs: vi.fn(() => Promise.resolve({ data: { message: 'ok' } })) },
 }))
 
 const impersonated = {
@@ -63,7 +63,7 @@ describe('ImpersonationBanner', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Exit' }))
     expect(await screen.findByText('business detail')).toBeInTheDocument()
-    expect(authApi.endImpersonation).toHaveBeenCalledTimes(1)
+    expect(authApi.endImpersonationAs).toHaveBeenCalledWith('imp-token')
     expect(localStorage.getItem('auth_token')).toBe('sa-token')
     expect(localStorage.getItem('platform_auth_token')).toBeNull()
   })

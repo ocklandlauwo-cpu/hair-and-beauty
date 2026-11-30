@@ -11,7 +11,7 @@ import ImpersonationBanner from './ImpersonationBanner'
 import { cn } from '@/lib/utils'
 
 export default function AppLayout() {
-  const { logout, isImpersonating, endImpersonation } = useAuth()
+  const { logout, isImpersonating } = useAuth()
   const navigate = useNavigate()
   const [showWarning, setShowWarning] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -20,15 +20,12 @@ export default function AppLayout() {
 
   const onTimeout = useCallback(async () => {
     setShowWarning(false)
-    // An idle "log in as" session ends the impersonation but keeps the Super Admin signed in.
-    if (isImpersonating) {
-      navigate(await endImpersonation(), { replace: true })
-      return
-    }
+    // Idle while impersonating is a full sign-out too: the server logout ends the impersonation
+    // and closes its log, and logout() then revokes the stashed Super Admin token.
     try { await authApi.logout() } catch { /* ignore — token may already be invalid */ }
     logout()
     navigate('/biashara-kidigit', { replace: true })
-  }, [logout, navigate, isImpersonating, endImpersonation])
+  }, [logout, navigate])
 
   const { reset } = useIdleTimer(onWarn, onTimeout)
 

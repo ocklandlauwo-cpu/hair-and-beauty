@@ -65,7 +65,7 @@ describe('AuthContext', () => {
     const bizAdmin: User = { ...mockUser, id: 5, name: 'Jane', business: { id: 7, name: 'Salon One' } }
 
     it('keeps the super admin token aside and restores it on exit', async () => {
-      vi.mocked(authApi.endImpersonation).mockResolvedValue({ data: { message: 'ok' } } as never)
+      vi.mocked(authApi.endImpersonationAs).mockResolvedValue({ data: { message: 'ok' } } as never)
       const { result } = renderHook(() => useAuth(), { wrapper })
       act(() => { result.current.login('sa-token', superAdmin) })
 
@@ -78,7 +78,8 @@ describe('AuthContext', () => {
 
       let path = ''
       await act(async () => { path = await result.current.endImpersonation() })
-      expect(authApi.endImpersonation).toHaveBeenCalledTimes(1)
+      // Sent with the impersonation token explicitly, so an expired token can't trigger the 401 redirect.
+      expect(authApi.endImpersonationAs).toHaveBeenCalledWith('imp-token')
       expect(localStorage.getItem('auth_token')).toBe('sa-token')
       expect(JSON.parse(localStorage.getItem('auth_user') ?? '{}').role).toBe('super_admin')
       expect(localStorage.getItem('platform_auth_token')).toBeNull()
@@ -89,7 +90,7 @@ describe('AuthContext', () => {
     })
 
     it('restores the super admin even when ending on the server fails', async () => {
-      vi.mocked(authApi.endImpersonation).mockRejectedValue(new Error('Network Error'))
+      vi.mocked(authApi.endImpersonationAs).mockRejectedValue(new Error('Network Error'))
       const { result } = renderHook(() => useAuth(), { wrapper })
       act(() => { result.current.login('sa-token', superAdmin) })
       act(() => { result.current.startImpersonation('imp-token', bizAdmin, '2026-11-28T12:00:00Z') })
@@ -97,6 +98,21 @@ describe('AuthContext', () => {
       await act(async () => { await result.current.endImpersonation() })
       expect(localStorage.getItem('auth_token')).toBe('sa-token')
       expect(result.current.user?.role).toBe('super_admin')
+    })
+
+    it('logs out fully when there is no stashed super admin session to restore', async () => {
+      vi.mocked(authApi.endImpersonationAs).mockResolvedValue({ data: { message: 'ok' } } as never)
+      const { result } = renderHook(() => useAuth(), { wrapper })
+      act(() => { result.current.login('sa-token', superAdmin) })
+      act(() => { result.current.startImpersonation('imp-token', bizAdmin, '2026-11-28T12:00:00Z') })
+      localStorage.removeItem('platform_auth_token')
+      localStorage.removeItem('platform_auth_user')
+
+      let path = ''
+      await act(async () => { path = await result.current.endImpersonation() })
+      expect(result.current.user).toBeNull()
+      expect(localStorage.length).toBe(0)
+      expect(path).toBe('/biashara-kidigit')
     })
 
     it('logout also forgets a stashed super admin session', () => {
