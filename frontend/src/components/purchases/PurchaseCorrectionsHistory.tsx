@@ -1,0 +1,128 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { ChevronDown, ChevronRight } from 'lucide-react'
+import {
+  purchasesApi, type AdjustmentAction, type LineSnapshot, type PurchaseAdjustment, type PurchaseItem, type RemovalPlan,
+} from '@/api/purchases'
+import { locationsApi } from '@/api/locations'
+import { fmtNumber } from './corrections'
+
+const ACTION_LABEL: Record<AdjustmentAction, string> = {
+  edit_line: 'Edited line',
+  add_line: 'Added line',
+  delete_line: 'Deleted line',
+  delete_purchase: 'Deleted purchase',
+}
+
+function isPlan(a: unknown): a is RemovalPlan {
+  return !!a && typeof a === 'object' && 'store' in a && 'shops' in a
+}
+
+function fmtWhen(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleString('en-GB', { timeZone: 'Africa/Dar_es_Salaam', dateStyle: 'medium', timeStyle: 'short' })
+}
+
+/** The expandable correction history of one purchase (admin only), oldest first. */
+export default function PurchaseCorrectionsHistory({ purchaseId, items }: { purchaseId: number; items: PurchaseItem[] }) {
+  const [open, setOpen] = useState(false)
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['purchase-adjustments', purchaseId],
+    queryFn: () => purchasesApi.adjustments(purchaseId).then((r) => r.data.data),
+    enabled: open,
+  })
+  const { data: locations } = useQuery({
+    queryKey: ['locations'],
+    queryFn: () => locationsApi.list().then((r) => r.data.data),
+    enabled: open,
+  })
+
+  const productName = (productId?: number) =>
+    items.find((i) => i.product_id === productId)?.product_name ?? (productId ? `Product #${productId}` : 'Product')
+  const itemName = (itemId: number | null) => {
+    const i = items.find((x) => x.id === itemId)
+    return i ? i.product_name : 'Line'
+  }
+  const locationName = (id: number) => locations?.find((l) => l.id === id)?.name ?? `Location #${id}`
+  const shopsText = (plan: RemovalPlan) => plan.shops.map((s) => `${locationName(s.location_id)} ${s.quantity}`).join(', ')
+
+  const change = (a: PurchaseAdjustment): string => {
+    const line = (s: LineSnapshot | null) => (s ? `${s.quantity ?? 0} × ${fmtNumber(s.unit_cost ?? 0)}` : '')
+    switch (a.action) {
+      case 'edit_line': {
+        const parts: string[] = []
+        if (a.old?.quantity !== a.new?.quantity) parts.push(`qty ${a.old?.quantity} → ${a.new?.quantity}`)
+        if (Number(a.old?.unit_cost) !== Number(a.new?.unit_cost)) {
+          parts.push(`cost ${fmtNumber(a.old?.unit_cost ?? 0)} → ${fmtNumber(a.new?.unit_cost ?? 0)}`)
+        }
+        return `${itemName(a.purchase_item_id)}: ${parts.join(', ') || 'no change'}`
+      }
+      case 'add_line':
+        return `${productName(a.new?.product_id)}: ${line(a.new)}`
+      case 'delete_line':
+        return `${productName(a.old?.product_id)}: ${line(a.old)}`
+      case 'delete_purchase': {
+        const n = a.old?.items?.length ?? 0
+        return `${n} line${n === 1 ? '' : 's'} removed`
+      }
+    }
+  }
+
+  const shops = (a: PurchaseAdjustment): string => {
+    if (!a.allocations) return '—'
+    if (isPlan(a.allocations)) return shopsText(a.allocations) || '—'
+    const parts = Object.entries(a.allocations)
+      .filter(([, plan]) => plan.shops.length > 0)
+      .map(([productId, plan]) => `${productName(Number(productId))}: ${shopsText(plan)}`)
+    return parts.join('; ') || '—'
+  }
+
+  return (
+    <div className="border-t border-gray-100 px-4 py-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-1 text-xs font-medium text-gray-600 hover:text-gray-900"
+      >
+        {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        Corrections
+      </button>
+      {open && (
+        isLoading ? <p className="py-2 text-xs text-gray-400">Loading…</p>
+        : isError ? <p className="py-2 text-xs text-red-600">Could not load the corrections.</p>
+        : !data?.length ? <p className="py-2 text-xs text-gray-400">No corrections.</p>
+        : (
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-gray-500">
+                  <th className="py-1 pr-3 text-left font-medium">When</th>
+                  <th className="py-1 pr-3 text-left font-medium">Who</th>
+                  <th className="py-1 pr-3 text-left font-medium">Action</th>
+                  <th className="py-1 pr-3 text-left font-medium">Change</th>
+                  <th className="py-1 pr-3 text-left font-medium">Reason</th>
+                  <th className="py-1 text-left font-medium">Shops</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {data.map((a) => (
+                  <tr key={a.id} className="align-top">
+                    <td className="py-1.5 pr-3 whitespace-nowrap text-gray-600">{fmtWhen(a.created_at)}</td>
+                    <td className="py-1.5 pr-3 text-gray-800">{a.performed_by_name ?? `User #${a.performed_by}`}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap text-gray-800">{ACTION_LABEL[a.action] ?? a.action}</td>
+                    <td className="py-1.5 pr-3 text-gray-700">{change(a)}</td>
+                    <td className="py-1.5 pr-3 text-gray-600">{a.reason}</td>
+                    <td className="py-1.5 text-gray-600">{shops(a)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      )}
+    </div>
+  )
+}
