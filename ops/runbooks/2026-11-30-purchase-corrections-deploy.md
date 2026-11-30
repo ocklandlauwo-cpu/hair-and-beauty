@@ -163,10 +163,11 @@ Open `https://<your frontend>/biashara-kidigit` and log in as a Hair & Beauty **
    - Distribute 1 of it from the store to a shop and receive it there, as usual.
    - Back on Purchases, on the test purchase click the bin (Delete line) on that line, reason `smoke test`. The store only holds 1 of the 2, so the take-back step shows the shops: enter 1 for the shop you distributed to. The total reads 1 of 1; Confirm.
    - On the Stock page, the store and that shop are back to the numbers you noted.
-   (If the test purchase has only this line, deleting the line leaves it empty. Use "Delete purchase" instead if you prefer; it asks for the same take-back.)
+   - Finally, on the test purchase click **Delete purchase** (reason `smoke test`) so no empty purchase is left behind.
+   - Note: editing a real line in step 1 may change that product's latest cost (it is recomputed from the most recent remaining line by purchase date).
 3. **Corrections history.** Under each purchase you changed, open "Corrections". It lists the edits and the delete with your reason, your name and the time.
 4. **Show deleted.** If you deleted a whole purchase, it is hidden from the list; tick "Show deleted" and it shows, read-only.
-5. **Seller view.** As a seller (or a non-admin), the edit and delete icons and the Add line / Delete purchase buttons are not shown.
+5. **Store keeper view.** Sellers cannot open Purchases. As a store keeper: no edit/delete/Add line/Delete purchase controls, no Show deleted, no Corrections.
 
 The ledger keeps everything: these test changes show in stock movement history as `purchase_correction` rows. That is expected and correct.
 
@@ -197,16 +198,16 @@ Do not run `migrate:rollback` on production. Its rollback (`down()`) also **refu
 Only if the database itself is damaged.
 
 1. **Stop the backend first.** Railway, backend service, Settings, scale to 0 replicas (or remove the active deployment).
-2. Restore as the superuser, keeping the original owners (no `--no-owner`):
-
-   ```bash
-   pg_restore --clean --if-exists -d "$PGURL" hairbeauty_prod_<date>.dump
-   ```
-
-   `--clean` only drops objects that are in the dump. `purchase_adjustments` is not in it, so drop it as the owner after the restore (the restored `purchases` table no longer has the new columns, and the restored check has the old list):
+2. `--clean` only drops objects that are in the dump, and `purchase_adjustments` is not in it. Drop it first, as the owner, so it cannot block the restore:
 
    ```bash
    psql "$OWNERURL" -c "DROP TABLE IF EXISTS purchase_adjustments CASCADE"
+   ```
+
+   Then restore as the superuser, keeping the original owners (no `--no-owner`). `--single-transaction` and `--exit-on-error` make it all-or-nothing:
+
+   ```bash
+   pg_restore --clean --if-exists --single-transaction --exit-on-error -d "$PGURL" hairbeauty_prod_<date>.dump
    ```
 3. Check the owner is the same as before the backup (the `DB_OWNER_USERNAME` role, not `postgres`):
 
