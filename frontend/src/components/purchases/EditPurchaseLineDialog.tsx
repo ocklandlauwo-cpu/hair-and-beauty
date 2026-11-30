@@ -5,7 +5,7 @@ import { purchasesApi, type Availability, type PurchaseItem, type UpdatePurchase
 import { Field, Modal, inputClass, primaryButton, secondaryButton } from '@/components/platform/platformUi'
 import StockTakeBackStep from './StockTakeBackStep'
 import {
-  correctionErrorMessage, reasonError, REASON_MAX, takeBackStatus, toAllocations, useInvalidateAfterCorrection,
+  correctionErrorMessage, isStaleStockError, reasonError, REASON_MAX, takeBackStatus, toAllocations, useInvalidateAfterCorrection,
   type TakeBackValue,
 } from './corrections'
 
@@ -27,7 +27,17 @@ export default function EditPurchaseLineDialog({ purchaseId, item, onClose }: { 
       toast.success('Purchase line updated.')
       onClose()
     },
-    onError: (err) => setErrors({ form: correctionErrorMessage(err, 'Could not update the line.') }),
+    onError: async (err) => {
+      setErrors({ form: correctionErrorMessage(err, 'Could not update the line.') })
+      const remove = item.quantity - Number(quantity)
+      if (!isStaleStockError(err) || remove < 1) return
+      // The stock moved since it was checked: show fresh figures and ask again.
+      try {
+        const a = (await purchasesApi.availability(purchaseId, item.id, remove)).data.data
+        setTakeBack({})
+        setAvailability(a)
+      } catch { /* keep the error shown */ }
+    },
   })
 
   const basePayload = (): UpdatePurchaseItemPayload => {

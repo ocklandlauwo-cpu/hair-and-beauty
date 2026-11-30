@@ -20,6 +20,11 @@ const availability: Availability = {
   needs_allocation: true,
 }
 
+const staleError = Object.assign(new Error('422'), {
+  isAxiosError: true,
+  response: { status: 422, data: { code: 'allocation_mismatch', message: 'An allocation is more than the shop has in stock.' } },
+})
+
 function setup(isLastLine = false) {
   const onClose = vi.fn()
   const onDeletePurchase = vi.fn()
@@ -68,6 +73,17 @@ describe('DeletePurchaseLineDialog', () => {
       reason: 'Entered twice',
       allocations: [{ location_id: 2, quantity: 4 }],
     })
+  })
+
+  it('refetches the stock when the server says it has changed', async () => {
+    vi.mocked(purchasesApi.deleteItem).mockRejectedValueOnce(staleError)
+    const user = userEvent.setup()
+    setup()
+    await user.type(screen.getByLabelText('Reason'), 'Entered twice')
+    await user.type(await screen.findByLabelText('Take from Kariakoo'), '4')
+    await user.click(screen.getByRole('button', { name: 'Delete line' }))
+    expect(await screen.findByText('An allocation is more than the shop has in stock.')).toBeInTheDocument()
+    await vi.waitFor(() => expect(purchasesApi.availability).toHaveBeenCalledTimes(2))
   })
 
   it('points to Delete purchase for the only line of a purchase', async () => {

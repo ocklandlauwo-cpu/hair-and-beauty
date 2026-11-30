@@ -19,18 +19,24 @@ const base = { performed_by: 4, performed_by_name: 'Jane Admin', created_at: '20
 
 const rows: PurchaseAdjustment[] = [
   {
-    ...base, id: 1, purchase_item_id: 55, action: 'edit_line',
+    ...base, id: 1, purchase_item_id: 55, product_id: 9, action: 'edit_line',
     old: { quantity: 10, unit_cost: '1000.00' }, new: { quantity: 2, unit_cost: '1000.00' },
     allocations: { store: { location_id: 1, quantity: 5 }, shops: [{ location_id: 2, quantity: 3 }] },
     reason: 'Entered 10 instead of 2',
   },
   {
-    ...base, id: 2, purchase_item_id: 60, action: 'add_line',
+    ...base, id: 2, purchase_item_id: 60, product_id: 12, action: 'add_line',
     old: null, new: { id: 60, product_id: 12, batch_id: null, quantity: 4, unit_cost: '200.00' },
     allocations: null, reason: 'Forgot the combs',
   },
   {
-    ...base, id: 3, purchase_item_id: null, action: 'delete_purchase',
+    // A line whose product is on no remaining line: only the server's products map can name it.
+    ...base, id: 4, purchase_item_id: 61, product_id: 20, action: 'delete_line',
+    old: { id: 61, product_id: 20, batch_id: null, quantity: 1, unit_cost: '5000.00' }, new: null,
+    allocations: { store: { location_id: 1, quantity: 1 }, shops: [] }, reason: 'Wrong product',
+  },
+  {
+    ...base, id: 3, purchase_item_id: null, product_id: null, action: 'delete_purchase',
     old: { items: [{ id: 55, product_id: 9, quantity: 2, unit_cost: '1000.00' }] }, new: null,
     allocations: { 9: { store: { location_id: 1, quantity: 0 }, shops: [{ location_id: 3, quantity: 2 }] } },
     reason: 'Duplicate purchase',
@@ -45,7 +51,9 @@ const items = [
 describe('PurchaseCorrectionsHistory', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(purchasesApi.adjustments).mockResolvedValue({ data: { data: rows } } as never)
+    vi.mocked(purchasesApi.adjustments).mockResolvedValue({
+      data: { data: rows, products: { 9: 'Shampoo', 12: 'Comb', 20: 'Hair Oil' } },
+    } as never)
     vi.mocked(locationsApi.list).mockResolvedValue({
       data: { data: [
         { id: 1, name: 'Main Store', type: 'store' },
@@ -65,7 +73,7 @@ describe('PurchaseCorrectionsHistory', () => {
     expect(purchasesApi.adjustments).toHaveBeenCalledWith(3)
 
     const table = await screen.findByRole('table')
-    const [, edit, add, del] = within(table).getAllByRole('row')
+    const [, edit, add, delLine, del] = within(table).getAllByRole('row')
     expect(edit).toHaveTextContent('Jane Admin')
     expect(edit).toHaveTextContent('Edited line')
     expect(edit).toHaveTextContent('Shampoo: qty 10 → 2')
@@ -73,6 +81,9 @@ describe('PurchaseCorrectionsHistory', () => {
     expect(edit).toHaveTextContent('Kariakoo 3')
     expect(add).toHaveTextContent('Added line')
     expect(add).toHaveTextContent('Comb: 4 × 200')
+    expect(delLine).toHaveTextContent('Deleted line')
+    expect(delLine).toHaveTextContent('Hair Oil: 1 × 5,000')
+    expect(delLine).not.toHaveTextContent('Product #')
     expect(del).toHaveTextContent('Deleted purchase')
     expect(del).toHaveTextContent('Duplicate purchase')
     expect(del).toHaveTextContent('Shampoo: Sinza 2')

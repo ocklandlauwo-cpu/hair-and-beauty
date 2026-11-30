@@ -5,11 +5,9 @@ import { purchasesApi, type DeletePurchaseItemPayload, type PurchaseItem } from 
 import { Field, Modal, inputClass, secondaryButton } from '@/components/platform/platformUi'
 import StockTakeBackStep from './StockTakeBackStep'
 import {
-  correctionErrorMessage, reasonError, REASON_MAX, takeBackStatus, toAllocations, useInvalidateAfterCorrection,
+  correctionErrorMessage, dangerButton, isStaleStockError, reasonError, REASON_MAX, takeBackStatus, toAllocations, useInvalidateAfterCorrection,
   type TakeBackValue,
 } from './corrections'
-
-const dangerButton = 'rounded-xl bg-red-600 px-4 h-10 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50'
 
 /**
  * Delete one purchase line; its quantity is taken back from the store, then from chosen shops.
@@ -45,7 +43,14 @@ export default function DeletePurchaseLineDialog({
       toast.success('Purchase line deleted.')
       onClose()
     },
-    onError: (err) => setFormErr(correctionErrorMessage(err, 'Could not delete the line.')),
+    onError: (err) => {
+      setFormErr(correctionErrorMessage(err, 'Could not delete the line.'))
+      // The stock moved since it was checked: show fresh figures and ask again.
+      if (isStaleStockError(err)) {
+        setTakeBack({})
+        void availability.refetch()
+      }
+    },
   })
 
   const title = `Delete line — ${item.product_name}`

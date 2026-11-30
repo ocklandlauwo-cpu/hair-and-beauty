@@ -5,7 +5,7 @@ import { purchasesApi, type Allocation, type DeletePurchasePayload, type Purchas
 import { Field, Modal, inputClass, secondaryButton } from '@/components/platform/platformUi'
 import StockTakeBackStep from './StockTakeBackStep'
 import {
-  correctionErrorMessage, reasonError, REASON_MAX, takeBackStatus, toAllocations, useInvalidateAfterCorrection,
+  correctionErrorMessage, dangerButton, isStaleStockError, reasonError, REASON_MAX, takeBackStatus, toAllocations, useInvalidateAfterCorrection,
   type TakeBackValue,
 } from './corrections'
 
@@ -56,7 +56,14 @@ export default function DeletePurchaseDialog({ purchase, onClose }: { purchase: 
       toast.success('Purchase deleted.')
       onClose()
     },
-    onError: (err) => setFormErr(correctionErrorMessage(err, 'Could not delete the purchase.')),
+    onError: (err) => {
+      setFormErr(correctionErrorMessage(err, 'Could not delete the purchase.'))
+      // The stock moved since it was checked: show fresh figures and ask again.
+      if (isStaleStockError(err)) {
+        setTakeBack({})
+        checks.forEach((c) => void c.refetch())
+      }
+    },
   })
 
   const submit = (e: React.FormEvent) => {
@@ -98,11 +105,7 @@ export default function DeletePurchaseDialog({ purchase, onClose }: { purchase: 
         {formErr && <p role="alert" className="text-sm text-red-600">{formErr}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={secondaryButton}>Cancel</button>
-          <button
-            type="submit"
-            disabled={!ready || remove.isPending}
-            className="rounded-xl bg-red-600 px-4 h-10 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-          >
+          <button type="submit" disabled={!ready || remove.isPending} className={dangerButton}>
             {remove.isPending ? 'Deleting…' : 'Delete purchase'}
           </button>
         </div>

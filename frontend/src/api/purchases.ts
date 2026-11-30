@@ -110,6 +110,8 @@ export interface RemovalPlan {
 export interface PurchaseAdjustment {
   id: number
   purchase_item_id: number | null
+  /** The line's product, for line actions (also resolved for since-deleted lines). */
+  product_id: number | null
   action: AdjustmentAction
   old: (LineSnapshot & { items?: LineSnapshot[] }) | null
   new: LineSnapshot | null
@@ -145,5 +147,5 @@ export const purchasesApi = {
   deletePurchase: (purchaseId: number, data: DeletePurchasePayload) =>
     api.delete<{ message: string }>(`/purchases/${purchaseId}`, { data }),
   adjustments: (purchaseId: number) =>
-    api.get<{ data: PurchaseAdjustment[] }>(`/purchases/${purchaseId}/adjustments`),
+    api.get<{ data: PurchaseAdjustment[]; products: Record<string, string> }>(`/purchases/${purchaseId}/adjustments`),
 }

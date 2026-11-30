@@ -74,15 +74,32 @@ export function correctionErrorMessage(err: unknown, fallback: string): string {
   return first ?? data?.message ?? fallback
 }
 
-/** After a correction: purchases, stock and product data are all stale. */
+/** True for a 422 meaning the stock shown is out of date (refetch availability). */
+export function isStaleStockError(err: unknown): boolean {
+  if (!axios.isAxiosError(err)) return false
+  const code = (err.response?.data as { code?: string } | undefined)?.code
+  return code === 'allocation_mismatch' || code === 'insufficient_stock_for_correction'
+}
+
+export const dangerButton =
+  'rounded-xl bg-red-600 px-4 h-10 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50'
+
+const INVALIDATE_KEYS = new Set(['products', 'dashboard', 'charts-purchases', 'suggested-movements'])
+
+/**
+ * After a correction: purchases, stock, products and derived views are stale. Availability checks
+ * are dropped rather than refetched (a deleted line's would 404).
+ */
 export function useInvalidateAfterCorrection() {
   const qc = useQueryClient()
-  return () =>
-    qc.invalidateQueries({
+  return () => {
+    qc.removeQueries({ queryKey: ['purchase-availability'] })
+    return qc.invalidateQueries({
       predicate: (q) => {
         const key = q.queryKey[0]
-        if (typeof key !== 'string') return false
-        return key.startsWith('purchase') || key.startsWith('stock') || key === 'products' || key === 'dashboard'
+        if (typeof key !== 'string' || key === 'purchase-availability') return false
+        return key.startsWith('purchase') || key.startsWith('stock') || INVALIDATE_KEYS.has(key)
       },
     })
+  }
 }

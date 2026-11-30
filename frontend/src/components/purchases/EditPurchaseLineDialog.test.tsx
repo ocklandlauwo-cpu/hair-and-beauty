@@ -20,6 +20,11 @@ const availability: Availability = {
   needs_allocation: true,
 }
 
+const staleError = Object.assign(new Error('422'), {
+  isAxiosError: true,
+  response: { status: 422, data: { code: 'allocation_mismatch', message: 'An allocation is more than the shop has in stock.' } },
+})
+
 function setup() {
   const onClose = vi.fn()
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -81,6 +86,22 @@ describe('EditPurchaseLineDialog', () => {
       reason: 'Entered 10 instead of 2',
       allocations: [{ location_id: 2, quantity: 3 }],
     })
+  })
+
+  it('refetches the stock when the server says it has changed', async () => {
+    vi.mocked(purchasesApi.updateItem).mockRejectedValueOnce(staleError)
+    const user = userEvent.setup()
+    setup()
+    await user.clear(screen.getByLabelText('Quantity'))
+    await user.type(screen.getByLabelText('Quantity'), '2')
+    await user.type(screen.getByLabelText('Reason'), 'Entered 10 instead of 2')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.type(await screen.findByLabelText('Take from Kariakoo'), '3')
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    expect(await screen.findByText('An allocation is more than the shop has in stock.')).toBeInTheDocument()
+    await vi.waitFor(() => expect(purchasesApi.availability).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(screen.getByLabelText('Take from Kariakoo')).toHaveValue(null))
   })
 
   it('saves a reduction straight away when the store holds enough', async () => {
