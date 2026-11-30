@@ -14,8 +14,9 @@ All of this happens automatically on deploy. `docker-start.sh` runs `db:bootstra
 | `090100_add_subscription_columns_to_businesses` | Adds `owner_name`, `address`, `tin`, `plan_id`, `trial_ends_at` to `businesses` (all empty at first). | Nothing expected. |
 | `090200_create_subscription_entries_table` | Creates `subscription_entries` (payments, add-ons, extensions). | Nothing expected. |
 | `090300_create_impersonation_logs_table` | Creates `impersonation_logs` (one row per "Log in as"). | Nothing expected. |
-| `090400_migrate_hair_beauty_subscription` | Business 1 (Hair & Beauty): owner `SmartOne Company`, plan Professional, no trial, one paid entry: annual subscription 2026-11-26 to 2027-11-25, 862,500 TZS, method `other`, paid 2026-11-26, note `Migrated: paid 12 months at platform launch`. **Every other business with no owner name gets `Owner not set`.** Then makes `owner_name` required. | Business 1 or the Professional plan missing (already checked by the preflight). |
+| `090400_migrate_hair_beauty_subscription` | Business 1 (Hair & Beauty): owner `SmartOne Company`, plan Professional, no trial, one paid entry: annual subscription 2026-11-26 to 2027-11-25, 862,500 TZS, method `other`, paid 2026-11-26, note `Migrated: paid 12 months at platform launch`. **Every other business with no owner name gets `Owner not set`.** Then makes `owner_name` required. | Business 1 missing (already checked by the preflight). The Professional plan is created by `090000` just before. |
 | `090500_add_super_admin_location_check` | Adds a CHECK: a super admin never has a location. | A super admin with a location (already checked by the preflight). |
+| `090600_give_existing_businesses_trial` | Every business other than 1 that has no trial date and no payment, add-on or extension (not voided) gets a **30-day free trial from deploy day**: `trial_ends_at` = deploy day + 29, by the calendar in Africa/Dar_es_Salaam. Safe to re-run. Its rollback changes nothing (it cannot tell these trials apart from ones set later). | Nothing expected. |
 
 Every migration runs inside a transaction. A migration that fails is rolled back completely; earlier migrations of the same deploy that already finished stay applied. The preflight in `090000` checks every known reason to stop before anything is changed, so a data problem stops the deploy with the database exactly as before.
 
@@ -23,7 +24,7 @@ Every migration runs inside a transaction. A migration that fails is rolled back
 
 If you created extra businesses in production by hand (tinker) before this deploy:
 - Their owner becomes `Owner not set`. Edit it later in Super Admin, Businesses, the business, Details.
-- They have no plan, no payment and no trial, so after the deploy they are **read-only**: their users can log in, view and export, but cannot save anything. To give them access, record a payment or use "Add days" in Super Admin (see Step 6).
+- They have no plan and no payment, so `090600` gives each of them a **30-day free trial from deploy day** (status Trial; their users keep working). Before the trial ends, record a payment or use "Add days" in Super Admin (see Step 6), or they become read-only after it ends (plus the 7-day grace).
 
 Hair & Beauty is not affected: it is paid until 2027-11-25.
 
@@ -86,13 +87,13 @@ UPDATE users SET location_id = NULL WHERE role = 'super_admin' AND location_id I
 SELECT id, name FROM businesses WHERE id = 1;
 ```
 
-**2c. Which businesses will get `Owner not set`.** Every row except id 1 will get the placeholder and will be read-only after the deploy (see "Other businesses you created by hand"). Write them down:
+**2c. Which businesses will get `Owner not set`.** Every row except id 1 will get the placeholder and a 30-day trial from deploy day (see "Other businesses you created by hand"). Write them down:
 
 ```sql
 SELECT id, name, slug, is_active FROM businesses WHERE id <> 1 ORDER BY id;
 ```
 
-**2d. Nothing of this deploy is applied yet.** Must return 0:
+**2d. Nothing of this deploy is applied yet.** Returns 0 before the deploy:
 
 ```sql
 SELECT count(*) FROM migrations WHERE migration LIKE '2026_11_27_%';
@@ -109,7 +110,7 @@ git push origin feature/multi-tenant-foundation
 ```
 
 Watch the backend service's deploy log in Railway (Deployments, latest, View logs). Success looks like:
-- `INFO  Running migrations.` followed by six `2026_11_27_...` lines ending in `DONE`, starting with `2026_11_27_090000_create_plans_table`.
+- `INFO  Running migrations.` followed by seven `2026_11_27_...` lines ending in `DONE`, starting with `2026_11_27_090000_create_plans_table`.
 - `[start] launching on port ...`.
 
 Wait until the frontend service also shows the new deploy as Active.
@@ -159,7 +160,17 @@ SELECT count(*) FROM businesses WHERE owner_name IS NULL;
 SELECT id, name, owner_name FROM businesses ORDER BY id;
 ```
 
-**4e. All six migrations ran.** Must return 6:
+**4e. Hand-made businesses got a trial.** No business other than 1 is left with neither a trial nor an entry. Must return 0:
+
+```sql
+SELECT count(*) FROM businesses b
+WHERE b.id <> 1 AND b.trial_ends_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM subscription_entries e WHERE e.business_id = b.id AND e.voided_at IS NULL);
+```
+
+Their trial end is deploy day + 29 (`SELECT id, name, trial_ends_at FROM businesses WHERE id <> 1 ORDER BY id;`).
+
+**4f. All seven migrations ran.** Must return 7:
 
 ```sql
 SELECT count(*) FROM migrations WHERE migration LIKE '2026_11_27_%';
@@ -179,17 +190,17 @@ Open `https://<your frontend>/biashara-kidigit` and log in as a Hair & Beauty ad
 
 Log in at `/biashara-kidigit` with the super admin account (created in the Project 1 runbook, Step 6). You land on `/platform/businesses`.
 
-1. **Businesses list.** Hair & Beauty shows plan Professional, status Active, ends 2027-11-25. Any business from Step 2c shows owner `Owner not set` and status Read-only.
+1. **Businesses list.** Hair & Beauty shows plan Professional, status Active, ends 2027-11-25. Any business from Step 2c shows owner `Owner not set` and status Trial, ending deploy day + 29.
 2. **Create a test business with the wizard.** Click New business. Fill Details (business name e.g. `Smoke Test`, owner name, phone), Plan and start (Starter, 30-day free trial), First administrator (use an email and phone you do not use elsewhere), Store and shops. Save. It opens with status Trial.
 3. **Record a payment.** On the test business, click Record payment: plan Starter, billing cycle Monthly, amount 25000, payment method Cash, paid on today. Save. The entry appears in the history and the end date moves.
 4. **Add days.** Click Add days, enter 3 days and a reason (e.g. `smoke test`). Save. The end date moves 3 days later.
 5. **Log in as.** Click Log in as, pick the test business's admin, confirm. You are now inside that business as its admin, with the impersonation banner at the top. Open the dashboard.
-6. **Exit.** Click Exit in the banner. You are back on `/platform/businesses` as super admin, still logged in.
+6. **Exit.** Click Exit in the banner. You are back on the test business's detail page (`/platform/businesses/<id>`) as super admin, still logged in.
 7. **Plans page.** Open Plans. The three plans show with the prices from Step 4a. Do not change them unless you mean to.
 8. **Revenue page.** Open Revenue. The payment from step 3 (25,000 TZS) and Hair & Beauty's migrated 862,500 TZS show for their months.
 9. **Clean up.** On the test business, switch it off (Deactivate) so it does not count as a customer. Its admin can no longer log in. If the 25,000 payment should not count as revenue, void it (Void entry) with reason `smoke test`.
 
-Then, for each business from Step 2c that should keep working, open it, set the real owner name, and record its payment or use Add days.
+Then, for each business from Step 2c, open it and set the real owner name. Before its 30-day trial ends, record its payment or use Add days if it should keep working.
 
 ## If the deploy fails
 
@@ -210,7 +221,7 @@ SELECT migration FROM migrations WHERE migration LIKE '2026_11_27_%' ORDER BY mi
 ```
 
 - **No rows:** nothing was applied. Redeploy the previous commit on both services; no restore needed.
-- **All six rows:** the migrations finished. If the app itself misbehaves, you can redeploy the previous commit on both services without restoring. The new tables and columns are only additions and the previous code does not use them (it never creates businesses, so the now-required `owner_name` does not affect it). Payments recorded in the new app stay in the database for the next deploy.
+- **All seven rows:** the migrations finished. If the app itself misbehaves, you can redeploy the previous commit on both services without restoring. The new tables and columns are only additions and the previous code does not use them (it never creates businesses, so the now-required `owner_name` does not affect it). Payments recorded in the new app stay in the database for the next deploy.
 - **Some rows:** a later migration failed after earlier ones finished. Restore the backup (next section), then redeploy the previous commit. Do not run the new code on a half-migrated database.
 
 Do not roll back migrations by hand with `migrate:rollback` on production; restore the backup instead.
@@ -240,12 +251,12 @@ Data entered after the backup was taken is lost, so do this as early as possible
 
 ## Proof before writing this runbook (local, throwaway databases)
 
-Run on two throwaway PostgreSQL 18 databases (`hairbeauty_scratch_20261130110722_a` and `_b`), built with every migration up to `2026_11_26_090240`, plus business 1, a shop, a Hair & Beauty admin and seller, a second hand-made business (`Tinker Test Salon`) with its admin, and a super admin. Both were dropped afterwards. The dev database was not touched.
+Run on two throwaway local PostgreSQL 18 databases (production runs PostgreSQL 17; the migrations use no 18-only features) (`hairbeauty_scratch_20261130110722_a` and `_b`), built with every migration up to `2026_11_26_090240`, plus business 1, a shop, a Hair & Beauty admin and seller, a second hand-made business (`Tinker Test Salon`) with its admin, and a super admin. Both were dropped afterwards. The dev database was not touched.
 
-- **A, super admin without a location:** `migrate --force --database=pgsql_owner` ran all six `2026_11_27` migrations. Three plans with the values above; business 1 `SmartOne Company`, Professional, no trial, one entry 2026-11-26 to 2027-11-25, 862500, `other`, paid 2026-11-26; business 2 `Owner not set`; `owner_name IS NULL` count 0; status of business 1 `active`, ends 2027-11-25, 360 days left; status of business 2 `read_only`. A second `migrate` printed `Nothing to migrate.`
-- **B, super admin with a location:** the deploy stopped at `090000` with `Subscription migrations stopped before any change. Super admins with a location (must be NULL): super@platform.test.` Afterwards: 0 `2026_11_27` migrations recorded, no `plans`, `subscription_entries` or `impersonation_logs` tables, no new `businesses` columns. After the Step 2a `UPDATE`, `migrate` ran all six migrations.
+- **A, super admin without a location:** `migrate --force --database=pgsql_owner` ran the six `2026_11_27` migrations that existed then (`090000` to `090500`). Three plans with the values above; business 1 `SmartOne Company`, Professional, no trial, one entry 2026-11-26 to 2027-11-25, 862500, `other`, paid 2026-11-26; business 2 `Owner not set`; `owner_name IS NULL` count 0; status of business 1 `active`, ends 2027-11-25, 360 days left; status of business 2 `read_only`. A second `migrate` printed `Nothing to migrate.` (`090600` was added afterwards, so business 2 now gets a trial instead; it is covered by an automated replay test and was applied on the dev database with a rollback round trip.)
+- **B, super admin with a location:** the deploy stopped at `090000` with `Subscription migrations stopped before any change. Super admins with a location (must be NULL): super@platform.test.` Afterwards: 0 `2026_11_27` migrations recorded, no `plans`, `subscription_entries` or `impersonation_logs` tables, no new `businesses` columns. After the Step 2a `UPDATE`, `migrate` ran all six migrations that existed then.
 
 ## Test results before writing this runbook (local, dev DB)
 
-- Backend `artisan test`: 9 failed, 379 passed. The 9 failures are exactly the known baseline caused by real data in the dev database, not regressions.
-- Frontend `npx vitest run`: 94 passed (32 files). `npx tsc -b`: no errors.
+- Backend `artisan test` (after the final review fixes, including `090600`): 9 failed, 380 passed. The 9 failures are exactly the known baseline caused by real data in the dev database, not regressions.
+- Frontend `npx vitest run`: 97 passed (33 files). `npx tsc -b`: no errors.
