@@ -20,6 +20,13 @@ function fmtAxis(v: number): string {
   return String(v)
 }
 
+/** Days until the end date; negative means the business is in its grace period. */
+function daysLeftLabel(days: number): string {
+  if (days < 0) return `ended ${-days} ${days === -1 ? 'day' : 'days'} ago (grace)`
+  if (days === 0) return 'ends today'
+  return `${days} ${days === 1 ? 'day' : 'days'} left`
+}
+
 export default function RevenuePage() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
@@ -139,7 +146,7 @@ export default function RevenuePage() {
               <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                 <Link to={`/platform/businesses/${e.id}`} className="font-medium text-primary-700 hover:underline">{e.name}</Link>
                 <span className="text-gray-600">
-                  Ends {e.ends_at} · {e.days_left} {e.days_left === 1 ? 'day' : 'days'} left
+                  Ends {e.ends_at} · {daysLeftLabel(e.days_left)}
                 </span>
               </li>
             ))}

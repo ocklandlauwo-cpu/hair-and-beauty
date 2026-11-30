@@ -48,6 +48,20 @@ describe('RevenuePage', () => {
     expect(screen.getByText('Nov 2026')).toBeInTheDocument()
   })
 
+  it('describes grace and last-day businesses instead of negative days left', async () => {
+    vi.mocked(platformApi.revenue).mockResolvedValue({ data: { data: { ...revenue, expiring: [
+      { id: 6, name: 'Grace Salon', ends_at: '2026-11-27', days_left: -3 },
+      { id: 7, name: 'Today Salon', ends_at: '2026-11-30', days_left: 0 },
+      { id: 8, name: 'One Salon', ends_at: '2026-12-01', days_left: 1 },
+    ] } } } as never)
+    renderPage()
+    const list = await screen.findByRole('list', { name: 'Expiring soon' })
+    expect(within(list).getByText(/ended 3 days ago \(grace\)/)).toBeInTheDocument()
+    expect(within(list).getByText(/ends today/)).toBeInTheDocument()
+    expect(within(list).getByText(/1 day left/)).toBeInTheDocument()
+    expect(within(list).queryByText(/-3 days/)).not.toBeInTheDocument()
+  })
+
   it('filters payments by date range and business', async () => {
     renderPage()
     await screen.findByText('MP123')
