@@ -1,45 +1,124 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, Plus, History, TrendingUp } from 'lucide-react'
-import { purchasesApi, type Purchase, type PurchaseDetail, type ForecastRow } from '@/api/purchases'
+import { ChevronDown, ChevronRight, Plus, History, TrendingUp, Pencil, Trash2 } from 'lucide-react'
+import { purchasesApi, type Purchase, type PurchaseDetail, type PurchaseItem, type ForecastRow } from '@/api/purchases'
 import { locationsApi } from '@/api/locations'
 import { useAuth } from '@/contexts/AuthContext'
+import { isWithinCorrectionWindow } from '@/components/purchases/corrections'
+import EditPurchaseLineDialog from '@/components/purchases/EditPurchaseLineDialog'
+import AddPurchaseLineDialog from '@/components/purchases/AddPurchaseLineDialog'
+import DeletePurchaseLineDialog from '@/components/purchases/DeletePurchaseLineDialog'
+import DeletePurchaseDialog from '@/components/purchases/DeletePurchaseDialog'
+import PurchaseCorrectionsHistory from '@/components/purchases/PurchaseCorrectionsHistory'
 
 function fmt(n: number) {
   return Number(n).toLocaleString('en-US')
 }
 
-function PurchaseItems({ id }: { id: number }) {
+/**
+ * A purchase's lines. Admins can correct a purchase dated within the last 30 days (EAT; the server
+ * enforces it too); a deleted purchase is read-only. Admins also see its corrections history.
+ */
+function PurchaseItems({ id, canCorrect, showHistory }: { id: number; canCorrect: boolean; showHistory: boolean }) {
+  const [editing, setEditing] = useState<PurchaseItem | null>(null)
+  const [deleting, setDeleting] = useState<PurchaseItem | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [deletingPurchase, setDeletingPurchase] = useState(false)
+
   const { data, isLoading } = useQuery({
     queryKey: ['purchase', id],
     queryFn: () => purchasesApi.show(id).then(r => r.data.data as PurchaseDetail),
   })
 
   if (isLoading) return <p className="px-4 py-3 text-sm text-gray-400">Loading…</p>
-  if (!data?.items?.length) return <p className="px-4 py-3 text-sm text-gray-400">No items.</p>
+  if (!data) return <p className="px-4 py-3 text-sm text-gray-400">No items.</p>
+  const items = data.items ?? []
 
   return (
-    <table className="w-full text-sm">
-      <thead>
-        <tr className="text-xs text-gray-500 bg-gray-50">
-          <th className="px-4 py-2 text-left font-medium">Product</th>
-          <th className="px-4 py-2 text-right font-medium">Qty</th>
-          <th className="px-4 py-2 text-right font-medium">Unit Cost (TZS)</th>
-          <th className="px-4 py-2 text-right font-medium">Line Total (TZS)</th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-gray-100">
-        {data.items.map(item => (
-          <tr key={item.id}>
-            <td className="px-4 py-2 text-gray-800">{item.product_name}</td>
-            <td className="px-4 py-2 text-right text-gray-600">{item.quantity}</td>
-            <td className="px-4 py-2 text-right text-gray-600">{fmt(Number(item.unit_cost))}</td>
-            <td className="px-4 py-2 text-right font-medium">{fmt(item.line_total)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div>
+      {items.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-gray-400">No items.</p>
+      ) : (
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-xs text-gray-500 bg-gray-50">
+              <th className="px-4 py-2 text-left font-medium">Product</th>
+              <th className="px-4 py-2 text-right font-medium">Qty</th>
+              <th className="px-4 py-2 text-right font-medium">Unit Cost (TZS)</th>
+              <th className="px-4 py-2 text-right font-medium">Line Total (TZS)</th>
+              {canCorrect && <th className="w-20 px-4 py-2"><span className="sr-only">Actions</span></th>}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {items.map(item => (
+              <tr key={item.id}>
+                <td className="px-4 py-2 text-gray-800">{item.product_name}</td>
+                <td className="px-4 py-2 text-right text-gray-600">{item.quantity}</td>
+                <td className="px-4 py-2 text-right text-gray-600">{fmt(Number(item.unit_cost))}</td>
+                <td className="px-4 py-2 text-right font-medium">{fmt(item.line_total)}</td>
+                {canCorrect && (
+                  <td className="px-4 py-2 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      aria-label={`Edit ${item.product_name}`}
+                      title="Edit line"
+                      onClick={() => setEditing(item)}
+                      className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-primary-600"
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${item.product_name}`}
+                      title="Delete line"
+                      onClick={() => setDeleting(item)}
+                      className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-red-600"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {canCorrect && (
+        <div className="flex flex-wrap justify-end gap-2 border-t border-gray-100 px-4 py-2">
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="flex items-center gap-1 rounded-md border border-gray-300 bg-white px-3 h-8 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          >
+            <Plus size={12} /> Add line
+          </button>
+          <button
+            type="button"
+            onClick={() => setDeletingPurchase(true)}
+            className="flex items-center gap-1 rounded-md border border-red-200 bg-white px-3 h-8 text-xs font-medium text-red-600 hover:bg-red-50"
+          >
+            <Trash2 size={12} /> Delete purchase
+          </button>
+        </div>
+      )}
+
+      {showHistory && <PurchaseCorrectionsHistory purchaseId={id} items={items} />}
+
+      {editing && <EditPurchaseLineDialog purchaseId={id} item={editing} onClose={() => setEditing(null)} />}
+      {deleting && (
+        <DeletePurchaseLineDialog
+          purchaseId={id}
+          item={deleting}
+          isLastLine={items.length === 1}
+          onClose={() => setDeleting(null)}
+          onDeletePurchase={() => { setDeleting(null); setDeletingPurchase(true) }}
+        />
+      )}
+      {adding && <AddPurchaseLineDialog purchaseId={id} onClose={() => setAdding(false)} />}
+      {deletingPurchase && <DeletePurchaseDialog purchase={data} onClose={() => setDeletingPurchase(false)} />}
+    </div>
   )
 }
 
@@ -138,10 +217,13 @@ export default function PurchasesPage() {
   const { user } = useAuth()
   const [tab, setTab] = useState<'history' | 'forecast'>('history')
   const [expandedId, setExpandedId] = useState<number | null>(null)
+  const [showDeleted, setShowDeleted] = useState(false)
+  const isAdmin = user?.role === 'admin'
+  const includeDeleted = isAdmin && showDeleted
 
   const { data, isLoading } = useQuery({
-    queryKey: ['purchases'],
-    queryFn: () => purchasesApi.list().then(r => r.data),
+    queryKey: ['purchases', { includeDeleted }],
+    queryFn: () => purchasesApi.list(1, includeDeleted).then(r => r.data),
   })
 
   const purchases: Purchase[] = data?.data ?? []
@@ -178,6 +260,18 @@ export default function PurchasesPage() {
         ))}
       </div>
 
+      {tab === 'history' && isAdmin && (
+        <label className="flex w-fit items-center gap-2 text-sm text-gray-600">
+          <input
+            type="checkbox"
+            checked={showDeleted}
+            onChange={e => setShowDeleted(e.target.checked)}
+            className="h-4 w-4 rounded border-gray-300"
+          />
+          Show deleted
+        </label>
+      )}
+
       {tab === 'history' && (
         isLoading ? (
           <p className="text-sm text-gray-400 py-8 text-center">Loading…</p>
@@ -196,37 +290,50 @@ export default function PurchasesPage() {
                 </tr>
               </thead>
               <tbody>
-                {purchases.map(p => (
-                  <>
-                    <tr
-                      key={p.id}
-                      onClick={() => toggle(p.id)}
-                      className="border-t border-gray-100 hover:bg-gray-50 cursor-pointer"
-                    >
-                      <td className="pl-3 text-gray-400">
-                        {expandedId === p.id
-                          ? <ChevronDown size={14} />
-                          : <ChevronRight size={14} />}
-                      </td>
-                      <td className="px-4 py-3 text-gray-500">#{p.id}</td>
-                      <td className="px-4 py-3 text-gray-800">
-                        {new Date(p.purchase_date).toLocaleDateString()}
-                      </td>
-                      <td className="px-4 py-3 text-gray-600">{p.supplier_name ?? '—'}</td>
-                      <td className="px-4 py-3 text-right font-medium text-gray-900">
-                        {fmt(p.total_amount)}
-                      </td>
-                    </tr>
-
-                    {expandedId === p.id && (
-                      <tr key={`${p.id}-items`} className="bg-gray-50/60">
-                        <td colSpan={5} className="border-t border-gray-100">
-                          <PurchaseItems id={p.id} />
+                {purchases.map(p => {
+                  const isDeleted = !!p.deleted_at
+                  const canCorrect = isAdmin && !isDeleted && isWithinCorrectionWindow(p.purchase_date)
+                  return (
+                    <Fragment key={p.id}>
+                      <tr
+                        onClick={() => toggle(p.id)}
+                        className={`border-t border-gray-100 cursor-pointer ${isDeleted ? 'bg-gray-50 text-gray-400 opacity-70' : 'hover:bg-gray-50'}`}
+                      >
+                        <td className="pl-3 text-gray-400">
+                          {expandedId === p.id
+                            ? <ChevronDown size={14} />
+                            : <ChevronRight size={14} />}
+                        </td>
+                        <td className="px-4 py-3 text-gray-500">
+                          #{p.id}
+                          {isDeleted && (
+                            <span className="ml-2 rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-gray-600">Deleted</span>
+                          )}
+                        </td>
+                        <td className={`px-4 py-3 ${isDeleted ? '' : 'text-gray-800'}`}>
+                          {new Date(p.purchase_date).toLocaleDateString()}
+                        </td>
+                        <td className={`px-4 py-3 ${isDeleted ? '' : 'text-gray-600'}`}>
+                          {p.supplier_name ?? '—'}
+                          {isDeleted && p.delete_reason && (
+                            <p className="text-xs italic text-gray-500">Reason: {p.delete_reason}</p>
+                          )}
+                        </td>
+                        <td className={`px-4 py-3 text-right font-medium ${isDeleted ? 'line-through' : 'text-gray-900'}`}>
+                          {fmt(p.total_amount)}
                         </td>
                       </tr>
-                    )}
-                  </>
-                ))}
+
+                      {expandedId === p.id && (
+                        <tr className="bg-gray-50/60">
+                          <td colSpan={5} className="border-t border-gray-100">
+                            <PurchaseItems id={p.id} canCorrect={canCorrect} showHistory={isAdmin} />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  )
+                })}
               </tbody>
             </table>
           </div>
