@@ -105,6 +105,46 @@ test('the migration backfills other businesses without an owner instead of abort
     }
 });
 
+/**
+ * Replays the 090600 trial migration on the owner connection, in a transaction that is
+ * always rolled back: a hand-made business with no entries and no trial gets a trial
+ * ending today + 29 (Dar es Salaam); a business with a subscription entry is untouched.
+ */
+test('the trial migration gives hand-made businesses a 30-day trial and leaves paying ones alone', function () {
+    $owner = DB::connection('pgsql_owner');
+    $owner->beginTransaction();
+
+    try {
+        $owner->statement("SET LOCAL lock_timeout = '5s'");
+        $row = fn (string $name) => [
+            'name' => $name, 'slug' => 'trial-replay-'.uniqid(), 'industry' => 'retail',
+            'owner_name' => 'Someone', 'is_active' => true, 'trial_ends_at' => null,
+            'created_at' => now(), 'updated_at' => now(),
+        ];
+        $bare = $owner->table('businesses')->insertGetId($row('Bare Biz'));
+        $paying = $owner->table('businesses')->insertGetId($row('Paying Biz'));
+        $owner->table('subscription_entries')->insert(subscriptionEntryRow([
+            'business_id' => $paying, 'type' => 'subscription', 'billing_cycle' => 'monthly',
+            'plan_id' => $owner->table('plans')->where('code', 'starter')->value('id'),
+            'period_start' => '2020-01-01', 'period_end' => '2020-01-31', 'amount' => 25000,
+            'payment_method' => 'cash', 'paid_at' => '2020-01-01', 'note' => null,
+        ]));
+
+        $migration = require database_path('migrations/2026_11_27_090600_give_existing_businesses_trial.php');
+        $migration->up();
+
+        $expected = \App\Support\Subscription\SubscriptionPeriod::today()->addDays(29)->toDateString();
+        $bareBiz = Business::on('pgsql_owner')->findOrFail($bare);
+
+        expect(substr((string) $owner->table('businesses')->where('id', $bare)->value('trial_ends_at'), 0, 10))->toBe($expected)
+            ->and(\App\Support\Subscription\AccessStatus::for($bareBiz)->status)->toBe('trial')
+            ->and($owner->table('businesses')->where('id', $paying)->value('trial_ends_at'))->toBeNull()
+            ->and($owner->table('businesses')->where('id', 1)->value('trial_ends_at'))->toBeNull();
+    } finally {
+        $owner->rollBack();
+    }
+});
+
 test('an extension needs a note', function () {
     expect(fn () => DB::transaction(fn () => DB::table('subscription_entries')->insert(subscriptionEntryRow(['note' => null]))))
         ->toThrow(QueryException::class, 'subscription_entries_extension_note_check');
