@@ -1,7 +1,13 @@
 import { LogOut } from 'lucide-react'
-import { Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { authApi } from '@/api/auth'
+
+const NAV = [
+  { to: '/platform/businesses', label: 'Businesses' },
+  { to: '/platform/plans', label: 'Plans' },
+  { to: '/platform/revenue', label: 'Revenue' },
+]
 
 export default function PlatformLayout() {
   const { user, logout } = useAuth()
@@ -32,6 +38,19 @@ export default function PlatformLayout() {
           </button>
         </div>
       </header>
+      <nav aria-label="Platform" className="flex gap-1 overflow-x-auto border-b border-warm-200 bg-white px-4 sm:px-6">
+        {NAV.map((n) => (
+          <NavLink
+            key={n.to}
+            to={n.to}
+            className={({ isActive }) =>
+              `whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium ${isActive ? 'border-primary-600 text-primary-700' : 'border-transparent text-gray-600 hover:text-gray-900'}`
+            }
+          >
+            {n.label}
+          </NavLink>
+        ))}
+      </nav>
       <main className="p-4 sm:p-6">
         <Outlet />
       </main>

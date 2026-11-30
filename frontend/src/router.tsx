@@ -6,6 +6,8 @@ import PlatformLayout from '@/components/layout/PlatformLayout'
 import BusinessesPage from '@/pages/platform/BusinessesPage'
 import NewBusinessPage from '@/pages/platform/NewBusinessPage'
 import BusinessDetailPage from '@/pages/platform/BusinessDetailPage'
+import PlansPage from '@/pages/platform/PlansPage'
+import RevenuePage from '@/pages/platform/RevenuePage'
 import LoginPage from '@/pages/auth/LoginPage'
 import DashboardPage from '@/pages/DashboardPage'
 import ProductsPage from '@/pages/ProductsPage'
@@ -61,6 +63,8 @@ export const router = createBrowserRouter([
               { path: 'businesses', element: <BusinessesPage /> },
               { path: 'businesses/new', element: <NewBusinessPage /> },
               { path: 'businesses/:id', element: <BusinessDetailPage /> },
+              { path: 'plans', element: <PlansPage /> },
+              { path: 'revenue', element: <RevenuePage /> },
             ],
           },
         ],

@@ -92,6 +92,37 @@ export interface PlatformPlan {
   is_active: boolean
 }
 
+export const PLAN_FEATURES = [
+  'bank_cash', 'purchase_forecast', 'branch_transfers', 'attendance',
+  'consolidated_dashboard', 'branch_comparison', 'excel_pdf_reports', 'priority_support',
+] as const
+
+/** PUT /platform/plans/{id} — the code is immutable and not sent. */
+export type UpdatePlanPayload = Omit<PlatformPlan, 'id' | 'code'>
+
+export interface RevenueFilters {
+  from?: string
+  to?: string
+  business_id?: number
+}
+
+export interface RevenuePayment {
+  id: number
+  business: { id: number; name: string }
+  type: EntryType
+  amount: number
+  payment_method: PaymentMethod | null
+  payment_reference: string | null
+  paid_at: string
+}
+
+export interface Revenue {
+  totals: { this_month: number; last_month: number; this_year: number }
+  by_month: { month: string; amount: number }[]
+  payments: RevenuePayment[]
+  expiring: { id: number; name: string; ends_at: string; days_left: number }[]
+}
+
 export interface BusinessFilters {
   status?: AccessStatus
   expiring_within?: number
@@ -190,6 +221,10 @@ export const platformApi = {
   voidEntry: (entryId: number, reason: string) =>
     api.post<ApiResponse<EntryResult>>(`/platform/entries/${entryId}/void`, { reason }),
   plans: () => api.get<ApiResponse<PlatformPlan[]>>('/platform/plans'),
+  updatePlan: (id: number, payload: UpdatePlanPayload) =>
+    api.put<ApiResponse<PlatformPlan>>(`/platform/plans/${id}`, payload),
+  revenue: (filters: RevenueFilters = {}) =>
+    api.get<ApiResponse<Revenue>>('/platform/revenue', { params: filters }),
   impersonate: (businessId: number, userId: number) =>
     api.post<ApiResponse<ImpersonationSession>>(`/platform/businesses/${businessId}/impersonate`, { user_id: userId }),
 }
