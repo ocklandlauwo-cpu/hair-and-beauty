@@ -403,6 +403,17 @@ test('another business purchase is not found', function () {
     $this->postJson("/api/v1/purchases/{$theirs}/items", ['product_id' => $f['prod'], 'quantity' => 1, 'unit_cost' => 1, 'reason' => 'x'])->assertNotFound();
 });
 
+test('a unit cost beyond the column precision is a 422, not a 500', function () {
+    $f = pcFixtures();
+    $p = pcPurchase($f, [[$f['prod'], 10, 50]]);
+    Sanctum::actingAs($f['admin']);
+
+    $this->postJson("/api/v1/purchases/{$p}/items", ['product_id' => $f['prod2'], 'quantity' => 1, 'unit_cost' => 10000000000, 'reason' => 'x'])
+        ->assertStatus(422)->assertJsonValidationErrors('unit_cost');
+    $this->patchJson("/api/v1/purchases/{$p}/items/".pcItem($p)->id, ['unit_cost' => 10000000000, 'reason' => 'x'])
+        ->assertStatus(422)->assertJsonValidationErrors('unit_cost');
+});
+
 // ── Audit ───────────────────────────────────────────────────────────────────
 
 test('every correction writes an audit row with old, new and allocations', function () {
