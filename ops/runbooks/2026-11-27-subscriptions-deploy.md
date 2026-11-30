@@ -245,4 +245,7 @@ Run on two throwaway PostgreSQL 18 databases (`hairbeauty_scratch_20261130110722
 - **A, super admin without a location:** `migrate --force --database=pgsql_owner` ran all six `2026_11_27` migrations. Three plans with the values above; business 1 `SmartOne Company`, Professional, no trial, one entry 2026-11-26 to 2027-11-25, 862500, `other`, paid 2026-11-26; business 2 `Owner not set`; `owner_name IS NULL` count 0; status of business 1 `active`, ends 2027-11-25, 360 days left; status of business 2 `read_only`. A second `migrate` printed `Nothing to migrate.`
 - **B, super admin with a location:** the deploy stopped at `090000` with `Subscription migrations stopped before any change. Super admins with a location (must be NULL): super@platform.test.` Afterwards: 0 `2026_11_27` migrations recorded, no `plans`, `subscription_entries` or `impersonation_logs` tables, no new `businesses` columns. After the Step 2a `UPDATE`, `migrate` ran all six migrations.
 
-Test results: see the Task 11 report.
+## Test results before writing this runbook (local, dev DB)
+
+- Backend `artisan test`: 9 failed, 379 passed. The 9 failures are exactly the known baseline caused by real data in the dev database, not regressions.
+- Frontend `npx vitest run`: 94 passed (32 files). `npx tsc -b`: no errors.
