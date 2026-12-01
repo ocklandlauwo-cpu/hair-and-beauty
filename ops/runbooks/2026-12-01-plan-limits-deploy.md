@@ -29,7 +29,7 @@ What users get:
 ## Rules for this deploy
 
 - **Deploy backend and frontend together** (one push; wait for both services). The new frontend reads the entitlements the new backend sends; the old frontend would show nothing locked while the new backend refuses calls.
-- Pick a quiet time. Users may see one failed request while the backend restarts. Users already logged in see the locks after their next page load (the app refreshes their profile); until then the server still refuses anything locked.
+- Pick a quiet time. The migration takes a brief exclusive lock on `businesses`, so requests that touch it wait for a moment while it runs. Users may see one failed request while the backend restarts. Users already logged in see the locks after their next page load (the app refreshes their profile); until then the server still refuses anything locked.
 - Never run `migrate:fresh`, `migrate:refresh`, `migrate:reset` or `db:seed` on production.
 
 ## Step 1. Back up production
@@ -83,6 +83,14 @@ SELECT b.id, p.code, p.max_shops, p.max_users, p.max_products
 FROM businesses b JOIN plans p ON p.id = b.plan_id WHERE b.id = 1;
 ```
 
+Then check Professional still has its original 8 features. Expected `t`:
+
+```sql
+SELECT features ?& array['bank_cash','purchase_forecast','branch_transfers','attendance','consolidated_dashboard','branch_comparison','excel_pdf_reports','priority_support'] FROM plans WHERE code='professional';
+```
+
+If it returns `f`, restore the missing features on the Professional plan in Super Admin → Plans BEFORE deploying — otherwise Hair & Beauty loses them immediately.
+
 **2c. Hair & Beauty is within the Professional limits.** Expected products below 10,000, users at most 30, active shops at most 6:
 
 ```sql
@@ -92,6 +100,8 @@ SELECT (SELECT count(*) FROM products  WHERE business_id = 1)                   
 ```
 
 If a number is at or over its limit, the deploy can still go ahead: everything that exists keeps working, but Hair & Beauty cannot add more of that item (a 10,000th product, a 31st user, a 7th shop) until the Super Admin adds an add-on or the plan limit is raised. Decide this before deploying.
+
+If business 1 shows 0 products/shops, the connecting role doesn't bypass RLS — re-run with the superuser URL (`$PGURL`).
 
 **2d. The app role can lock the business row.** Adding a shop, user or product takes a row lock on `businesses` (`SELECT ... FOR NO KEY UPDATE`), which needs `UPDATE` on that table. Replace `<DB_USERNAME>` with the backend's `DB_USERNAME` variable. Expected `t`:
 
@@ -111,6 +121,8 @@ SELECT b.id, b.name, coalesce(p.code, '(none: treated as starter)') AS plan, b.t
 FROM businesses b LEFT JOIN plans p ON p.id = b.plan_id
 WHERE b.id <> 1 ORDER BY b.id;
 ```
+
+If business 1 shows 0 products/shops here or in 2c, the connecting role doesn't bypass RLS — re-run with the superuser URL (`$PGURL`).
 
 **2f. Stock before.** Note the totals; the migration does not change stock:
 
@@ -179,15 +191,15 @@ If any check fails, do not carry on. See "If the deploy fails".
 
 ### 5.1 Hair & Beauty is unchanged
 
-Open `https://<your frontend>/biashara-kidigit` and log in as a Hair & Beauty **admin**. Check that every menu item from before is there, with **no lock icons**: Dashboard (with the "Shop" picker offering "All shops"), Sales, Purchases (with Forecast), Stock (Move works from the store and from a shop), Distributions, Clients, Saloon Center, Saloon Services, Saloon Tools, Attendance, Bank, Graphical View, AI reports, Most-asked products, Reports (P&L "Download Monthly PDF" enabled). The dashboard still shows the top sellers of the month. Open a few of these screens; none shows an "Available on ... plan" page or a refusal toast.
+Open `https://<your frontend>/biashara-kidigit` and log in as a Hair & Beauty **admin**. Check that every menu item from before is there, with **no lock icons**: Dashboard (with the "Shop" picker offering "All shops"), Sales, Purchases (with Forecast), Stock (Move works from the store and from a shop), Distributions, Clients, Saloon Center, Saloon Services, Saloon Tools, Attendance, Graphical View, AI reports, Most-asked products, Reports (P&L "Download Monthly PDF" enabled). The dashboard still shows the top sellers of the month. Open a few of these screens; none shows an "Available on ... plan" page or a refusal toast.
 
-On the Users page the badge reads "Users: N of 30"; on the Products page "Products: N of 10,000".
+The dashboard shows the Bank card, and Sales Report Verify/Undo work (there is no separate Bank menu item). On the Users page the badge reads "Users: N of 30"; on the Products page "Products: N of 10,000".
 
 ### 5.2 A Starter test business
 
 As the **Super Admin**, create a test business with the new-business wizard: plan **Starter**, start with a trial, one shop, an admin with a test email. Do not tick any modules. Log out and log in as that test admin.
 
-1. **Locks.** In the menu, these show a lock icon, and opening them shows "Available on ... plan — contact Biashara Kidigit" instead of the screen: Bank, Purchase forecast (Purchases, Forecast tab), AI reports, Most-asked products, Graphical View. On the P&L report, "Download Monthly PDF" is disabled with the lock text. The dashboard shows one shop at a time (no "All shops").
+1. **Locks.** In the menu, these show a lock icon, and opening them shows "Available on ... plan — contact Biashara Kidigit" instead of the screen: Purchase forecast (Purchases, Forecast tab), AI reports, Most-asked products, Graphical View. On the P&L report, "Download Monthly PDF" is disabled with the lock text. The dashboard shows one shop at a time (no "All shops"). On Starter the dashboard Bank card is hidden and Sales Report Verify/Undo shows the lock.
 2. **Hidden.** Clients (Customers), Saloon Center, Saloon Services, Saloon Tools, Attendance and Distributions are **not in the menu at all**. Typing their address (for example `/clients`) shows "This module is not enabled for your business."
 3. **Still there.** News, Sales, Purchases, Stock, Products, Categories, Providers, Expenses, Reconciliation, the on-screen reports and the dashboard top sellers work as normal.
 4. **Second shop refused.** The Subscription page Shops section reads "Shops: 1 of 1" and the add button is disabled with the limit message. (The server refuses it too, with `plan_limit_reached`; that is covered by automated tests.)
