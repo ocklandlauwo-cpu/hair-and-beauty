@@ -1,4 +1,6 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { makeEntitlements, signIn, starterEntitlements } from '@/test/entitlements'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -113,5 +115,34 @@ describe('DashboardPage top sellers of the month', () => {
     renderDashboard()
 
     expect(await screen.findByText(/no sales recorded this month yet/i)).toBeInTheDocument()
+  })
+})
+
+describe('DashboardPage shop picker', () => {
+  const shops = [{ id: 4, name: 'Kariakoo' }, { id: 5, name: 'Mbezi' }]
+  beforeEach(() => { localStorage.clear(); vi.mocked(dashboardApi.get).mockReset() })
+
+  it('lets an admin without consolidated_dashboard pick one shop at a time (no All shops)', async () => {
+    signIn('admin', starterEntitlements({ modules: ['saloon_center'] }))
+    vi.mocked(dashboardApi.get).mockResolvedValue({ data: { data: { ...adminDashboardWithSaloon, location_id: 4, shops } } } as never)
+    renderDashboard()
+
+    const picker = await screen.findByLabelText(/shop/i, { selector: 'select' })
+    expect(picker).toHaveValue('4')
+    expect(screen.queryByRole('option', { name: 'All shops' })).toBeNull()
+    expect(screen.getByRole('option', { name: 'Mbezi' })).toBeInTheDocument()
+
+    await userEvent.setup().selectOptions(picker, '5')
+    await vi.waitFor(() => expect(dashboardApi.get).toHaveBeenLastCalledWith(5))
+  })
+
+  it('offers All shops with consolidated_dashboard', async () => {
+    signIn('admin', makeEntitlements())
+    vi.mocked(dashboardApi.get).mockResolvedValue({ data: { data: { ...adminDashboardWithSaloon, location_id: null, shops } } } as never)
+    renderDashboard()
+
+    const picker = await screen.findByLabelText(/shop/i, { selector: 'select' })
+    expect(picker).toHaveValue('all')
+    expect(screen.getByRole('option', { name: 'All shops' })).toBeInTheDocument()
   })
 })

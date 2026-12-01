@@ -65,6 +65,10 @@ export interface AdminDashboard {
   distributions: { pending: number }
   stock: { expiry_alerts: number; low_stock_alerts: number }
   users: { active: number }
+  /** The shop shown; null = all shops (consolidated_dashboard). */
+  location_id?: number | null
+  /** Active shops for the picker. */
+  shops?: { id: number; name: string }[]
 }
 
 export interface StoreKeeperDashboard {
@@ -87,5 +91,7 @@ export interface SellerDashboard {
 export type DashboardData = AdminDashboard | StoreKeeperDashboard | SellerDashboard
 
 export const dashboardApi = {
-  get: () => api.get<{ data: DashboardData }>('/dashboard'),
+  /** Admins: a shop id, 'all' (needs consolidated_dashboard), or nothing for the server's default. */
+  get: (locationId?: number | 'all') =>
+    api.get<{ data: DashboardData }>('/dashboard', locationId === undefined ? undefined : { params: { location_id: locationId } }),
 }

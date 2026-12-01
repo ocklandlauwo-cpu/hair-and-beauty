@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { dashboardApi, type ShopBreakdown, type TopSeller } from '@/api/dashboard'
 import { newsApi } from '@/api/news'
 import { useAuth } from '@/contexts/AuthContext'
+import { useEntitlements } from '@/hooks/useEntitlements'
 import StatCard from '@/components/ui/StatCard'
 import BankDetailsCard from '@/components/BankDetailsCard'
 
@@ -97,6 +98,9 @@ export function TopSellersCard({ sellers }: { sellers: TopSeller[] }) {
 // ── Page ──────────────────────────────────────────────────────────────────
 export default function DashboardPage() {
   const { user } = useAuth()
+  const access = useEntitlements()
+  // Admin shop picker: undefined = the server's default (all shops with consolidated_dashboard, else the first shop).
+  const [shopParam, setShopParam] = useState<number | 'all' | undefined>(undefined)
   const [expandedNewsIds, setExpandedNewsIds] = useState<Set<number>>(new Set())
 
   const toggleNewsExpanded = (id: number) => {
@@ -109,8 +113,8 @@ export default function DashboardPage() {
   }
 
   const { data: dashData, isLoading: dashLoading } = useQuery({
-    queryKey: ['dashboard'],
-    queryFn: () => dashboardApi.get().then(r => r.data.data),
+    queryKey: ['dashboard', shopParam ?? 'default'],
+    queryFn: () => dashboardApi.get(shopParam).then(r => r.data.data),
   })
 
   const { data: newsData } = useQuery({
@@ -138,7 +142,22 @@ export default function DashboardPage() {
       {/* ── Admin dashboard ─────────────────────────────────────────── */}
       {dashData?.role === 'admin' && (
         <div className="space-y-4">
-          <BankDetailsCard />
+          {(dashData.shops?.length ?? 0) > 0 && (
+            <div className="flex items-center gap-2">
+              <label htmlFor="dashboard-shop" className="text-sm font-medium text-gray-700">Shop</label>
+              <select
+                id="dashboard-shop"
+                value={dashData.location_id == null ? 'all' : String(dashData.location_id)}
+                onChange={e => setShopParam(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+                className="rounded-md border border-gray-300 h-9 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
+              >
+                {access.hasFeature('consolidated_dashboard') && <option value="all">All shops</option>}
+                {dashData.shops!.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+          )}
+
+          {access.hasFeature('bank_cash') && <BankDetailsCard />}
 
           {/* Sales + Profit breakdown cards (2 col) */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -185,6 +204,7 @@ export default function DashboardPage() {
             <StatCard label="Low Stock Alerts" value={dashData.stock.low_stock_alerts} sub="< 30 days cover" />
           </div>
 
+          {access.hasModule('saloon_center') && <>
           <h2 className="mt-2 text-sm font-semibold text-gray-700">Saloon Center</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <BreakdownCard
@@ -220,6 +240,7 @@ export default function DashboardPage() {
               shops={dashData.saloon.asset_value.by_shop}
             />
           </div>
+          </>}
         </div>
       )}
 
