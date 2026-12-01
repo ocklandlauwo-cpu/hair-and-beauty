@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, Plus, Search, History, ArrowLeftRight } from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus, Search, History, ArrowLeftRight, Lock } from 'lucide-react'
 import { distributionsApi, type Distribution, type DistributionDetail, type SuggestedMovement } from '@/api/distributions'
 import { useAuth } from '@/contexts/AuthContext'
+import { useEntitlements } from '@/hooks/useEntitlements'
+import UpgradePage from '@/pages/UpgradePage'
 import Badge from '@/components/ui/Badge'
 
 const statusVariant = {
@@ -106,6 +108,7 @@ export default function DistributionsPage() {
   const { user } = useAuth()
   const qc = useQueryClient()
   const [tab, setTab] = useState<'history' | 'suggested'>('history')
+  const suggestedLock = useEntitlements().lockFor('branch_transfers')
   const [expandedId, setExpandedId] = useState<number | null>(null)
   const [shopSearch, setShopSearch] = useState('')
   const [revertId, setRevertId] = useState<number | null>(null)
@@ -195,10 +198,12 @@ export default function DistributionsPage() {
           <button
             key={id}
             onClick={() => setTab(id)}
+            title={id === 'suggested' && suggestedLock ? suggestedLock : undefined}
             className={`flex shrink-0 items-center gap-2 px-3 sm:px-4 py-2.5 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${tab === id ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
           >
             <Icon size={14} />
             {label}
+            {id === 'suggested' && suggestedLock && <Lock size={12} aria-hidden="true" className="text-gray-400" />}
           </button>
         ))}
       </div>
@@ -318,7 +323,7 @@ export default function DistributionsPage() {
       </>
       )}
 
-      {tab === 'suggested' && <SuggestedMovementTab />}
+      {tab === 'suggested' && (suggestedLock ? <UpgradePage message={suggestedLock} /> : <SuggestedMovementTab />)}
 
       {/* Cancel confirmation modal */}
       {cancelId !== null && (

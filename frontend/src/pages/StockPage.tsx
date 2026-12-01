@@ -6,6 +6,7 @@ import { stockApi, movementMeta, type StockRow, type ExpiryAlert, type LowStockA
 import { distributionsApi } from '@/api/distributions'
 import { locationsApi } from '@/api/locations'
 import { useAuth } from '@/contexts/AuthContext'
+import { useEntitlements } from '@/hooks/useEntitlements'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
 
@@ -489,10 +490,13 @@ export default function StockPage() {
   const [searchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
   const urlTab = TABS.includes(tabParam as Tab) ? tabParam as Tab : null
-  const [tab, setTab] = useState<Tab>(urlTab ?? 'current')
+  const [selectedTab, setTab] = useState<Tab>(urlTab ?? 'current')
   useEffect(() => {
     if (urlTab) setTab(urlTab)
   }, [urlTab])
+  // Expiry alerts need the expiry_tracking module (the endpoint is refused without it).
+  const tracksExpiry = useEntitlements().hasModule('expiry_tracking')
+  const tab: Tab = selectedTab === 'expiry' && !tracksExpiry ? 'current' : selectedTab
   const [productSearch, setProductSearch] = useState('')
   const [locationId, setLocationId] = useState<string>('')
 
@@ -574,7 +578,7 @@ export default function StockPage() {
           ['inventory', 'Inventory',     Warehouse],
           ['expiry',    'Expiry Alerts', Clock],
           ['low',       'Low Stock',     AlertTriangle],
-        ] as const).map(([id, label, Icon]) => (
+        ] as const).filter(([id]) => id !== 'expiry' || tracksExpiry).map(([id, label, Icon]) => (
           <button
             key={id}
             onClick={() => setTab(id)}

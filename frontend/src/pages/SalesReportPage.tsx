@@ -4,6 +4,7 @@ import { isAxiosError } from 'axios'
 import { CheckCircle2 } from 'lucide-react'
 import { bankApi, type DailySalesRow, type DepositChannel } from '@/api/bank'
 import { locationsApi } from '@/api/locations'
+import { useEntitlements } from '@/hooks/useEntitlements'
 
 const now = new Date()
 const defaultFrom = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
@@ -29,6 +30,8 @@ interface Target { row: DailySalesRow; channel: DepositChannel }
 
 export default function SalesReportPage() {
   const qc = useQueryClient()
+  // Verifying deposits is bank_cash; the sales figures themselves are on every plan.
+  const bankLock = useEntitlements().lockFor('bank_cash')
   const [from, setFrom] = useState(defaultFrom)
   const [to, setTo] = useState(defaultTo)
   const [locationId, setLocationId] = useState<number | ''>('')
@@ -152,14 +155,14 @@ export default function SalesReportPage() {
                             >
                               Verified{deposit.slip_reference && ` · ${deposit.slip_reference}`}
                             </span>
-                            <button
+                            {!bankLock && <button
                               onClick={() => setUnverifyTarget({ row: r, channel: c.key })}
                               className="ml-1 text-xs text-gray-400 underline hover:text-red-600"
                             >
                               Undo
-                            </button>
+                            </button>}
                           </div>
-                        ) : amount > 0 ? (
+                        ) : amount > 0 && !bankLock ? (
                           <button
                             onClick={() => setVerifyTarget({ row: r, channel: c.key })}
                             className="mt-1 rounded-md bg-primary-600 px-2.5 h-7 text-xs font-medium text-white hover:bg-primary-700"

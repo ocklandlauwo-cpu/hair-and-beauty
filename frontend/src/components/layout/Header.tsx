@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import PendingDistributionsBell from './PendingDistributionsBell'
 import LowStockBell from './LowStockBell'
+import { useEntitlements } from '@/hooks/useEntitlements'
 
 interface HeaderProps {
   onMenuClick: () => void
@@ -10,6 +11,7 @@ interface HeaderProps {
 
 export default function Header({ onMenuClick }: HeaderProps) {
   const { user, logout } = useAuth()
+  const hasDistribution = useEntitlements().hasModule('distribution')
   const navigate = useNavigate()
 
   const handleLogout = () => {
@@ -29,7 +31,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
 
       <div className="flex flex-1 items-center justify-end gap-3 min-w-0">
         {user && <LowStockBell />}
-        {user && <PendingDistributionsBell />}
+        {user && hasDistribution && <PendingDistributionsBell />}
         {user && (
           <div className="flex items-center gap-2 min-w-0">
             {user.business && (
