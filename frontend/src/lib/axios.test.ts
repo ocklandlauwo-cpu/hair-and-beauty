@@ -33,6 +33,25 @@ describe('axios 403 handling', () => {
     expect(window.location.href).toBe('/biashara-kidigit?reason=inactive')
   })
 
+  it('toasts plan_feature_locked and module_disabled with the server message', async () => {
+    const locked = 'Available on Professional plan — contact Biashara Kidigit.'
+    await expect(api.get('/x', { adapter: fail403({ code: 'plan_feature_locked', feature: 'ai_reports', required_plan: 'Professional', message: locked }) })).rejects.toBeDefined()
+    expect(toast.error).toHaveBeenCalledWith(locked)
+    const disabled = 'This module is not enabled for your business.'
+    await expect(api.get('/x', { adapter: fail403({ code: 'module_disabled', module: 'customers', message: disabled }) })).rejects.toBeDefined()
+    expect(toast.error).toHaveBeenCalledWith(disabled)
+    expect(localStorage.getItem('auth_token')).toBe('t')
+  })
+
+  it('does not toast plan_limit_reached (forms show it)', async () => {
+    const adapter: AxiosAdapter = (config: InternalAxiosRequestConfig) => Promise.reject({
+      isAxiosError: true, config,
+      response: { status: 422, data: { code: 'plan_limit_reached', limit: 'users', max: 3, used: 3, message: 'm' }, headers: {}, config, statusText: '' },
+    })
+    await expect(api.get('/x', { adapter })).rejects.toBeDefined()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
   it('ignores other 403s', async () => {
     await expect(api.get('/x', { adapter: fail403({ message: 'Unauthorized.' }) })).rejects.toBeDefined()
     expect(toast.error).not.toHaveBeenCalled()

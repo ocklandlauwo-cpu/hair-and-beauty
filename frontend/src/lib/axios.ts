@@ -76,6 +76,9 @@ api.interceptors.response.use(
           }
         } else if (body?.code === 'subscription_read_only') {
           toast.error(body.message ?? 'Your subscription has expired.')
+        } else if (body?.code === 'plan_feature_locked' || body?.code === 'module_disabled') {
+          // plan_limit_reached (422) is left to the form that submitted it.
+          toast.error(body.message ?? 'This is not available on your plan.')
         }
       }
       if (error.response?.status === 409) {
