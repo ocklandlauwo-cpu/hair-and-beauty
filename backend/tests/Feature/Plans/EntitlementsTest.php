@@ -11,7 +11,9 @@ use App\Support\Subscription\Entitlements;
 use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 function entPlanId(string $code): int
 {
@@ -73,10 +75,18 @@ it('takes features from the plan, in canonical order', function () {
     expect(Entitlements::for(Business::findOrFail(1))->features())->toEqualCanonicalizing(Plan::FEATURES);
 });
 
-it('has no features and no plan when the business has no plan', function () {
+it('treats a business with no plan as the cheapest active plan (Starter)', function () {
     $e = Entitlements::for(entBusiness('business', ['plan_id' => null]));
 
-    expect($e->features())->toBe([])->and($e->toArray()['plan'])->toBeNull();
+    expect($e->features())->toBe(Plan::where('code', 'starter')->value('features'))
+        ->and($e->toArray()['plan'])->toBe(['code' => 'starter', 'name' => 'Starter'])
+        ->and($e->limit('shops')['max'])->toBe(1)
+        ->and($e->limit('users')['max'])->toBe(3)
+        ->and($e->limit('products')['max'])->toBe(2000);
+
+    // The cheapest *active* plan: with Starter off, Business is the fallback.
+    Plan::where('code', 'starter')->update(['is_active' => false]);
+    expect(Entitlements::for(entBusiness('business', ['plan_id' => null]))->toArray()['plan']['code'])->toBe('business');
 });
 
 it('takes modules from the business, dropping unknown keys', function () {
@@ -130,7 +140,6 @@ it('uses the East Africa calendar date for add-on expiry by default', function (
 
     // 00:30 EAT the next day is still 31 Dec in UTC: already expired.
     Carbon::setTestNow(Carbon::parse('2026-12-31 21:30:00', 'UTC'));
-    app()->instance('request', Request::create('/next')); // a new request: no memo
     expect(Entitlements::for($b)->limit('shops')['max'])->toBe(3);
 });
 
@@ -205,9 +214,66 @@ it('defaults direct purchase roles and keeps only known roles', function () {
     expect(Entitlements::for($none)->directPurchaseRoles())->toBe([]);
 });
 
-it('memoises per request and business', function () {
+function entRoutedRequest(): Request
+{
     $request = Request::create('/x');
+    $request->setRouteResolver(fn () => new Route('GET', 'x', []));
     app()->instance('request', $request);
+
+    return $request;
+}
+
+it('does not memoise outside an HTTP request', function () {
+    app()->instance('request', Request::create('/x')); // no route: console / job
+    $b = entBusiness();
+
+    expect(Entitlements::for($b))->not->toBe(Entitlements::for($b))
+        ->and(request()->attributes->has('business_entitlements'))->toBeFalse();
+});
+
+it('forgets the memo for that business, or for any business', function () {
+    $request = entRoutedRequest();
+    $b = entBusiness();
+    $first = Entitlements::for($b);
+
+    Entitlements::forget(entBusiness());
+    expect(Entitlements::for($b))->toBe($first);
+
+    Entitlements::forget($b);
+    expect($request->attributes->has('business_entitlements'))->toBeFalse();
+    $second = Entitlements::for($b);
+    expect($second)->not->toBe($first);
+
+    Entitlements::forget();
+    expect(Entitlements::for($b))->not->toBe($second);
+});
+
+it("restores a seller's context after counting", function () {
+    $b = entBusiness('business');
+    entShops($b, active: 3);
+    $shop = BusinessContext::run($b, fn () => Location::where('type', 'shop')->value('id'));
+
+    BusinessContext::set($b->id);
+    DB::statement("SELECT set_config('app.role', 'seller', false)");
+    DB::statement('SELECT set_config(?, ?, false)', ['app.location_ids', json_encode([$shop])]);
+
+    try {
+        expect(Entitlements::for($b)->limit('shops')['used'])->toBe(3);
+
+        $after = DB::selectOne("SELECT current_setting('app.role', true) AS role, current_setting('app.location_ids', true) AS loc");
+        expect($after->role)->toBe('seller')
+            ->and($after->loc)->toBe(json_encode([$shop]))
+            ->and(BusinessContext::id())->toBe($b->id)
+            ->and(Location::pluck('id')->all())->toBe([$shop]);
+    } finally {
+        DB::unprepared('RESET app.role');
+        DB::unprepared('RESET app.location_ids');
+        BusinessContext::set(null);
+    }
+});
+
+it('memoises per request and business', function () {
+    $request = entRoutedRequest();
     $b = entBusiness();
 
     $first = Entitlements::for($b);

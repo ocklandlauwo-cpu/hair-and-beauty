@@ -114,6 +114,7 @@ class BusinessController extends Controller
 
         // Stored in canonical order so the business sees a stable list.
         $business->update(['modules' => array_values(array_intersect(Business::MODULES, $data['modules']))]);
+        Entitlements::forget($business);
 
         return response()->json(['data' => ['id' => $business->id, 'modules' => $business->modules]]);
     }

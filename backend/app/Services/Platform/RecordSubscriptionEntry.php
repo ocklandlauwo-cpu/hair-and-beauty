@@ -6,6 +6,7 @@ use App\Models\Business;
 use App\Models\SubscriptionEntry;
 use App\Models\User;
 use App\Support\Subscription\AccessStatus;
+use App\Support\Subscription\Entitlements;
 use App\Support\Subscription\SubscriptionPeriod;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +43,8 @@ class RecordSubscriptionEntry
             if ($data['type'] === 'subscription') {
                 $business->update(['plan_id' => $data['plan_id']]);
             }
+            // Plan and add-ons feed the limits: drop any memoised entitlements.
+            Entitlements::forget($business);
 
             return $entry;
         });

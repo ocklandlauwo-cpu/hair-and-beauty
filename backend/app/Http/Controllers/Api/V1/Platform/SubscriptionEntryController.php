@@ -8,6 +8,7 @@ use App\Models\Business;
 use App\Models\SubscriptionEntry;
 use App\Services\Platform\RecordSubscriptionEntry;
 use App\Support\Subscription\AccessStatus;
+use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -50,6 +51,8 @@ class SubscriptionEntryController extends Controller
                     $business->update(['plan_id' => $planId]);
                 }
             }
+            // A voided add-on or plan change alters the limits: drop any memoised entitlements.
+            Entitlements::forget($business);
         });
 
         return response()->json(['data' => $this->payload($entry)]);

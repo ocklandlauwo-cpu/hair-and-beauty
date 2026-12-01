@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Platform;
 
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
+use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -35,6 +36,7 @@ class PlanController extends Controller
         unset($data['code']);
         $data['features'] = array_values($data['features']);
         $plan->update($data);
+        Entitlements::forget(); // plan features/limits feed every business on it
 
         return response()->json(['data' => $this->plan($plan->refresh())]);
     }

@@ -18,7 +18,14 @@ use InvalidArgumentException;
  * (calendar date in Africa/Dar_es_Salaam) is within [period_start, period_end],
  * so an add-on stops counting the day after its period_end with no job.
  *
- * Memoised per request in the request attribute `business_entitlements`.
+ * A business with no plan is treated as the cheapest active plan (features,
+ * limits and the reported plan).
+ *
+ * Memoised in the request attribute `business_entitlements` only while an HTTP
+ * request is being handled (the request has a route); console code, jobs and
+ * code outside a request always build fresh. Writers of a business's plan,
+ * modules or settings call forget() so later reads in the same request see
+ * the change.
  */
 final class Entitlements
 {
@@ -56,6 +63,10 @@ final class Entitlements
         }
 
         $request = request();
+        if ($request->route() === null) {
+            return self::build($business, SubscriptionPeriod::today());
+        }
+
         $cached = $request->attributes->get(self::ATTRIBUTE);
         if ($cached instanceof self && $cached->business->id === $business->id) {
             return $cached;
@@ -67,19 +78,37 @@ final class Entitlements
         return $entitlements;
     }
 
+    /** Drops the memoised entitlements (of $business only, or any when null). */
+    public static function forget(?Business $business = null): void
+    {
+        $request = request();
+        $cached = $request->attributes->get(self::ATTRIBUTE);
+        if ($cached instanceof self && ($business === null || $cached->business->id === $business->id)) {
+            $request->attributes->remove(self::ATTRIBUTE);
+        }
+    }
+
     private static function build(Business $business, Carbon $today): self
     {
-        $plan = $business->plan_id === null ? null : Plan::find($business->plan_id);
+        $plan = $business->plan_id === null
+            ? Plan::where('is_active', true)->orderBy('monthly_price')->orderBy('id')->first()
+            : Plan::find($business->plan_id);
 
         return new self($business, $plan, self::activeAddons($business, $today->toDateString()));
     }
 
-    /** @return array<string, int> */
+    /**
+     * Always queried: a preloaded subscriptionEntries relation may be filtered
+     * differently by its caller, so it is not trusted.
+     *
+     * @return array<string, int>
+     */
     private static function activeAddons(Business $business, string $today): array
     {
-        $entries = $business->relationLoaded('subscriptionEntries')
-            ? $business->subscriptionEntries
-            : $business->subscriptionEntries()->notVoided()->where('type', 'addon')->get();
+        $entries = SubscriptionEntry::where('business_id', $business->id)
+            ->notVoided()->where('type', 'addon')
+            ->where('period_start', '<=', $today)->where('period_end', '>=', $today)
+            ->get(['type', 'addon_type', 'addon_quantity', 'period_start', 'period_end', 'voided_at']);
 
         $totals = [];
         foreach ($entries as $e) {
@@ -96,7 +125,7 @@ final class Entitlements
         return $totals;
     }
 
-    /** @return string[] in Plan::FEATURES order; empty without a plan */
+    /** @return string[] in Plan::FEATURES order; empty only when there is no active plan at all */
     public function features(): array
     {
         return array_values(array_intersect(Plan::FEATURES, $this->plan?->features ?? []));
@@ -195,7 +224,7 @@ final class Entitlements
         return array_combine(self::LIMITS, array_map(fn (string $name) => $this->limit($name), self::LIMITS));
     }
 
-    /** Plan maximum plus active add-ons; null = unlimited. Without a plan only add-ons count. */
+    /** Plan maximum plus active add-ons; null = unlimited. With no plan at all (no active plan exists) only add-ons count. */
     private function max(string $name): ?int
     {
         if (! array_key_exists($name, self::PLAN_COLUMN)) {
