@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Platform\EndImpersonation;
 use App\Support\Subscription\AccessStatus;
+use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -36,6 +37,7 @@ class MeController extends Controller
             'id' => $business->id,
             'name' => $business->name,
             'access' => AccessStatus::for($business)->toArray(),
+            'entitlements' => Entitlements::for($business)->toArray(),
         ] : null];
     }
 }

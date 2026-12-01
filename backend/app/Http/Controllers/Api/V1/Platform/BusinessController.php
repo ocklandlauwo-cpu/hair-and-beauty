@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Platform\CreateBusiness;
 use App\Support\BusinessContext;
 use App\Support\Subscription\AccessStatus;
+use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -76,6 +77,8 @@ class BusinessController extends Controller
             'users' => $users,
             'locations' => $locations,
             'entries' => $entries,
+            'modules' => $business->modules ?? [],
+            'limits' => Entitlements::for($business)->limits(),
         ]]);
     }
 
@@ -99,6 +102,20 @@ class BusinessController extends Controller
         $business->update(['is_active' => (bool) $data['is_active']]);
 
         return response()->json(['data' => $this->summary($this->fresh($business))]);
+    }
+
+    /** Replaces the business's ticked modules (Super Admin). */
+    public function setModules(Request $request, Business $business): JsonResponse
+    {
+        $data = $request->validate([
+            'modules' => ['present', 'array'],
+            'modules.*' => ['string', 'distinct', Rule::in(Business::MODULES)],
+        ]);
+
+        // Stored in canonical order so the business sees a stable list.
+        $business->update(['modules' => array_values(array_intersect(Business::MODULES, $data['modules']))]);
+
+        return response()->json(['data' => ['id' => $business->id, 'modules' => $business->modules]]);
     }
 
     private function fresh(Business $business): Business

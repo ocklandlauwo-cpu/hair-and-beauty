@@ -1,0 +1,241 @@
+<?php
+
+namespace App\Support\Subscription;
+
+use App\Models\Business;
+use App\Models\Plan;
+use App\Models\SubscriptionEntry;
+use App\Support\BusinessContext;
+use Carbon\Carbon;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+/**
+ * What a business may use: plan features, ticked modules, and limits (plan
+ * maximum plus active add-ons, with current usage). Add-ons count while today
+ * (calendar date in Africa/Dar_es_Salaam) is within [period_start, period_end],
+ * so an add-on stops counting the day after its period_end with no job.
+ *
+ * Memoised per request in the request attribute `business_entitlements`.
+ */
+final class Entitlements
+{
+    public const ATTRIBUTE = 'business_entitlements';
+
+    public const LIMITS = ['shops', 'users', 'products'];
+
+    public const DIRECT_PURCHASE_ROLES = ['admin', 'store_keeper', 'seller'];
+
+    public const DEFAULT_DIRECT_PURCHASE_ROLES = ['admin', 'store_keeper'];
+
+    /** Limit name → add-on type that raises it (products has none). */
+    private const ADDON_FOR_LIMIT = ['shops' => 'branch', 'users' => 'user'];
+
+    /** Limit name → plan column. */
+    private const PLAN_COLUMN = ['shops' => 'max_shops', 'users' => 'max_users', 'products' => 'max_products'];
+
+    /** @var array<string, int>|null */
+    private ?array $usage = null;
+
+    /** @var Collection<int, Plan>|null active plans, cheapest first */
+    private ?Collection $activePlans = null;
+
+    /** @param array<string, int> $addons add-on type → active quantity */
+    private function __construct(
+        public readonly Business $business,
+        private readonly ?Plan $plan,
+        private readonly array $addons,
+    ) {}
+
+    public static function for(Business $business, ?Carbon $today = null): self
+    {
+        if ($today !== null) {
+            return self::build($business, $today);
+        }
+
+        $request = request();
+        $cached = $request->attributes->get(self::ATTRIBUTE);
+        if ($cached instanceof self && $cached->business->id === $business->id) {
+            return $cached;
+        }
+
+        $entitlements = self::build($business, SubscriptionPeriod::today());
+        $request->attributes->set(self::ATTRIBUTE, $entitlements);
+
+        return $entitlements;
+    }
+
+    private static function build(Business $business, Carbon $today): self
+    {
+        $plan = $business->plan_id === null ? null : Plan::find($business->plan_id);
+
+        return new self($business, $plan, self::activeAddons($business, $today->toDateString()));
+    }
+
+    /** @return array<string, int> */
+    private static function activeAddons(Business $business, string $today): array
+    {
+        $entries = $business->relationLoaded('subscriptionEntries')
+            ? $business->subscriptionEntries
+            : $business->subscriptionEntries()->notVoided()->where('type', 'addon')->get();
+
+        $totals = [];
+        foreach ($entries as $e) {
+            /** @var SubscriptionEntry $e */
+            if ($e->type !== 'addon' || $e->voided_at !== null || $e->period_start === null || $e->period_end === null) {
+                continue;
+            }
+            // Dates are calendar dates; compare as Y-m-d strings so no timezone shift applies.
+            if ($e->period_start->format('Y-m-d') <= $today && $today <= $e->period_end->format('Y-m-d')) {
+                $totals[$e->addon_type] = ($totals[$e->addon_type] ?? 0) + (int) $e->addon_quantity;
+            }
+        }
+
+        return $totals;
+    }
+
+    /** @return string[] in Plan::FEATURES order; empty without a plan */
+    public function features(): array
+    {
+        return array_values(array_intersect(Plan::FEATURES, $this->plan?->features ?? []));
+    }
+
+    /** @return string[] in Business::MODULES order */
+    public function modules(): array
+    {
+        return array_values(array_intersect(Business::MODULES, $this->business->modules ?? []));
+    }
+
+    public function hasFeature(string $key): bool
+    {
+        return in_array($key, $this->features(), true);
+    }
+
+    public function hasModule(string $key): bool
+    {
+        return in_array($key, $this->modules(), true);
+    }
+
+    /** Name of the cheapest active plan that includes $feature, or null. */
+    public function requiredPlanFor(string $feature): ?string
+    {
+        $this->activePlans ??= Plan::where('is_active', true)->orderBy('monthly_price')->orderBy('id')->get(['id', 'name', 'features']);
+
+        return $this->activePlans->first(fn (Plan $p) => in_array($feature, $p->features ?? [], true))?->name;
+    }
+
+    /** @return array{max: ?int, used: int} max null = unlimited */
+    public function limit(string $name): array
+    {
+        return ['max' => $this->max($name), 'used' => $this->usage()[$name]];
+    }
+
+    /** Recounts usage, so it reflects rows written earlier in the request (and after a row lock). */
+    public function canAdd(string $name, int $n = 1): bool
+    {
+        $max = $this->max($name);
+
+        return $max === null || $this->usage(fresh: true)[$name] + $n <= $max;
+    }
+
+    /** Throws a 422 plan_limit_reached response when $n more would exceed the limit. */
+    public function assertCanAdd(string $name, int $n = 1): void
+    {
+        if ($this->canAdd($name, $n)) {
+            return;
+        }
+
+        $max = $this->max($name);
+
+        throw new HttpResponseException(response()->json([
+            'code' => 'plan_limit_reached',
+            'limit' => $name,
+            'max' => $max,
+            'used' => $this->usage()[$name],
+            'message' => "Your plan allows {$max} {$name}. Contact Biashara Kidigit to add more.",
+        ], 422));
+    }
+
+    /** @return string[] in DIRECT_PURCHASE_ROLES order */
+    public function directPurchaseRoles(): array
+    {
+        $settings = $this->business->settings ?? [];
+        $roles = array_key_exists('direct_purchase_roles', $settings) && is_array($settings['direct_purchase_roles'])
+            ? $settings['direct_purchase_roles']
+            : self::DEFAULT_DIRECT_PURCHASE_ROLES;
+
+        return array_values(array_intersect(self::DIRECT_PURCHASE_ROLES, $roles));
+    }
+
+    public function toArray(): array
+    {
+        $features = $this->features();
+        $locked = [];
+        foreach (Plan::FEATURES as $feature) {
+            if (! in_array($feature, $features, true)) {
+                $locked[$feature] = $this->requiredPlanFor($feature);
+            }
+        }
+
+        return [
+            'plan' => $this->plan ? ['code' => $this->plan->code, 'name' => $this->plan->name] : null,
+            'features' => $features,
+            'modules' => $this->modules(),
+            'limits' => $this->limits(),
+            'direct_purchase_roles' => $this->directPurchaseRoles(),
+            'locked' => $locked,
+        ];
+    }
+
+    /** @return array<string, array{max: ?int, used: int}> */
+    public function limits(): array
+    {
+        return array_combine(self::LIMITS, array_map(fn (string $name) => $this->limit($name), self::LIMITS));
+    }
+
+    /** Plan maximum plus active add-ons; null = unlimited. Without a plan only add-ons count. */
+    private function max(string $name): ?int
+    {
+        if (! array_key_exists($name, self::PLAN_COLUMN)) {
+            throw new InvalidArgumentException("Unknown limit [{$name}].");
+        }
+
+        $planMax = $this->plan ? $this->plan->{self::PLAN_COLUMN[$name]} : 0;
+        if ($planMax === null) {
+            return null;
+        }
+
+        $addon = self::ADDON_FOR_LIMIT[$name] ?? null;
+
+        return (int) $planMax + ($addon ? ($this->addons[$addon] ?? 0) : 0);
+    }
+
+    /**
+     * One query for all three counts. locations and products are RLS tables, so
+     * the count runs in the business's context as admin (a seller would otherwise
+     * see only their own shop); users has no RLS and is filtered by business_id.
+     *
+     * @return array<string, int>
+     */
+    private function usage(bool $fresh = false): array
+    {
+        if ($this->usage !== null && ! $fresh) {
+            return $this->usage;
+        }
+
+        $row = BusinessContext::run($this->business, fn () => DB::selectOne('
+            SELECT
+                (SELECT count(*) FROM locations WHERE business_id = :b1 AND type = \'shop\' AND is_active) AS shops,
+                (SELECT count(*) FROM users WHERE business_id = :b2 AND is_active) AS users,
+                (SELECT count(*) FROM products WHERE business_id = :b3) AS products
+        ', ['b1' => $this->business->id, 'b2' => $this->business->id, 'b3' => $this->business->id]));
+
+        return $this->usage = [
+            'shops' => (int) $row->shops,
+            'users' => (int) $row->users,
+            'products' => (int) $row->products,
+        ];
+    }
+}

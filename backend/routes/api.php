@@ -67,6 +67,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::get('/businesses/{business}', [BusinessController::class, 'show'])->whereNumber('business')->name('businesses.show');
         Route::put('/businesses/{business}', [BusinessController::class, 'update'])->whereNumber('business')->name('businesses.update');
         Route::patch('/businesses/{business}/active', [BusinessController::class, 'setActive'])->whereNumber('business')->name('businesses.active');
+        Route::patch('/businesses/{business}/modules', [BusinessController::class, 'setModules'])->whereNumber('business')->name('businesses.modules');
         Route::post('/businesses/{business}/locations', [BusinessLocationController::class, 'store'])->whereNumber('business')->name('businesses.locations.store');
         Route::patch('/businesses/{business}/locations/{location}', [BusinessLocationController::class, 'update'])->whereNumber(['business', 'location'])->name('businesses.locations.update');
         Route::post('/businesses/{business}/impersonate', [ImpersonationController::class, 'store'])->whereNumber('business')->name('businesses.impersonate');
