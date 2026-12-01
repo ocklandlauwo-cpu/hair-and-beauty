@@ -3,11 +3,12 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, useController } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod/v4'
-import { Pencil, Plus, X, Search, Trash2, Bell, Share2, Copy, Download, Check } from 'lucide-react'
+import { Pencil, Plus, X, Search, Trash2, Bell, Share2, Copy, Download, Check, Lock } from 'lucide-react'
 import { clientsApi, type Client } from '@/api/clients'
 import { locationsApi } from '@/api/locations'
 import { categoriesApi } from '@/api/categories'
 import { useAuth } from '@/contexts/AuthContext'
+import { useEntitlements } from '@/hooks/useEntitlements'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
 
@@ -200,6 +201,8 @@ function ClientFormModal({ mode, client, onClose, isAdmin }: ModalProps) {
 
 // ── Campaign Export Modal ──────────────────────────────────────────────────
 function CampaignExportModal({ onClose, isAdmin }: { onClose: () => void; isAdmin: boolean }) {
+  // The CSV file is an export (excel_pdf_reports); copying to the clipboard stays available.
+  const exportLock = useEntitlements().lockFor('excel_pdf_reports')
   const [daysInactive, setDaysInactive] = useState<number | ''>('')
   const [categoryId, setCategoryId]     = useState<number | ''>('')
   const [locationId, setLocationId]     = useState<number | ''>('')
@@ -359,11 +362,12 @@ function CampaignExportModal({ onClose, isAdmin }: { onClose: () => void; isAdmi
               {copied === 'list' ? 'Copied!' : 'Copy Name + Number'}
             </button>
             <button
-              disabled={clients.length === 0}
+              disabled={clients.length === 0 || !!exportLock}
               onClick={downloadCSV}
+              title={exportLock ?? undefined}
               className="flex items-center gap-1.5 h-9 px-3 rounded-md bg-primary-600 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-40"
             >
-              <Download size={14} /> Download CSV
+              {exportLock ? <Lock size={14} aria-hidden="true" /> : <Download size={14} />} Download CSV
             </button>
           </div>
         </div>
