@@ -8,6 +8,7 @@ import { clientsApi } from '@/api/clients'
 import { locationsApi } from '@/api/locations'
 import { stockApi } from '@/api/stock'
 import { useAuth } from '@/contexts/AuthContext'
+import { useEntitlements } from '@/hooks/useEntitlements'
 
 const PAYMENT_METHODS = ['cash', 'airtel', 'vodacom', 'tigo', 'nmb'] as const
 
@@ -28,8 +29,9 @@ interface LineItem {
   priceOverridden: boolean
 }
 
-function computeItem(product: Product, quantity: number): LineItem {
-  const isWholesale = quantity >= product.wholesale_threshold
+/** Line pricing: wholesale at the threshold only with the wholesale_tier module (the server uses retail otherwise). */
+export function computeItem(product: Product, quantity: number, wholesaleTier = true): LineItem {
+  const isWholesale = wholesaleTier && quantity >= product.wholesale_threshold
   const unitPrice = Number(isWholesale ? product.wholesale_price : product.retail_price)
   return { product, quantity, priceTier: isWholesale ? 'wholesale' : 'retail', unitPrice, lineTotal: unitPrice * quantity, priceOverridden: false }
 }
@@ -39,6 +41,9 @@ export default function NewSalePage() {
   const qc = useQueryClient()
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
+  const access = useEntitlements()
+  const hasCustomers = access.hasModule('customers')
+  const wholesaleTier = access.hasModule('wholesale_tier')
 
   const [paymentMethod, setPaymentMethod] = useState<typeof PAYMENT_METHODS[number]>('nmb')
   const [discount, setDiscount] = useState(0)
@@ -61,7 +66,7 @@ export default function NewSalePage() {
   const { data: clients } = useQuery({
     queryKey: ['clients', 'sale', effectiveLocationId],
     queryFn: () => clientsApi.list(1, effectiveLocationId).then(r => r.data.data),
-    enabled: !!effectiveLocationId,
+    enabled: !!effectiveLocationId && hasCustomers,
   })
   const { data: locationsData } = useQuery({
     queryKey: ['locations'],
@@ -108,11 +113,11 @@ export default function NewSalePage() {
     return true
   })
 
-  const addProduct = (p: Product) => { setItems(prev => [...prev, computeItem(p, 1)]); setProductSearch('') }
+  const addProduct = (p: Product) => { setItems(prev => [...prev, computeItem(p, 1, wholesaleTier)]); setProductSearch('') }
   const updateQty = (idx: number, qty: number) => setItems(prev => prev.map((i, j) => {
     if (j !== idx) return i
     if (i.priceOverridden) return { ...i, quantity: qty, lineTotal: i.unitPrice * qty }
-    return computeItem(i.product, qty)
+    return computeItem(i.product, qty, wholesaleTier)
   }))
   const updatePrice = (idx: number, price: number) => setItems(prev => prev.map((i, j) => {
     if (j !== idx) return i
@@ -128,7 +133,7 @@ export default function NewSalePage() {
       payment_method: paymentMethod,
       sale_date: new Date().toISOString().split('T')[0],
       location_id: isAdmin && locationId ? Number(locationId) : undefined,
-      client_id: clientId || undefined,
+      client_id: hasCustomers ? (clientId || undefined) : undefined,
       discount_amount: discount || undefined,
       items: items.map(i => ({ product_id: i.product.id, quantity: i.quantity, unit_price: i.priceOverridden ? i.unitPrice : undefined })),
     })
@@ -203,7 +208,9 @@ export default function NewSalePage() {
                   <tr key={item.product.id}>
                     <td className="px-4 py-2">
                       {item.product.name}
-                      <span className="ml-2 rounded-full bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">{item.priceTier}</span>
+                      {(wholesaleTier || item.priceTier === 'custom') && (
+                        <span className="ml-2 rounded-full bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">{item.priceTier}</span>
+                      )}
                     </td>
                     <td className="px-4 py-2 text-center">
                       <input
@@ -244,8 +251,8 @@ export default function NewSalePage() {
         )}
       </div>
 
-      {/* Client (optional) */}
-      <div>
+      {/* Client (optional; customers module) */}
+      {hasCustomers && <div>
         <label htmlFor="sale-client" className="block text-sm font-medium text-gray-700">
           Client <span className="text-gray-400 font-normal">(optional)</span>
         </label>
@@ -262,7 +269,7 @@ export default function NewSalePage() {
             </option>
           ))}
         </select>
-      </div>
+      </div>}
 
       {/* Payment + discount */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

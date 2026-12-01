@@ -3,12 +3,16 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { productsApi, type ProductPayload } from '@/api/products'
 import { categoriesApi } from '@/api/categories'
+import { useEntitlements } from '@/hooks/useEntitlements'
+import { apiErrorMessage } from '@/lib/utils'
 
 export default function ProductFormPage() {
   const { id } = useParams<{ id?: string }>()
   const isEdit = !!id
   const navigate = useNavigate()
   const qc = useQueryClient()
+  // Without the wholesale_tier module every sale is at retail: the wholesale fields are hidden.
+  const wholesaleTier = useEntitlements().hasModule('wholesale_tier')
 
   const [categoryId, setCategoryId] = useState<number | ''>('')
   const [name, setName] = useState('')
@@ -49,16 +53,19 @@ export default function ProductFormPage() {
       isEdit ? productsApi.update(Number(id!), data) : productsApi.create(data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['products'] })
+      qc.invalidateQueries({ queryKey: ['me'] })
       navigate('/products')
     },
-    onError: () => setError('Failed to save product. Check all fields.'),
+    // e.g. plan_limit_reached when the plan's product limit is full
+    onError: (err) => setError(apiErrorMessage(err, 'Failed to save product. Check all fields.')),
   })
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!categoryId) { setError('Select a category.'); return }
-    const wholesale = Number(wholesalePrice)
     const retail = Number(retailPrice)
+    // Hidden wholesale fields keep the saved value (edit) or follow the retail price (new).
+    const wholesale = wholesaleTier || wholesalePrice !== '' ? Number(wholesalePrice) : retail
     if (isNaN(wholesale) || wholesale < 0) { setError('Enter a valid wholesale price.'); return }
     if (isNaN(retail) || retail < 0) { setError('Enter a valid retail price.'); return }
     setError(null)
@@ -136,8 +143,8 @@ export default function ProductFormPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
-        <div>
+      <div className={wholesaleTier ? 'grid grid-cols-3 gap-4' : 'grid grid-cols-1 gap-4'}>
+        {wholesaleTier && <div>
           <label htmlFor="pf-wholesale" className="block text-sm font-medium text-gray-700">
             Wholesale Price (TZS)
           </label>
@@ -150,7 +157,7 @@ export default function ProductFormPage() {
             onChange={e => setWholesalePrice(e.target.value)}
             className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
           />
-        </div>
+        </div>}
         <div>
           <label htmlFor="pf-retail" className="block text-sm font-medium text-gray-700">
             Retail Price (TZS)
@@ -165,7 +172,7 @@ export default function ProductFormPage() {
             className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
           />
         </div>
-        <div>
+        {wholesaleTier && <div>
           <label htmlFor="pf-threshold" className="block text-sm font-medium text-gray-700">
             Wholesale qty threshold
           </label>
@@ -177,7 +184,7 @@ export default function ProductFormPage() {
             onChange={e => setWholesaleThreshold(e.target.value)}
             className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
           />
-        </div>
+        </div>}
       </div>
 
       <div className="flex items-center gap-3">
