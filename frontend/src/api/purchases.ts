@@ -26,6 +26,8 @@ export interface PurchaseDetail extends Purchase {
 }
 
 export interface CreatePurchasePayload {
+  /** The store or a shop; required for a seller (their own shop). */
+  location_id?: number
   purchase_date: string
   supplier_name?: string
   invoice_number?: string

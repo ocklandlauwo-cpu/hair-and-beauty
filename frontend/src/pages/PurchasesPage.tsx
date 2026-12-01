@@ -1,10 +1,12 @@
 import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, Plus, History, TrendingUp, Pencil, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus, History, TrendingUp, Pencil, Trash2, Lock } from 'lucide-react'
 import { purchasesApi, type Purchase, type PurchaseDetail, type PurchaseItem, type ForecastRow } from '@/api/purchases'
 import { locationsApi } from '@/api/locations'
 import { useAuth } from '@/contexts/AuthContext'
+import { useEntitlements } from '@/hooks/useEntitlements'
+import UpgradePage from '@/pages/UpgradePage'
 import { isWithinCorrectionWindow } from '@/components/purchases/corrections'
 import EditPurchaseLineDialog from '@/components/purchases/EditPurchaseLineDialog'
 import AddPurchaseLineDialog from '@/components/purchases/AddPurchaseLineDialog'
@@ -220,6 +222,11 @@ export default function PurchasesPage() {
   const [showDeleted, setShowDeleted] = useState(false)
   const isAdmin = user?.role === 'admin'
   const includeDeleted = isAdmin && showDeleted
+  const access = useEntitlements()
+  const forecastLock = access.lockFor('purchase_forecast')
+  // Into the store (distribution) or a shop (direct_purchase_roles), as in NewPurchasePage.
+  const canRecord = (user?.role === 'admin' || user?.role === 'store_keeper')
+    && (access.hasModule('distribution') || (access.directPurchaseRoles as readonly string[]).includes(user.role))
 
   const { data, isLoading } = useQuery({
     queryKey: ['purchases', { includeDeleted }],
@@ -234,7 +241,7 @@ export default function PurchasesPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900">Purchases</h1>
-        {tab === 'history' && (user?.role === 'admin' || user?.role === 'store_keeper') && (
+        {tab === 'history' && canRecord && (
           <Link
             to="/purchases/new"
             className="flex items-center gap-2 rounded-md bg-primary-600 px-4 h-10 text-sm font-medium text-white hover:bg-primary-700"
@@ -252,10 +259,12 @@ export default function PurchasesPage() {
           <button
             key={id}
             onClick={() => setTab(id)}
+            title={id === 'forecast' && forecastLock ? forecastLock : undefined}
             className={`flex shrink-0 items-center gap-2 px-3 sm:px-4 py-2.5 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${tab === id ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
           >
             <Icon size={14} />
             {label}
+            {id === 'forecast' && forecastLock && <Lock size={12} aria-hidden="true" className="text-gray-400" />}
           </button>
         ))}
       </div>
@@ -340,7 +349,7 @@ export default function PurchasesPage() {
         )
       )}
 
-      {tab === 'forecast' && <ForecastTab />}
+      {tab === 'forecast' && (forecastLock ? <UpgradePage message={forecastLock} /> : <ForecastTab />)}
     </div>
   )
 }

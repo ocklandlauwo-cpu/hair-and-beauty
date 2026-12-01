@@ -4,6 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { purchasesApi, type CreatePurchasePayload } from '@/api/purchases'
 import { productsApi, type Product } from '@/api/products'
+import { locationsApi, type Location } from '@/api/locations'
+import { useAuth } from '@/contexts/AuthContext'
+import { useEntitlements } from '@/hooks/useEntitlements'
+import { apiErrorMessage } from '@/lib/utils'
 
 interface LineItem {
   product: Product
@@ -13,9 +17,37 @@ interface LineItem {
   batch_number: string
 }
 
+/**
+ * Where a purchase may be received (mirrors StorePurchaseRequest):
+ * - the store: distribution module, admin or store keeper
+ * - a shop: a role in direct_purchase_roles; a seller only their own shop
+ */
+export function receiveOptions(
+  locations: Location[],
+  role: string | undefined,
+  ownLocationId: number | null | undefined,
+  canStore: boolean,
+  canShop: boolean,
+): Location[] {
+  const store = canStore ? locations.filter(l => l.type === 'store') : []
+  const shops = canShop
+    ? locations.filter(l => l.type === 'shop' && l.is_active && (role !== 'seller' || l.id === ownLocationId))
+    : []
+  return [...store, ...shops]
+}
+
 export default function NewPurchasePage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const { user } = useAuth()
+  const access = useEntitlements()
+  const role = user?.role
+  const canStore = access.hasModule('distribution') && (role === 'admin' || role === 'store_keeper')
+  const canShop = !!role && (access.directPurchaseRoles as readonly string[]).includes(role)
+  const tracksExpiry = access.hasModule('expiry_tracking')
+  // A seller has no purchases list to return to.
+  const doneTo = role === 'seller' ? '/' : '/purchases'
+  const [locationId, setLocationId] = useState<number | ''>('')
   const [supplierName, setSupplierName] = useState('')
   const [invoiceNumber, setInvoiceNumber] = useState('')
   const [items, setItems] = useState<LineItem[]>([])
@@ -28,6 +60,17 @@ export default function NewPurchasePage() {
     enabled: productSearch.length >= 1,
   })
 
+  const { data: locations } = useQuery({
+    queryKey: ['locations'],
+    queryFn: () => locationsApi.list().then(r => r.data.data),
+    enabled: canStore || canShop,
+  })
+  const options = receiveOptions(locations ?? [], role, user?.location_id, canStore, canShop)
+  // Default: the store when allowed, otherwise the first shop (a seller's own).
+  const effectiveLocationId = locationId !== '' && options.some(o => o.id === locationId)
+    ? locationId
+    : (options[0]?.id ?? '')
+
   const mutation = useMutation({
     mutationFn: (data: CreatePurchasePayload) => purchasesApi.create(data),
     onSuccess: () => {
@@ -36,9 +79,9 @@ export default function NewPurchasePage() {
       qc.invalidateQueries({ queryKey: ['stock-expiry'] })
       qc.invalidateQueries({ queryKey: ['stock-low'] })
       qc.invalidateQueries({ queryKey: ['dashboard'] })
-      navigate('/purchases')
+      navigate(doneTo)
     },
-    onError: (err: unknown) => setError(err instanceof Error ? err.message : 'Failed to record purchase.'),
+    onError: (err: unknown) => setError(apiErrorMessage(err, 'Failed to record purchase.')),
   })
 
   const filtered = (products ?? []).filter(p => !items.find(i => i.product.id === p.id))
@@ -56,7 +99,9 @@ export default function NewPurchasePage() {
   const handleSubmit = (e: React.SyntheticEvent) => {
     e.preventDefault()
     if (items.length === 0) { setError('Add at least one product.'); return }
+    if (effectiveLocationId === '') { setError('Choose where to receive this purchase.'); return }
     mutation.mutate({
+      location_id: effectiveLocationId,
       purchase_date: new Date().toISOString().split('T')[0],
       supplier_name: supplierName || undefined,
       invoice_number: invoiceNumber || undefined,
@@ -64,15 +109,42 @@ export default function NewPurchasePage() {
         product_id: i.product.id,
         quantity: i.quantity,
         unit_cost: i.unit_cost,
-        expiry_date: i.product.category_name !== 'Hair' ? (i.expiry_date || undefined) : undefined,
+        expiry_date: tracksExpiry && i.product.category_name !== 'Hair' ? (i.expiry_date || undefined) : undefined,
         batch_number: i.batch_number || undefined,
       })),
     })
   }
 
+  if (!canStore && !canShop) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-3">
+        <h1 className="text-xl font-semibold text-gray-900">Record Purchase</h1>
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Your role is not allowed to record purchases for this business.
+        </p>
+      </div>
+    )
+  }
+
+  const showExpiry = (p: Product) => tracksExpiry && p.category_name !== 'Hair'
+
   return (
     <form onSubmit={handleSubmit} className="mx-auto max-w-2xl space-y-6">
       <h1 className="text-xl font-semibold text-gray-900">Record Purchase</h1>
+
+      <div>
+        <label htmlFor="purchase-location" className="block text-sm font-medium text-gray-700">Receive into</label>
+        <select
+          id="purchase-location"
+          value={effectiveLocationId}
+          onChange={e => setLocationId(e.target.value === '' ? '' : Number(e.target.value))}
+          className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
+        >
+          {options.map(l => (
+            <option key={l.id} value={l.id}>{l.type === 'store' ? `${l.name} (central store)` : l.name}</option>
+          ))}
+        </select>
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
@@ -124,7 +196,7 @@ export default function NewPurchasePage() {
                     </button>
                   </div>
                 </div>
-                <div className={`grid gap-2 text-xs ${item.product.category_name === 'Hair' ? 'grid-cols-3' : 'grid-cols-4'}`}>
+                <div className={`grid gap-2 text-xs ${showExpiry(item.product) ? 'grid-cols-4' : 'grid-cols-3'}`}>
                   <div>
                     <label htmlFor={`purchase-qty-${item.product.id}`} className="text-gray-500">Qty</label>
                     <input
@@ -152,7 +224,7 @@ export default function NewPurchasePage() {
                       className="mt-1 block w-full rounded border border-gray-200 h-8 px-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
                     />
                   </div>
-                  {item.product.category_name !== 'Hair' && (
+                  {showExpiry(item.product) && (
                     <div>
                       <label htmlFor={`purchase-expiry-${item.product.id}`} className="text-gray-500">Expiry</label>
                       <input
@@ -180,7 +252,7 @@ export default function NewPurchasePage() {
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
       <div className="flex gap-3">
-        <button type="button" onClick={() => navigate('/purchases')} className="rounded-md border border-gray-200 px-4 h-10 text-sm hover:bg-gray-50">Cancel</button>
+        <button type="button" onClick={() => navigate(doneTo)} className="rounded-md border border-gray-200 px-4 h-10 text-sm hover:bg-gray-50">Cancel</button>
         <button type="submit" disabled={mutation.isPending} className="rounded-md bg-primary-600 px-6 h-10 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50">
           {mutation.isPending ? 'Recording…' : 'Record Purchase'}
         </button>
