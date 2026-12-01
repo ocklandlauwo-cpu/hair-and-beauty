@@ -10,6 +10,8 @@ import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
 import UsageBadge from '@/components/UsageBadge'
 import { limitFullText, useEntitlements } from '@/hooks/useEntitlements'
+import { toast } from 'sonner'
+import { apiErrorMessage } from '@/components/platform/platformUi'
 import type { User } from '@/types'
 
 // ── Schema factory — password required on create, optional on edit ──────────
@@ -435,9 +437,13 @@ export default function UsersPage() {
       usersApi.update(id, { is_active }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['users'] })
+      void qc.invalidateQueries({ queryKey: ['me'] })
       setPendingToggleId(null)
     },
-    onError: () => setPendingToggleId(null),
+    onError: (err) => {
+      toast.error(apiErrorMessage(err, 'Could not update the user.'))
+      setPendingToggleId(null)
+    },
   })
 
   const openCreate = () => { setEditingUser(null); setModalMode('create') }
