@@ -3,11 +3,13 @@
 namespace App\Http\Requests\Api\V1;
 
 use App\Http\Requests\Api\V1\Concerns\IgnoresExpiryWithoutModule;
+use App\Models\Batch;
 use App\Models\Location;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Validator;
 
 /**
  * A purchase is received into the business's store or one of its active shops (location_id).
@@ -48,6 +50,27 @@ class StorePurchaseRequest extends FormRequest
             'items.*.batch_number' => ['nullable', 'string', 'max:50'],
             'items.*.expiry_date' => ['nullable', 'date'],
         ];
+    }
+
+    /** A given batch_id must be a batch of that item's product. */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            foreach ((array) $this->input('items', []) as $i => $item) {
+                $batchId = $item['batch_id'] ?? null;
+                if ($batchId === null) {
+                    continue;
+                }
+                $productId = Batch::whereKey((int) $batchId)->value('product_id');
+                if ((int) $productId !== (int) $item['product_id']) {
+                    $validator->errors()->add("items.{$i}.batch_id", 'The batch does not belong to this product.');
+                }
+            }
+        });
     }
 
     /**

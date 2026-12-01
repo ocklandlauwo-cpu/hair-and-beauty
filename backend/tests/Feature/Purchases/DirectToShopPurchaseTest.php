@@ -1,10 +1,14 @@
 <?php
 
+use App\Http\Controllers\Api\V1\PurchaseController;
+use App\Http\Requests\Api\V1\StorePurchaseRequest;
 use App\Models\Business;
 use App\Models\Plan;
+use App\Models\PurchaseItem;
 use App\Models\User;
 use App\Support\BusinessContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -291,4 +295,91 @@ test('a read-only business cannot change settings', function () {
 
     $this->putJson('/api/v1/business/settings', ['direct_purchase_roles' => ['admin']])
         ->assertForbidden()->assertJsonPath('code', 'subscription_read_only');
+});
+
+// ── Review fixes ────────────────────────────────────────────────────────────
+
+test('a batch_id of another product is refused on that item', function () {
+    $f = dtsFixtures();
+    $cat = DB::table('products')->where('id', $f['prod'])->value('category_id');
+    $other = DB::table('products')->insertGetId(['category_id' => $cat, 'name' => 'DTSOther'.uniqid(), 'wholesale_price' => 100, 'retail_price' => 150, 'created_at' => now(), 'updated_at' => now()]);
+    $foreignBatch = DB::table('batches')->insertGetId(['product_id' => $other, 'batch_number' => 'DTS-X', 'created_at' => now(), 'updated_at' => now()]);
+    $ownBatch = DB::table('batches')->insertGetId(['product_id' => $f['prod'], 'batch_number' => 'DTS-O', 'created_at' => now(), 'updated_at' => now()]);
+    Sanctum::actingAs($f['admin']);
+
+    $this->postJson('/api/v1/purchases', dtsBody($f, [
+        'location_id' => $f['shopA'],
+        'items' => [
+            ['product_id' => $f['prod'], 'quantity' => 1, 'unit_cost' => 50, 'batch_id' => $ownBatch],
+            ['product_id' => $f['prod'], 'quantity' => 1, 'unit_cost' => 50, 'batch_id' => $foreignBatch],
+        ],
+    ]))->assertStatus(422)->assertJsonValidationErrors('items.1.batch_id')->assertJsonMissingValidationErrors('items.0.batch_id');
+    expect(dtsStock($f['prod'], $f['shopA']))->toBe(0);
+
+    $this->postJson('/api/v1/purchases', dtsBody($f, [
+        'location_id' => $f['shopA'],
+        'items' => [['product_id' => $f['prod'], 'quantity' => 2, 'unit_cost' => 50, 'batch_id' => $ownBatch]],
+    ]))->assertCreated();
+    expect(dtsStock($f['prod'], $f['shopA']))->toBe(2);
+});
+
+/**
+ * A test-only route that runs PurchaseController@store and then reports the DB session context
+ * while still inside the request (SetDbSessionContext restores the test's own context afterwards).
+ */
+function dtsContextRoute(): string
+{
+    Route::post('/api/v1/_test/dts-purchase', function (StorePurchaseRequest $request) {
+        $error = null;
+        try {
+            $status = app(PurchaseController::class)->store($request)->getStatusCode();
+        } catch (RuntimeException $e) {
+            $status = null;
+            $error = $e->getMessage();
+        }
+        $ctx = DB::selectOne("SELECT current_setting('app.role', true) AS role, current_setting('app.location_ids', true) AS location_ids, current_setting('app.business_id', true) AS business_id");
+
+        return response()->json(['status' => $status, 'error' => $error, 'role' => $ctx->role, 'location_ids' => $ctx->location_ids, 'business_id' => $ctx->business_id]);
+    })->middleware(['api', 'auth:sanctum', 'business-access']);
+
+    return '/api/v1/_test/dts-purchase';
+}
+
+test('a seller receives a batch into their own shop and their context is restored', function () {
+    $f = dtsFixtures();
+    dtsSetRoles(['admin', 'seller']);
+    Sanctum::actingAs(User::factory()->seller()->create(['location_id' => $f['shopA']]));
+    $expiry = now()->addMonths(6)->toDateString();
+
+    $res = $this->postJson(dtsContextRoute(), dtsBody($f, [
+        'location_id' => $f['shopA'],
+        'items' => [['product_id' => $f['prod'], 'quantity' => 3, 'unit_cost' => 50, 'batch_number' => 'DTS-SELLER', 'expiry_date' => $expiry]],
+    ]))->assertOk()->json();
+
+    expect($res['status'])->toBe(201)
+        ->and($res['role'])->toBe('seller')
+        ->and($res['location_ids'])->toBe(json_encode([$f['shopA']]))
+        ->and($res['business_id'])->toBe('1');
+    $batch = DB::table('batches')->where('product_id', $f['prod'])->where('batch_number', 'DTS-SELLER')->first();
+    expect($batch)->not->toBeNull()
+        ->and((string) $batch->expiry_date)->toStartWith($expiry)
+        ->and((int) DB::table('stock_movements')->where('batch_id', $batch->id)->where('location_id', $f['shopA'])->sum('quantity'))->toBe(3);
+});
+
+test('a failure inside the elevated write rolls back and restores the seller context', function () {
+    $f = dtsFixtures();
+    dtsSetRoles(['admin', 'seller']);
+    Sanctum::actingAs(User::factory()->seller()->create(['location_id' => $f['shopA']]));
+    PurchaseItem::creating(function () {
+        throw new RuntimeException('forced failure');
+    });
+
+    $res = $this->postJson(dtsContextRoute(), dtsBody($f, ['location_id' => $f['shopA']]))->assertOk()->json();
+
+    expect($res['error'])->toBe('forced failure')
+        ->and($res['role'])->toBe('seller')
+        ->and($res['location_ids'])->toBe(json_encode([$f['shopA']]))
+        ->and($res['business_id'])->toBe('1')
+        ->and(dtsStock($f['prod'], $f['shopA']))->toBe(0)
+        ->and(DB::table('purchases')->where('purchased_by', auth()->id())->count())->toBe(0);
 });
