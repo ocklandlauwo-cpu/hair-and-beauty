@@ -3,8 +3,11 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { toast } from 'sonner'
 import { platformApi } from '@/api/platform'
 import NewBusinessPage from './NewBusinessPage'
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 vi.mock('@/api/platform', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/platform')>()
@@ -96,6 +99,17 @@ describe('NewBusinessPage', () => {
       store_name: 'Main Store',
       shops: ['Kariakoo', 'Mwenge'],
     })
+  })
+
+  it('toasts the over-limit warning from the create response', async () => {
+    vi.mocked(platformApi.createBusiness).mockResolvedValue({ data: { data: { id: 42 }, warning: 'Over plan limit: 2/1 shops' } } as never)
+    setup()
+    const user = userEvent.setup()
+    await screen.findByRole('option', { name: /Starter/ })
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Create business' }))
+    await screen.findByText('detail page')
+    expect(toast.warning).toHaveBeenCalledWith('Over plan limit: 2/1 shops')
   })
 
   it('records a first payment with the amount pre-filled from the plan and cycle', async () => {

@@ -12,7 +12,10 @@ function LocationRow({ businessId, location }: { businessId: number; location: P
 
   const update = useMutation({
     mutationFn: (payload: { name?: string; is_active?: boolean }) => platformApi.updateLocation(businessId, location.id, payload),
-    onSuccess: () => { invalidate(); toast.success('Saved.') },
+    onSuccess: (res) => {
+      invalidate(); toast.success('Saved.')
+      if (res.data.warning) toast.warning(res.data.warning)
+    },
     onError: (err) => toast.error(apiErrorMessage(err, 'Could not save.')),
   })
 

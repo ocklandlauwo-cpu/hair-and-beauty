@@ -94,7 +94,7 @@ export default function BusinessDetailPage() {
         />
       </section>
 
-      <ModulesUsageCard businessId={b.id} modules={b.modules} limits={b.limits} />
+      <ModulesUsageCard key={b.modules.join()} businessId={b.id} modules={b.modules} limits={b.limits} />
 
       <LocationsCard businessId={b.id} locations={b.locations} />
 

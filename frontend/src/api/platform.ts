@@ -227,7 +227,7 @@ export const platformApi = {
   createLocation: (businessId: number, payload: { name: string; type: 'store' | 'shop' }) =>
     api.post<ApiResponse<PlatformLocation> & { warning?: string }>(`/platform/businesses/${businessId}/locations`, payload),
   updateLocation: (businessId: number, locationId: number, payload: { name?: string; is_active?: boolean }) =>
-    api.patch<ApiResponse<PlatformLocation>>(`/platform/businesses/${businessId}/locations/${locationId}`, payload),
+    api.patch<ApiResponse<PlatformLocation> & { warning?: string }>(`/platform/businesses/${businessId}/locations/${locationId}`, payload),
   setModules: (id: number, modules: string[]) =>
     api.patch<ApiResponse<{ id: number; modules: string[] }>>(`/platform/businesses/${id}/modules`, { modules }),
   createEntry: (businessId: number, payload: CreateEntryPayload) =>

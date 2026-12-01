@@ -246,4 +246,22 @@ describe('BusinessDetailPage', () => {
     await user.click(screen.getByRole('button', { name: 'Add' }))
     await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith('Over plan limit: 4/3 shops'))
   })
+
+  it('saves an empty module selection', async () => {
+    vi.mocked(platformApi.setModules).mockResolvedValue({ data: { data: { id: 7, modules: [] } } } as never)
+    setup()
+    const user = userEvent.setup()
+    await user.click(await screen.findByLabelText('Customers'))
+    await user.click(screen.getByLabelText('Attendance'))
+    await user.click(screen.getByRole('button', { name: 'Save modules' }))
+    await vi.waitFor(() => expect(platformApi.setModules).toHaveBeenCalledWith(7, []))
+  })
+
+  it('toasts the warning when reactivating a shop beyond the limit', async () => {
+    vi.mocked(platformApi.updateLocation).mockResolvedValue({ data: { data: {}, warning: 'Over plan limit: 4/3 shops' } } as never)
+    setup()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Switch off Kariakoo' }))
+    await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith('Over plan limit: 4/3 shops'))
+  })
 })
