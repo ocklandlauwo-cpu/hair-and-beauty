@@ -56,6 +56,6 @@ class SendMonthlyReportCommand extends Command
             }
 
             $this->info("{$business->name}: monthly report sent to {$admins->count()} admin(s).");
-        });
+        }, requiredFeature: 'excel_pdf_reports');
     }
 }

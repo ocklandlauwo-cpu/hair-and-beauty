@@ -87,16 +87,21 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::get('/products/{product}/batches', [BatchController::class, 'index'])->name('products.batches.index');
         Route::post('/products/{product}/batches', [BatchController::class, 'store'])->name('products.batches.store');
 
+        // Plan features and business modules gate routes below (feature:{key} / module:{key});
+        // where a route has both, the module gate comes first.
+
         // Asked Products
-        Route::apiResource('/asked-products', AskedProductController::class)->only(['index', 'destroy']);
-        Route::post('/asked-products/{askedProduct}/increment', IncrementAskedProductController::class)->name('asked-products.increment');
+        Route::middleware('feature:asked_products')->group(function () {
+            Route::apiResource('/asked-products', AskedProductController::class)->only(['index', 'destroy']);
+            Route::post('/asked-products/{askedProduct}/increment', IncrementAskedProductController::class)->name('asked-products.increment');
+        });
 
         // Purchasing & Inventory
         Route::get('/locations', [LocationController::class, 'index'])->name('locations.index');
         Route::post('/locations', [LocationController::class, 'store'])->name('locations.store');
         Route::get('/business/subscription', [BusinessSubscriptionController::class, 'show'])->name('business.subscription');
         Route::patch('/locations/{location}', [LocationController::class, 'update'])->name('locations.update');
-        Route::get('/purchases/forecast', [PurchaseController::class, 'forecast'])->name('purchases.forecast');
+        Route::get('/purchases/forecast', [PurchaseController::class, 'forecast'])->middleware('feature:purchase_forecast')->name('purchases.forecast');
         Route::apiResource('/purchases', PurchaseController::class)->only(['index', 'show']);
         // Purchase corrections (admin only; within 30 days of the purchase date)
         Route::patch('/purchases/{purchase}/items/{item}', [PurchaseCorrectionController::class, 'update'])->whereNumber(['purchase', 'item'])->name('purchases.items.update');
@@ -107,31 +112,36 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::get('/stock', [StockController::class, 'index'])->name('stock.index');
         Route::get('/stock/movements', [StockController::class, 'movements'])->name('stock.movements');
         Route::get('/stock/movements/history', [StockController::class, 'movementsHistory'])->name('stock.movements.history');
-        Route::get('/stock/alerts/expiry', [StockController::class, 'expiry'])->name('stock.expiry');
+        Route::get('/stock/alerts/expiry', [StockController::class, 'expiry'])->middleware('module:expiry_tracking')->name('stock.expiry');
         Route::get('/stock/alerts/low', [StockController::class, 'low'])->name('stock.low');
-        Route::get('/stock/alerts/slow', [StockController::class, 'slow'])->name('stock.slow');
-        Route::get('/ai-reports/top-clients', TopClientsController::class)->name('ai-reports.top-clients');
-        Route::get('/ai-reports/fastest-products', FastestProductsController::class)->name('ai-reports.fastest-products');
+        // Slow products is used only by the AI reports page.
+        Route::get('/stock/alerts/slow', [StockController::class, 'slow'])->middleware('feature:ai_reports')->name('stock.slow');
+        Route::get('/ai-reports/top-clients', TopClientsController::class)->middleware(['module:customers', 'feature:ai_reports'])->name('ai-reports.top-clients');
+        Route::get('/ai-reports/fastest-products', FastestProductsController::class)->middleware('feature:ai_reports')->name('ai-reports.fastest-products');
 
-        // Distribution
-        Route::get('/distributions/suggested-movements', [DistributionController::class, 'suggestedMovements'])->name('distributions.suggested-movements');
-        Route::get('/distributions/pending', [DistributionController::class, 'pending'])->name('distributions.pending');
-        Route::apiResource('/distributions', DistributionController::class)->only(['index', 'show']);
-        Route::post('/distributions/{distribution}/confirm', ConfirmDistributionController::class)->name('distributions.confirm');
-        Route::post('/distributions/{distribution}/revert', RevertDistributionController::class)->name('distributions.revert');
-        Route::post('/distributions/{distribution}/cancel', CancelDistributionController::class)->name('distributions.cancel');
+        // Distribution (POST /distributions is in the no-dups group; a shop source also needs branch_transfers, checked in the controller)
+        Route::middleware('module:distribution')->group(function () {
+            Route::get('/distributions/suggested-movements', [DistributionController::class, 'suggestedMovements'])->middleware('feature:branch_transfers')->name('distributions.suggested-movements');
+            Route::get('/distributions/pending', [DistributionController::class, 'pending'])->name('distributions.pending');
+            Route::apiResource('/distributions', DistributionController::class)->only(['index', 'show']);
+            Route::post('/distributions/{distribution}/confirm', ConfirmDistributionController::class)->name('distributions.confirm');
+            Route::post('/distributions/{distribution}/revert', RevertDistributionController::class)->name('distributions.revert');
+            Route::post('/distributions/{distribution}/cancel', CancelDistributionController::class)->name('distributions.cancel');
+        });
 
-        // POS
-        Route::apiResource('/clients', ClientController::class)->only(['index', 'store', 'update', 'destroy']);
+        // POS (client_id on POST /sales needs the customers module: checked in StoreSaleRequest)
+        Route::apiResource('/clients', ClientController::class)->only(['index', 'store', 'update', 'destroy'])->middleware('module:customers');
         Route::get('/sales/analysis', [SaleController::class, 'analysis'])->name('sales.analysis');
         Route::apiResource('/sales', SaleController::class)->only(['index', 'show']);
         Route::post('/sales/{sale}/revert', RevertSaleController::class)->name('sales.revert');
 
         // Saloon Center
         Route::apiResource('/providers', ProviderController::class)->only(['index', 'store', 'update', 'destroy']);
-        Route::apiResource('/saloon-services', SaloonServiceController::class)->only(['index', 'store', 'update', 'destroy']);
-        Route::get('/saloon-sales', [SaloonSaleController::class, 'index'])->name('saloon-sales.index');
-        Route::get('/saloon-tools', [SaloonToolController::class, 'index'])->name('saloon-tools.index');
+        Route::middleware('module:saloon_center')->group(function () {
+            Route::apiResource('/saloon-services', SaloonServiceController::class)->only(['index', 'store', 'update', 'destroy']);
+            Route::get('/saloon-sales', [SaloonSaleController::class, 'index'])->name('saloon-sales.index');
+            Route::get('/saloon-tools', [SaloonToolController::class, 'index'])->name('saloon-tools.index');
+        });
 
         // Reconciliation & User Management
         Route::apiResource('/reconciliations', ReconciliationController::class)->only(['index']);
@@ -146,40 +156,44 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('/purchases', [PurchaseController::class, 'store'])->name('purchases.store');
             Route::post('/purchases/{purchase}/items', [PurchaseCorrectionController::class, 'store'])->whereNumber('purchase')->name('purchases.items.store');
             Route::post('/stock/adjust', [StockController::class, 'adjust'])->name('stock.adjust');
-            Route::post('/distributions', [DistributionController::class, 'store'])->name('distributions.store');
+            Route::post('/distributions', [DistributionController::class, 'store'])->middleware('module:distribution')->name('distributions.store');
             Route::post('/sales', [SaleController::class, 'store'])->name('sales.store');
             Route::post('/reconciliations', [ReconciliationController::class, 'store'])->name('reconciliations.store');
             Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
-            Route::post('/asked-products', [AskedProductController::class, 'store'])->name('asked-products.store');
-            Route::post('/saloon-sales', [SaloonSaleController::class, 'store'])->name('saloon-sales.store');
-            Route::post('/saloon-tools', [SaloonToolController::class, 'store'])->name('saloon-tools.store');
-            Route::post('/bank-deposits', [BankController::class, 'storeDeposit'])->name('bank-deposits.store');
-            Route::post('/bank-withdrawals', [BankController::class, 'storeWithdrawal'])->name('bank-withdrawals.store');
+            Route::post('/asked-products', [AskedProductController::class, 'store'])->middleware('feature:asked_products')->name('asked-products.store');
+            Route::post('/saloon-sales', [SaloonSaleController::class, 'store'])->middleware('module:saloon_center')->name('saloon-sales.store');
+            Route::post('/saloon-tools', [SaloonToolController::class, 'store'])->middleware('module:saloon_center')->name('saloon-tools.store');
+            Route::post('/bank-deposits', [BankController::class, 'storeDeposit'])->middleware('feature:bank_cash')->name('bank-deposits.store');
+            Route::post('/bank-withdrawals', [BankController::class, 'storeWithdrawal'])->middleware('feature:bank_cash')->name('bank-withdrawals.store');
         });
 
         // News / Announcements
         Route::apiResource('/news', NewsController::class);
 
         // Attendance
-        Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance.index');
-        Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
+        Route::middleware(['module:attendance', 'feature:attendance'])->group(function () {
+            Route::get('/attendance', [AttendanceController::class, 'index'])->name('attendance.index');
+            Route::post('/attendance', [AttendanceController::class, 'store'])->name('attendance.store');
+        });
 
-        // Reports
+        // Reports (sales records stay on every plan; PDF downloads need excel_pdf_reports)
         Route::get('/reports/pnl', [PnlController::class, 'index'])->name('reports.pnl');
         Route::get('/reports/sales', [BankController::class, 'salesReport'])->name('reports.sales');
-        Route::get('/reports/weekly', [ReportController::class, 'weekly'])->name('reports.weekly');
+        Route::get('/reports/weekly', [ReportController::class, 'weekly'])->middleware('feature:excel_pdf_reports')->name('reports.weekly');
 
         // Bank
-        Route::get('/bank/summary', [BankController::class, 'summary'])->name('bank.summary');
-        Route::delete('/bank-deposits/{bankDeposit}', [BankController::class, 'destroyDeposit'])->name('bank-deposits.destroy');
-        Route::get('/reports/monthly', [ReportController::class, 'monthly'])->name('reports.monthly');
+        Route::get('/bank/summary', [BankController::class, 'summary'])->middleware('feature:bank_cash')->name('bank.summary');
+        Route::delete('/bank-deposits/{bankDeposit}', [BankController::class, 'destroyDeposit'])->middleware('feature:bank_cash')->name('bank-deposits.destroy');
+        Route::get('/reports/monthly', [ReportController::class, 'monthly'])->middleware('feature:excel_pdf_reports')->name('reports.monthly');
 
-        // Charts
-        Route::get('/charts/sales-by-location',  [ChartController::class, 'salesByLocation'])->name('charts.sales');
-        Route::get('/charts/profit-by-location', [ChartController::class, 'profitByLocation'])->name('charts.profit');
-        Route::get('/charts/purchases-by-month', [ChartController::class, 'purchasesByMonth'])->name('charts.purchases');
+        // Charts (Graphical View)
+        Route::middleware('feature:branch_comparison')->group(function () {
+            Route::get('/charts/sales-by-location',  [ChartController::class, 'salesByLocation'])->name('charts.sales');
+            Route::get('/charts/profit-by-location', [ChartController::class, 'profitByLocation'])->name('charts.profit');
+            Route::get('/charts/purchases-by-month', [ChartController::class, 'purchasesByMonth'])->name('charts.purchases');
+        });
 
-        // Dashboard
+        // Dashboard (the "All shops" view needs consolidated_dashboard: checked in the controller)
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     });
 });

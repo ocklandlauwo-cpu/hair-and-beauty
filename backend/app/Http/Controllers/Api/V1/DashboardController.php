@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\BusinessContext;
+use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class DashboardController extends Controller
 {
@@ -16,7 +18,8 @@ class DashboardController extends Controller
         $user = $request->user();
 
         if ($user->role === 'admin') {
-            $data = $this->adminData();
+            [$locationId, $shops] = $this->adminShop($request, $user);
+            $data = $this->adminData($locationId) + ['location_id' => $locationId, 'shops' => $shops];
         } elseif ($user->role === 'store_keeper') {
             $data = $this->storeKeeperData();
         } else {
@@ -26,23 +29,69 @@ class DashboardController extends Controller
         return response()->json(['data' => $data]);
     }
 
-    private function adminData(): array
+    /**
+     * The shop an admin's dashboard shows, and the active shops for the picker.
+     *
+     * - location_id = a shop id → that shop (an active shop of this business, else 422)
+     * - location_id = "all" → every shop; needs consolidated_dashboard (403 plan_feature_locked)
+     * - no location_id → every shop with consolidated_dashboard, otherwise the first active shop by name
+     *
+     * @return array{0: ?int, 1: list<array{id: int, name: string}>}
+     */
+    private function adminShop(Request $request, User $user): array
+    {
+        $shops = DB::table('locations')
+            ->where('type', 'shop')->where('is_active', true)
+            ->orderBy('name')->orderBy('id')
+            ->get(['id', 'name'])
+            ->map(fn ($row) => ['id' => (int) $row->id, 'name' => $row->name])
+            ->values()->all();
+
+        $entitlements = Entitlements::forUser($user);
+        $consolidated = $entitlements?->hasFeature('consolidated_dashboard') ?? true;
+        $param = $request->query('location_id');
+
+        if ($param === null || $param === '') {
+            return [$consolidated ? null : ($shops[0]['id'] ?? null), $shops];
+        }
+
+        if ($param === 'all') {
+            $entitlements?->assertFeature('consolidated_dashboard');
+
+            return [null, $shops];
+        }
+
+        $id = is_string($param) && ctype_digit($param) ? (int) $param : null;
+        if ($id === null || ! in_array($id, array_column($shops, 'id'), true)) {
+            throw ValidationException::withMessages(['location_id' => 'Choose one of your active shops, or all.']);
+        }
+
+        return [$id, $shops];
+    }
+
+    /** $locationId null = every shop (the consolidated view); otherwise that shop only. */
+    private function adminData(?int $locationId = null): array
     {
         $year  = now()->year;
         $month = now()->month;
 
+        // Restricts a per-shop breakdown (aliased l) to the chosen shop; $locationId is an int.
+        $onlyShop = $locationId === null ? '' : ' AND l.id = '.$locationId;
+        $atShop = fn (string $column) => fn ($q) => $q->where($column, $locationId);
+
         // ── Totals ──────────────────────────────────────────────────────
-        $salesToday     = (float) DB::table('sales')->whereDate('sale_date', today())->where('is_reverted', false)->sum('total_amount');
-        $salesMonth     = (float) DB::table('sales')->whereYear('sale_date', $year)->whereMonth('sale_date', $month)->where('is_reverted', false)->sum('total_amount');
-        $expensesToday  = (float) DB::table('expenses')->where('business_line', 'shop')->whereDate('expense_date', today())->sum('amount');
-        $expensesMonth  = (float) DB::table('expenses')->where('business_line', 'shop')->whereYear('expense_date', $year)->whereMonth('expense_date', $month)->sum('amount');
-        $pendingDist    = DB::table('distributions')->where('status', 'pending')->count();
+        $salesToday     = (float) DB::table('sales')->when($locationId, $atShop('location_id'))->whereDate('sale_date', today())->where('is_reverted', false)->sum('total_amount');
+        $salesMonth     = (float) DB::table('sales')->when($locationId, $atShop('location_id'))->whereYear('sale_date', $year)->whereMonth('sale_date', $month)->where('is_reverted', false)->sum('total_amount');
+        $expensesMonth  = (float) DB::table('expenses')->when($locationId, $atShop('location_id'))->where('business_line', 'shop')->whereYear('expense_date', $year)->whereMonth('expense_date', $month)->sum('amount');
+        $pendingDist    = DB::table('distributions')->when($locationId, $atShop('to_location_id'))->where('status', 'pending')->count();
+        // Batches have no location: expiry alerts stay business-wide.
         $expiryAlerts   = DB::table('v_expiry_alerts')->count();
-        $lowStockAlerts = DB::table('v_low_stock_alerts')->count();
+        $lowStockAlerts = DB::table('v_low_stock_alerts')->when($locationId, $atShop('location_id'))->count();
 
         // ── Profit: sum((unit_price - unit_cost) × quantity) ────────────
         $profitToday = (float) DB::table('sale_items')
             ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+            ->when($locationId, $atShop('sales.location_id'))
             ->whereDate('sales.sale_date', today())
             ->where('sales.is_reverted', false)
             ->selectRaw('COALESCE(SUM((sale_items.unit_price - sale_items.unit_cost) * sale_items.quantity), 0) as total')
@@ -50,6 +99,7 @@ class DashboardController extends Controller
 
         $profitMonth = (float) DB::table('sale_items')
             ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+            ->when($locationId, $atShop('sales.location_id'))
             ->whereYear('sales.sale_date', $year)
             ->whereMonth('sales.sale_date', $month)
             ->where('sales.is_reverted', false)
@@ -63,7 +113,7 @@ class DashboardController extends Controller
             FROM locations l
             LEFT JOIN sales s ON s.location_id = l.id
                 AND s.sale_date::date = CURRENT_DATE AND s.is_reverted = false
-            WHERE l.is_active = true
+            WHERE l.is_active = true{$onlyShop}
             GROUP BY l.id, l.name ORDER BY l.name
         ");
 
@@ -74,7 +124,7 @@ class DashboardController extends Controller
             LEFT JOIN sales s ON s.location_id = l.id
                 AND EXTRACT(YEAR FROM s.sale_date) = ? AND EXTRACT(MONTH FROM s.sale_date) = ?
                 AND s.is_reverted = false
-            WHERE l.is_active = true
+            WHERE l.is_active = true{$onlyShop}
             GROUP BY l.id, l.name ORDER BY l.name
         ", [$year, $month]);
 
@@ -84,7 +134,7 @@ class DashboardController extends Controller
             FROM locations l
             LEFT JOIN expenses e ON e.location_id = l.id AND e.business_line = 'shop'
                 AND EXTRACT(YEAR FROM e.expense_date) = ? AND EXTRACT(MONTH FROM e.expense_date) = ?
-            WHERE l.is_active = true
+            WHERE l.is_active = true{$onlyShop}
             GROUP BY l.id, l.name ORDER BY l.name
         ", [$year, $month]);
 
@@ -95,7 +145,7 @@ class DashboardController extends Controller
             LEFT JOIN sales s ON s.location_id = l.id
                 AND s.sale_date::date = CURRENT_DATE AND s.is_reverted = false
             LEFT JOIN sale_items si ON si.sale_id = s.id
-            WHERE l.is_active = true
+            WHERE l.is_active = true{$onlyShop}
             GROUP BY l.id, l.name ORDER BY l.name
         ");
 
@@ -107,13 +157,13 @@ class DashboardController extends Controller
                 AND EXTRACT(YEAR FROM s.sale_date) = ? AND EXTRACT(MONTH FROM s.sale_date) = ?
                 AND s.is_reverted = false
             LEFT JOIN sale_items si ON si.sale_id = s.id
-            WHERE l.is_active = true
+            WHERE l.is_active = true{$onlyShop}
             GROUP BY l.id, l.name ORDER BY l.name
         ", [$year, $month]);
 
         $assetValue = (float) DB::table('v_current_stock as cs')
             ->join('locations as l', 'l.id', '=', 'cs.location_id')
-            ->where('l.type', 'shop')
+            ->when($locationId, $atShop('l.id'))->where('l.type', 'shop')
             ->where('l.is_active', true)
             ->selectRaw('COALESCE(SUM(GREATEST(cs.current_stock, 0) * cs.latest_cost), 0) as total')
             ->value('total');
@@ -123,7 +173,7 @@ class DashboardController extends Controller
                    COALESCE(SUM(GREATEST(cs.current_stock, 0) * cs.latest_cost), 0)::numeric AS total
             FROM locations l
             LEFT JOIN v_current_stock cs ON cs.location_id = l.id
-            WHERE l.type = 'shop' AND l.is_active = true
+            WHERE l.type = 'shop' AND l.is_active = true{$onlyShop}
             GROUP BY l.id, l.name ORDER BY l.name
         ");
 
@@ -144,10 +194,10 @@ class DashboardController extends Controller
         ");
 
         // ── Saloon Center ───────────────────────────────────────────────
-        $saloonSalesToday = (float) DB::table('saloon_sales')->whereDate('sale_date', today())->sum('amount');
-        $saloonSalesMonth = (float) DB::table('saloon_sales')->whereYear('sale_date', $year)->whereMonth('sale_date', $month)->sum('amount');
+        $saloonSalesToday = (float) DB::table('saloon_sales')->when($locationId, $atShop('location_id'))->whereDate('sale_date', today())->sum('amount');
+        $saloonSalesMonth = (float) DB::table('saloon_sales')->when($locationId, $atShop('location_id'))->whereYear('sale_date', $year)->whereMonth('sale_date', $month)->sum('amount');
         $saloonExpensesMonth = (float) DB::table('expenses')
-            ->where('business_line', 'saloon')
+            ->when($locationId, $atShop('location_id'))->where('business_line', 'saloon')
             ->whereYear('expense_date', $year)->whereMonth('expense_date', $month)
             ->sum('amount');
 
@@ -156,7 +206,7 @@ class DashboardController extends Controller
                    COALESCE(SUM(ss.amount), 0)::numeric AS total
             FROM locations l
             LEFT JOIN saloon_sales ss ON ss.location_id = l.id AND ss.sale_date::date = CURRENT_DATE
-            WHERE l.type = 'shop' AND l.is_active = true
+            WHERE l.type = 'shop' AND l.is_active = true{$onlyShop}
             GROUP BY l.id, l.name ORDER BY l.name
         ");
 
@@ -166,7 +216,7 @@ class DashboardController extends Controller
             FROM locations l
             LEFT JOIN saloon_sales ss ON ss.location_id = l.id
                 AND EXTRACT(YEAR FROM ss.sale_date) = ? AND EXTRACT(MONTH FROM ss.sale_date) = ?
-            WHERE l.type = 'shop' AND l.is_active = true
+            WHERE l.type = 'shop' AND l.is_active = true{$onlyShop}
             GROUP BY l.id, l.name ORDER BY l.name
         ", [$year, $month]);
 
@@ -176,13 +226,13 @@ class DashboardController extends Controller
             FROM locations l
             LEFT JOIN expenses e ON e.location_id = l.id AND e.business_line = 'saloon'
                 AND EXTRACT(YEAR FROM e.expense_date) = ? AND EXTRACT(MONTH FROM e.expense_date) = ?
-            WHERE l.type = 'shop' AND l.is_active = true
+            WHERE l.type = 'shop' AND l.is_active = true{$onlyShop}
             GROUP BY l.id, l.name ORDER BY l.name
         ", [$year, $month]);
 
         $saloonAssetValue = (float) DB::table('saloon_tools as st')
             ->join('locations as l', 'l.id', '=', 'st.location_id')
-            ->where('l.type', 'shop')->where('l.is_active', true)
+            ->when($locationId, $atShop('l.id'))->where('l.type', 'shop')->where('l.is_active', true)
             ->selectRaw('COALESCE(SUM(st.quantity * st.unit_cost), 0) as total')
             ->value('total');
 
@@ -191,7 +241,7 @@ class DashboardController extends Controller
                    COALESCE(SUM(st.quantity * st.unit_cost), 0)::numeric AS total
             FROM locations l
             LEFT JOIN saloon_tools st ON st.location_id = l.id
-            WHERE l.type = 'shop' AND l.is_active = true
+            WHERE l.type = 'shop' AND l.is_active = true{$onlyShop}
             GROUP BY l.id, l.name ORDER BY l.name
         ");
 

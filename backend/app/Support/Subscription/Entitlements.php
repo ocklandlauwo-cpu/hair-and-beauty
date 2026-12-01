@@ -5,9 +5,11 @@ namespace App\Support\Subscription;
 use App\Models\Business;
 use App\Models\Plan;
 use App\Models\SubscriptionEntry;
+use App\Models\User;
 use App\Support\BusinessContext;
 use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -76,6 +78,29 @@ final class Entitlements
         $request->attributes->set(self::ATTRIBUTE, $entitlements);
 
         return $entitlements;
+    }
+
+    /**
+     * The entitlements of $user's business, or null for a user without one
+     * (the super admin) or a business that no longer exists.
+     */
+    public static function forUser(?User $user): ?self
+    {
+        if ($user === null || $user->business_id === null) {
+            return null;
+        }
+
+        $request = request();
+        if ($request->route() !== null) {
+            $cached = $request->attributes->get(self::ATTRIBUTE);
+            if ($cached instanceof self && $cached->business->id === (int) $user->business_id) {
+                return $cached;
+            }
+        }
+
+        $business = Business::withoutGlobalScopes()->find($user->business_id);
+
+        return $business === null ? null : self::for($business);
     }
 
     /** Drops the memoised entitlements (of $business only, or any when null). */
@@ -153,6 +178,43 @@ final class Entitlements
         $this->activePlans ??= Plan::where('is_active', true)->orderBy('monthly_price')->orderBy('id')->get(['id', 'name', 'features']);
 
         return $this->activePlans->first(fn (Plan $p) => in_array($feature, $p->features ?? [], true))?->name;
+    }
+
+    /** Throws a 403 plan_feature_locked response when the plan lacks $feature. */
+    public function assertFeature(string $feature): void
+    {
+        if (! $this->hasFeature($feature)) {
+            throw new HttpResponseException(self::featureLockedResponse($feature, $this->requiredPlanFor($feature)));
+        }
+    }
+
+    /** Throws a 403 module_disabled response when $module is not ticked for the business. */
+    public function assertModule(string $module): void
+    {
+        if (! $this->hasModule($module)) {
+            throw new HttpResponseException(self::moduleDisabledResponse($module));
+        }
+    }
+
+    public static function featureLockedResponse(string $feature, ?string $requiredPlan): JsonResponse
+    {
+        $on = $requiredPlan === null ? 'a higher plan' : "{$requiredPlan} plan";
+
+        return response()->json([
+            'code' => 'plan_feature_locked',
+            'feature' => $feature,
+            'required_plan' => $requiredPlan,
+            'message' => "Available on {$on} — contact Biashara Kidigit.",
+        ], 403);
+    }
+
+    public static function moduleDisabledResponse(string $module): JsonResponse
+    {
+        return response()->json([
+            'code' => 'module_disabled',
+            'module' => $module,
+            'message' => 'This module is not enabled for your business.',
+        ], 403);
     }
 
     /** @return array{max: ?int, used: int} max null = unlimited */

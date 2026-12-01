@@ -3,6 +3,8 @@
 use App\Http\Middleware\EnsureBusinessAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\PreventDuplicateSubmission;
+use App\Http\Middleware\RequireFeature;
+use App\Http\Middleware\RequireModule;
 use App\Http\Middleware\SetDbSessionContext;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,7 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->prepend(HandleCors::class);
         $middleware->prependToGroup('api', SetDbSessionContext::class);
-        $middleware->alias(['no-dups' => PreventDuplicateSubmission::class, 'super-admin' => EnsureSuperAdmin::class, 'business-access' => EnsureBusinessAccess::class]);
+        $middleware->alias(['no-dups' => PreventDuplicateSubmission::class, 'super-admin' => EnsureSuperAdmin::class, 'business-access' => EnsureBusinessAccess::class, 'feature' => RequireFeature::class, 'module' => RequireModule::class]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         $exceptions->shouldRenderJsonWhen(

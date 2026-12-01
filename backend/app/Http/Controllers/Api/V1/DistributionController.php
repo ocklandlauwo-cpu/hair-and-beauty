@@ -8,6 +8,7 @@ use App\Models\Distribution;
 use App\Models\DistributionItem;
 use App\Models\Location;
 use App\Models\StockMovement;
+use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -167,6 +168,12 @@ class DistributionController extends Controller
 
         $fromLocationId = $validated['from_location_id']
             ?? Location::where('type', 'store')->firstOrFail()->id;
+
+        // Store → shop works on every plan; a shop source (shop-to-shop) needs branch_transfers.
+        if (isset($validated['from_location_id'])
+            && Location::whereKey($fromLocationId)->value('type') === 'shop') {
+            Entitlements::forUser($user)?->assertFeature('branch_transfers');
+        }
 
         if (isset($validated['from_location_id'])) {
             foreach ($validated['items'] as $item) {

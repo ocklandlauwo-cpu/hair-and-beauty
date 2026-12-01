@@ -2,8 +2,12 @@
 
 namespace App\Http\Requests\Api\V1\Purchases;
 
+use App\Http\Requests\Api\V1\Concerns\IgnoresExpiryWithoutModule;
+
 class StorePurchaseItemRequest extends PurchaseCorrectionRequest
 {
+    use IgnoresExpiryWithoutModule;
+
     public function rules(): array
     {
         return [

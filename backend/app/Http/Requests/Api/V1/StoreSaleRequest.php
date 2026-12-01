@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Support\Subscription\Entitlements;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreSaleRequest extends FormRequest
@@ -25,5 +26,13 @@ class StoreSaleRequest extends FormRequest
             'items.*.unit_price' => ['nullable', 'numeric', 'min:0'],
             'items.*.batch_id' => ['nullable', 'integer', 'exists:batches,id'],
         ];
+    }
+
+    /** A client on a sale needs the customers module (403 module_disabled). */
+    protected function passedValidation(): void
+    {
+        if ($this->filled('client_id')) {
+            Entitlements::forUser($this->user())?->assertModule('customers');
+        }
     }
 }

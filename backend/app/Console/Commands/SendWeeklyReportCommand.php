@@ -56,6 +56,6 @@ class SendWeeklyReportCommand extends Command
             }
 
             $this->info("{$business->name}: weekly report sent to {$admins->count()} admin(s).");
-        });
+        }, requiredFeature: 'excel_pdf_reports');
     }
 }

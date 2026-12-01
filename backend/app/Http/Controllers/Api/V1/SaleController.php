@@ -8,6 +8,7 @@ use App\Models\Location;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\StockMovement;
+use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -113,7 +114,10 @@ class SaleController extends Controller
         $user = $request->user();
         $validated = $request->validated();
 
-        $sale = DB::transaction(function () use ($validated, $user) {
+        // Without the wholesale_tier module the POS always sells at the retail price.
+        $wholesale = Entitlements::forUser($user)?->hasModule('wholesale_tier') ?? true;
+
+        $sale = DB::transaction(function () use ($validated, $user, $wholesale) {
             // Admin can target any location; sellers are bound to their own location.
             $locationId = ($user->role === 'admin' && ! empty($validated['location_id']))
                 ? $validated['location_id']
@@ -124,8 +128,8 @@ class SaleController extends Controller
 
             foreach ($validated['items'] as $item) {
                 $product = Product::findOrFail($item['product_id']);
-                $priceTier = $product->priceTierFor($item['quantity']);
-                $defaultPrice = $product->priceFor($item['quantity']);
+                $priceTier = $wholesale ? $product->priceTierFor($item['quantity']) : 'retail';
+                $defaultPrice = $wholesale ? $product->priceFor($item['quantity']) : $product->retail_price;
                 $costFloor = (float) ($product->latest_cost ?? 0);
                 $unitPrice = (isset($item['unit_price']) && $item['unit_price'] !== null)
                     ? max((float) $item['unit_price'], $costFloor)
