@@ -1,13 +1,16 @@
 import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Search, Plus, Pencil, Trash2, X, Package, HelpCircle } from 'lucide-react'
+import { Search, Plus, Pencil, Trash2, X, Package, HelpCircle, Lock } from 'lucide-react'
 import { productsApi, type Product } from '@/api/products'
 import { askedProductsApi, type AskedProduct } from '@/api/askedProducts'
 import { locationsApi } from '@/api/locations'
 import { useAuth } from '@/contexts/AuthContext'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
+import UsageBadge from '@/components/UsageBadge'
+import UpgradePage from '@/pages/UpgradePage'
+import { limitFullText, useEntitlements } from '@/hooks/useEntitlements'
 
 // ── Add Asked Product Modal ────────────────────────────────────────────────
 function AddAskedProductModal({ onClose, canFilterByShop }: { onClose: () => void; canFilterByShop: boolean }) {
@@ -276,6 +279,10 @@ function AskedProductsTab({ role, isAdmin }: { role: string | undefined; isAdmin
 
 export default function ProductsPage() {
   const { user } = useAuth()
+  const access = useEntitlements()
+  const productsFull = access.isFull('products')
+  const productsMax = access.limit('products')?.max ?? null
+  const askedLock = access.lockFor('asked_products')
   const [tab, setTab] = useState<'catalog' | 'asked'>('catalog')
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
@@ -397,10 +404,12 @@ export default function ProductsPage() {
           <button
             key={id}
             onClick={() => setTab(id)}
+            title={id === 'asked' && askedLock ? askedLock : undefined}
             className={`flex shrink-0 items-center gap-2 px-3 sm:px-4 py-2.5 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${tab === id ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
           >
             <Icon size={14} />
             {label}
+            {id === 'asked' && askedLock && <Lock size={12} aria-hidden="true" className="text-gray-400" />}
           </button>
         ))}
       </div>
@@ -418,7 +427,7 @@ export default function ProductsPage() {
                 className="pl-9 pr-3 h-9 rounded-md border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
               />
             </div>
-            {isAdmin && (
+            {isAdmin && !productsFull && (
               <Link
                 to="/products/new"
                 className="flex items-center gap-2 rounded-md bg-primary-600 px-4 h-9 text-sm font-medium text-white hover:bg-primary-700"
@@ -426,7 +435,18 @@ export default function ProductsPage() {
                 <Plus size={16} /> New Product
               </Link>
             )}
+            {isAdmin && productsFull && (
+              <button
+                type="button"
+                disabled
+                title={productsMax !== null ? limitFullText('products', productsMax) : undefined}
+                className="flex items-center gap-2 rounded-md bg-primary-600 px-4 h-9 text-sm font-medium text-white opacity-50 cursor-not-allowed"
+              >
+                <Plus size={16} /> New Product
+              </button>
+            )}
           </div>
+          {isAdmin && <UsageBadge limit="products" />}
 
           <DataTable
             columns={columns}
@@ -459,7 +479,9 @@ export default function ProductsPage() {
         </>
       )}
 
-      {tab === 'asked' && <AskedProductsTab role={user?.role} isAdmin={isAdmin} />}
+      {tab === 'asked' && (askedLock
+        ? <UpgradePage message={askedLock} />
+        : <AskedProductsTab role={user?.role} isAdmin={isAdmin} />)}
     </div>
   )
 }

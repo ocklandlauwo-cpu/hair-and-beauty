@@ -7,6 +7,8 @@ import { businessApi, type SubscriptionHistoryEntry } from '@/api/business'
 import { locationsApi, type Location } from '@/api/locations'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
+import UsageBadge from '@/components/UsageBadge'
+import { limitFullText, useEntitlements } from '@/hooks/useEntitlements'
 import type { AccessStatus } from '@/types'
 
 const STATUS_LABEL: Record<AccessStatus, string> = {
@@ -37,6 +39,7 @@ function AddShopDialog({ onClose }: { onClose: () => void }) {
     mutationFn: (n: string) => locationsApi.create(n),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['locations'] })
+      qc.invalidateQueries({ queryKey: ['me'] }) // usage badge
       toast.success('Shop added.')
       onClose()
     },
@@ -91,6 +94,9 @@ function AddShopDialog({ onClose }: { onClose: () => void }) {
 
 export default function SubscriptionPage() {
   const [adding, setAdding] = useState(false)
+  const entitlements = useEntitlements()
+  const shopsFull = entitlements.isFull('shops')
+  const shopsMax = entitlements.limit('shops')?.max ?? null
 
   const sub = useQuery({
     queryKey: ['business', 'subscription'],
@@ -170,11 +176,14 @@ export default function SubscriptionPage() {
           <button
             type="button"
             onClick={() => setAdding(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-primary-600 px-4 h-10 text-sm font-semibold text-white hover:bg-primary-700"
+            disabled={shopsFull}
+            title={shopsFull && shopsMax !== null ? limitFullText('shops', shopsMax) : undefined}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary-600 px-4 h-10 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus size={16} aria-hidden="true" /> Add shop
           </button>
         </div>
+        <UsageBadge limit="shops" />
         <div className="rounded-2xl border border-warm-200 bg-white">
           <DataTable<Location>
             isLoading={shops.isLoading}

@@ -8,6 +8,8 @@ import { usersApi } from '@/api/users'
 import { locationsApi, type Location } from '@/api/locations'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
+import UsageBadge from '@/components/UsageBadge'
+import { limitFullText, useEntitlements } from '@/hooks/useEntitlements'
 import type { User } from '@/types'
 
 // ── Schema factory — password required on create, optional on edit ──────────
@@ -105,6 +107,7 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['users'] })
+      qc.invalidateQueries({ queryKey: ['me'] }) // usage badge
       onClose()
     },
     onError: (err: unknown) => {
@@ -405,6 +408,9 @@ export default function UsersPage() {
   const [editingUser, setEditingUser] = useState<User | null>(null)
   const [pendingToggleId, setPendingToggleId] = useState<number | null>(null)
   const [coordLocation, setCoordLocation] = useState<Location | null>(null)
+  const access = useEntitlements()
+  const usersFull = access.isFull('users')
+  const usersMax = access.limit('users')?.max ?? null
 
   const qc = useQueryClient()
 
@@ -491,11 +497,14 @@ export default function UsersPage() {
         <h1 className="text-xl font-semibold text-gray-900">User Management</h1>
         <button
           onClick={openCreate}
-          className="flex items-center gap-2 rounded-md bg-primary-600 px-4 h-10 text-sm font-medium text-white hover:bg-primary-700"
+          disabled={usersFull}
+          title={usersFull && usersMax !== null ? limitFullText('users', usersMax) : undefined}
+          className="flex items-center gap-2 rounded-md bg-primary-600 px-4 h-10 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Plus size={16} /> Add User
         </button>
       </div>
+      <UsageBadge limit="users" />
 
       <DataTable
         columns={columns}
