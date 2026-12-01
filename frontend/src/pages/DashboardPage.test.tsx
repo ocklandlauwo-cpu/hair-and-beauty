@@ -64,3 +64,54 @@ describe('DashboardPage Saloon Center section', () => {
     expect(screen.getByText('TZS 7,500')).toBeInTheDocument()  // saloon profit today (75%)
   })
 })
+
+describe('DashboardPage top sellers of the month', () => {
+  const top = [
+    { rank: 1, user_id: 11, name: 'Asha', total: '900000.00' },
+    { rank: 2, user_id: 12, name: 'Baraka', total: '750000.00' },
+    { rank: 3, user_id: 13, name: 'Cheka', total: '500000.00' },
+    { rank: 4, user_id: 14, name: 'Dina', total: '250000.00' },
+  ]
+
+  it('shows 1st to 4th under Sales This Month for admins', async () => {
+    vi.mocked(dashboardApi.get).mockResolvedValueOnce({
+      data: { data: { ...adminDashboardWithSaloon, sales: { ...adminDashboardWithSaloon.sales, top_sellers_month: top } } },
+    } as never)
+
+    renderDashboard()
+
+    expect(await screen.findByText(/top sellers this month/i)).toBeInTheDocument()
+    expect(screen.getByText('1st')).toBeInTheDocument()
+    expect(screen.getByText('4th')).toBeInTheDocument()
+    expect(screen.getByText('Asha')).toBeInTheDocument()
+    expect(screen.getByText('TZS 900,000')).toBeInTheDocument()
+    expect(screen.getByText('Dina')).toBeInTheDocument()
+  })
+
+  it('shows the ranking to sellers too', async () => {
+    vi.mocked(dashboardApi.get).mockResolvedValueOnce({
+      data: {
+        data: {
+          role: 'seller', sales_today: '0.00', sales_count_today: 0, reconciliation_pending: false,
+          low_stock_count: 0, attendance_today: null, top_sellers_month: top.slice(0, 2),
+        },
+      },
+    } as never)
+
+    renderDashboard()
+
+    expect(await screen.findByText(/top sellers this month/i)).toBeInTheDocument()
+    expect(screen.getByText('Baraka')).toBeInTheDocument()
+    expect(screen.getByText('2nd')).toBeInTheDocument()
+  })
+
+  it('says so when nobody has sold yet this month', async () => {
+    vi.mocked(dashboardApi.get).mockResolvedValueOnce({
+      data: { data: { ...adminDashboardWithSaloon, sales: { ...adminDashboardWithSaloon.sales, top_sellers_month: [] } } },
+    } as never)
+
+    renderDashboard()
+
+    expect(await screen.findByText(/no sales recorded this month yet/i)).toBeInTheDocument()
+  })
+})

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { dashboardApi, type ShopBreakdown } from '@/api/dashboard'
+import { dashboardApi, type ShopBreakdown, type TopSeller } from '@/api/dashboard'
 import { newsApi } from '@/api/news'
 import { useAuth } from '@/contexts/AuthContext'
 import StatCard from '@/components/ui/StatCard'
@@ -17,9 +17,10 @@ interface BreakdownCardProps {
   shops: ShopBreakdown[]
   isCurrency?: boolean
   colorNegative?: boolean
+  children?: ReactNode
 }
 
-function BreakdownCard({ label, total, shops, isCurrency = true, colorNegative = false }: BreakdownCardProps) {
+function BreakdownCard({ label, total, shops, isCurrency = true, colorNegative = false, children }: BreakdownCardProps) {
   const totalNum = Number(total)
   const isNeg = colorNegative && totalNum < 0
 
@@ -46,6 +47,49 @@ function BreakdownCard({ label, total, shops, isCurrency = true, colorNegative =
           })}
         </div>
       )}
+      {children}
+    </div>
+  )
+}
+
+// ── Top sellers of the month (1st–4th) ────────────────────────────────────
+const RANK_LABEL = ['1st', '2nd', '3rd', '4th']
+
+export function TopSellersList({ sellers }: { sellers: TopSeller[] }) {
+  return (
+    <div className="mt-3 border-t border-gray-100 pt-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">Top Sellers This Month</p>
+      {sellers.length === 0 ? (
+        <p className="mt-3 text-xs text-gray-500">No sales recorded this month yet.</p>
+      ) : (
+        <ol className="mt-3 space-y-1.5">
+          {sellers.map(s => (
+            <li key={s.user_id} className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2 min-w-0">
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                    s.rank === 1 ? 'bg-primary-600 text-white' : 'bg-warm-100 text-gray-700'
+                  }`}
+                >
+                  {RANK_LABEL[s.rank - 1] ?? `${s.rank}th`}
+                </span>
+                <span className="text-sm text-gray-800 truncate">{s.name}</span>
+              </span>
+              <span className="text-sm font-semibold text-gray-900 shrink-0">
+                {fmtTzs(s.total)}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
+export function TopSellersCard({ sellers }: { sellers: TopSeller[] }) {
+  return (
+    <div className="rounded-2xl border border-warm-200 bg-white px-5 pb-5 pt-2 shadow-sm">
+      <TopSellersList sellers={sellers} />
     </div>
   )
 }
@@ -107,7 +151,9 @@ export default function DashboardPage() {
               label="Sales This Month"
               total={dashData.sales.this_month}
               shops={dashData.sales.this_month_by_shop}
-            />
+            >
+              <TopSellersList sellers={dashData.sales.top_sellers_month ?? []} />
+            </BreakdownCard>
             <BreakdownCard
               label="Profit Today"
               total={dashData.profit.today}
@@ -203,6 +249,9 @@ export default function DashboardPage() {
               ? (dashData.attendance_today === 'clock_in' ? 'Clocked In' : 'Clocked Out')
               : 'Not recorded'}
           />
+          <div className="sm:col-span-2">
+            <TopSellersCard sellers={dashData.top_sellers_month ?? []} />
+          </div>
         </div>
       )}
 
