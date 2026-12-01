@@ -4,14 +4,23 @@ import {
   LayoutDashboard, Package, Boxes, Truck, ShoppingCart, CreditCard, FileText,
   Users, TrendingUp, ClipboardCheck, Clock, Receipt, UserRound, Tag, BarChart2,
   BrainCircuit, TrendingDown, ChevronDown, Trophy, Zap, Settings, RefreshCw,
-  FileBarChart, Scissors, Landmark, BadgeCheck,
+  FileBarChart, Scissors, Landmark, BadgeCheck, Lock, SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
+import { useEntitlements, type EntitlementsAccess } from '@/hooks/useEntitlements'
 import { cn } from '@/lib/utils'
-import type { Role } from '@/types'
+import type { BusinessModule, PlanFeature, Role } from '@/types'
 
-interface FlatLink {
+/** Plan / module tags: a module that is off hides the item; a locked feature shows it with a lock. */
+interface Gated {
+  feature?: PlanFeature
+  modules?: BusinessModule[]
+  /** Extra visibility rule (e.g. Purchases depends on direct_purchase_roles). */
+  visible?: (access: EntitlementsAccess, role: Role) => boolean
+}
+
+interface FlatLink extends Gated {
   kind: 'link'
   to: string
   label: string
@@ -35,18 +44,20 @@ const allEntries: TopLevelEntry[] = [
   { kind: 'link', to: '/',                label: 'Dashboard',      icon: LayoutDashboard, roles: ['admin', 'store_keeper', 'seller'] },
   { kind: 'link', to: '/stock',           label: 'Stock',          icon: Boxes,           roles: ['admin', 'store_keeper', 'seller'] },
   { kind: 'link', to: '/reconciliations', label: 'Reconciliation', icon: ClipboardCheck,  roles: ['admin', 'store_keeper', 'seller'] },
-  { kind: 'link', to: '/saloon-center',   label: 'Saloon Center',  icon: Scissors,        roles: ['admin', 'store_keeper', 'seller'] },
+  { kind: 'link', to: '/saloon-center',   label: 'Saloon Center',  icon: Scissors,        roles: ['admin', 'store_keeper', 'seller'], modules: ['saloon_center'] },
   { kind: 'link', to: '/expenses',        label: 'Expenses',       icon: Receipt,         roles: ['admin'] },
   { kind: 'link', to: '/subscription',    label: 'Subscription',   icon: BadgeCheck,      roles: ['admin'] },
 
   // Non-admin flat access to routes that move into admin-only groups below —
   // store_keeper/seller sidebars are unaffected by the admin restructure.
   { kind: 'link', to: '/products',       label: 'Products',       icon: Package,      roles: ['store_keeper', 'seller'] },
-  { kind: 'link', to: '/purchases',      label: 'Purchases',      icon: CreditCard,   roles: ['store_keeper'] },
-  { kind: 'link', to: '/distributions',  label: 'Distributions',  icon: Truck,        roles: ['store_keeper', 'seller'] },
-  { kind: 'link', to: '/clients',        label: 'Clients',        icon: UserRound,    roles: ['store_keeper', 'seller'] },
+  { kind: 'link', to: '/purchases',      label: 'Purchases',      icon: CreditCard,   roles: ['store_keeper'], visible: canPurchase },
+  // A seller has no purchases list: the link opens the form (their own shop only).
+  { kind: 'link', to: '/purchases/new',  label: 'Purchases',      icon: CreditCard,   roles: ['seller'], visible: canPurchase },
+  { kind: 'link', to: '/distributions',  label: 'Distributions',  icon: Truck,        roles: ['store_keeper', 'seller'], modules: ['distribution'] },
+  { kind: 'link', to: '/clients',        label: 'Clients',        icon: UserRound,    roles: ['store_keeper', 'seller'], modules: ['customers'] },
   { kind: 'link', to: '/sales',          label: 'Sales',          icon: ShoppingCart, roles: ['store_keeper', 'seller'] },
-  { kind: 'link', to: '/attendance',     label: 'Attendance',     icon: Clock,        roles: ['store_keeper', 'seller'] },
+  { kind: 'link', to: '/attendance',     label: 'Attendance',     icon: Clock,        roles: ['store_keeper', 'seller'], modules: ['attendance'], feature: 'attendance' },
   { kind: 'link', to: '/reports/pnl',    label: 'P&L Report',     icon: TrendingUp,   roles: ['store_keeper'] },
 
   // Admin-only grouped menus
@@ -57,7 +68,7 @@ const allEntries: TopLevelEntry[] = [
     roles: ['admin'],
     children: [
       { kind: 'link', to: '/purchases',     label: 'Purchases',     icon: CreditCard },
-      { kind: 'link', to: '/distributions', label: 'Distributions', icon: Truck },
+      { kind: 'link', to: '/distributions', label: 'Distributions', icon: Truck, modules: ['distribution'] },
       { kind: 'link', to: '/sales',         label: 'Sales',         icon: ShoppingCart },
     ],
   },
@@ -67,15 +78,16 @@ const allEntries: TopLevelEntry[] = [
     icon: Settings,
     roles: ['admin'],
     children: [
+      { kind: 'link', to: '/settings',   label: 'Business Settings', icon: SlidersHorizontal },
       { kind: 'link', to: '/users',      label: 'Users',      icon: Users },
       { kind: 'link', to: '/products',   label: 'Products',   icon: Package },
       { kind: 'link', to: '/categories', label: 'Categories', icon: Tag },
-      { kind: 'link', to: '/clients',          label: 'Clients',          icon: UserRound },
+      { kind: 'link', to: '/clients',          label: 'Clients',          icon: UserRound, modules: ['customers'] },
       { kind: 'link', to: '/providers',        label: 'Providers',        icon: UserRound },
-      { kind: 'link', to: '/saloon-services',  label: 'Saloon Services',  icon: Scissors },
-      { kind: 'link', to: '/saloon-tools',     label: 'Saloon Tools',     icon: Boxes },
+      { kind: 'link', to: '/saloon-services',  label: 'Saloon Services',  icon: Scissors, modules: ['saloon_center'] },
+      { kind: 'link', to: '/saloon-tools',     label: 'Saloon Tools',     icon: Boxes, modules: ['saloon_center'] },
       { kind: 'link', to: '/news',       label: 'News',       icon: FileText },
-      { kind: 'link', to: '/attendance', label: 'Attendance', icon: Clock },
+      { kind: 'link', to: '/attendance', label: 'Attendance', icon: Clock, modules: ['attendance'], feature: 'attendance' },
     ],
   },
   {
@@ -84,7 +96,7 @@ const allEntries: TopLevelEntry[] = [
     icon: FileBarChart,
     roles: ['admin'],
     children: [
-      { kind: 'link', to: '/graphical-view', label: 'Graphical View', icon: BarChart2 },
+      { kind: 'link', to: '/graphical-view', label: 'Graphical View', icon: BarChart2, feature: 'branch_comparison' },
       { kind: 'link', to: '/reports/pnl',    label: 'P&L Report',     icon: TrendingUp },
       { kind: 'link', to: '/reports/sales',  label: 'Sales Report',   icon: Landmark },
       {
@@ -92,14 +104,36 @@ const allEntries: TopLevelEntry[] = [
         label: 'AI - Report',
         icon: BrainCircuit,
         children: [
-          { kind: 'link', to: '/ai-reports/slow-products',    label: 'Slow Products',    icon: TrendingDown },
-          { kind: 'link', to: '/ai-reports/fastest-products', label: 'Fastest Products', icon: Zap },
-          { kind: 'link', to: '/ai-reports/top-clients',      label: 'Top Client Spend', icon: Trophy },
+          { kind: 'link', to: '/ai-reports/slow-products',    label: 'Slow Products',    icon: TrendingDown, feature: 'ai_reports' },
+          { kind: 'link', to: '/ai-reports/fastest-products', label: 'Fastest Products', icon: Zap, feature: 'ai_reports' },
+          { kind: 'link', to: '/ai-reports/top-clients',      label: 'Top Client Spend', icon: Trophy, feature: 'ai_reports', modules: ['customers'] },
         ],
       },
     ],
   },
 ]
+
+/** Purchases: into the store (distribution module, admin/store keeper) or a shop (direct_purchase_roles). */
+function canPurchase(access: EntitlementsAccess, role: Role): boolean {
+  const intoStore = access.hasModule('distribution') && (role === 'admin' || role === 'store_keeper')
+  return intoStore || (access.directPurchaseRoles as readonly string[]).includes(role)
+}
+
+/** Drops links whose module is off or whose rule hides them, then groups left empty. */
+function visibleChildren<T extends NavChild>(children: T[], access: EntitlementsAccess, role: Role): T[] {
+  const out: T[] = []
+  for (const child of children) {
+    if (child.kind === 'link') {
+      if (child.modules?.some(m => !access.hasModule(m))) continue
+      if (child.visible && !child.visible(access, role)) continue
+      out.push(child)
+    } else {
+      const kids = visibleChildren(child.children, access, role)
+      if (kids.length > 0) out.push({ ...child, children: kids })
+    }
+  }
+  return out
+}
 
 // ── Recursive helpers ────────────────────────────────────────────────────
 function hasActiveDescendant(children: NavChild[], pathname: string): boolean {
@@ -131,9 +165,10 @@ function collectOpenGroups(children: NavChild[], pathname: string, acc: Set<stri
 
 // ── Recursive nav node (renders a flat link or a group at any depth) ────
 function NavNode({
-  entry, depth, pathname, openGroups, onToggle, onNavigate,
+  entry, access, depth, pathname, openGroups, onToggle, onNavigate,
 }: {
   entry: NavChild
+  access: EntitlementsAccess
   depth: number
   pathname: string
   openGroups: Set<string>
@@ -142,11 +177,13 @@ function NavNode({
 }) {
   if (entry.kind === 'link') {
     const Icon = entry.icon
+    const lock = entry.feature ? access.lockFor(entry.feature) : null
     return (
       <NavLink
         to={entry.to}
         end={entry.to === '/'}
         onClick={onNavigate}
+        title={lock ?? undefined}
         className={({ isActive }) =>
           cn(
             depth === 0
@@ -162,6 +199,7 @@ function NavNode({
           <>
             <Icon size={depth === 0 ? 16 : 14} aria-hidden="true" className={isActive ? 'text-primary-600' : 'text-gray-400'} />
             {entry.label}
+            {lock && <Lock size={12} data-testid="nav-lock" aria-hidden="true" className="ml-auto text-gray-400" />}
           </>
         )}
       </NavLink>
@@ -198,6 +236,7 @@ function NavNode({
             <NavNode
               key={child.kind === 'link' ? child.to : child.label}
               entry={child}
+              access={access}
               depth={depth + 1}
               pathname={pathname}
               openGroups={openGroups}
@@ -221,7 +260,12 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const location = useLocation()
   const role: Role = user?.role ?? 'seller'
 
-  const entries = allEntries.filter(e => (e.roles as readonly Role[]).includes(role))
+  const access = useEntitlements()
+  const entries = visibleChildren(
+    allEntries.filter(e => (e.roles as readonly Role[]).includes(role)),
+    access,
+    role,
+  )
 
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => {
     const initial = new Set<string>()
@@ -280,6 +324,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             <NavNode
               key={entry.kind === 'link' ? entry.to : entry.label}
               entry={entry}
+              access={access}
               depth={0}
               pathname={location.pathname}
               openGroups={openGroups}

@@ -9,6 +9,35 @@ export interface BusinessAccess {
   days_left: number | null
 }
 
+export type PlanFeature =
+  | 'bank_cash' | 'purchase_forecast' | 'branch_transfers' | 'attendance'
+  | 'consolidated_dashboard' | 'branch_comparison' | 'excel_pdf_reports' | 'priority_support'
+  | 'ai_reports' | 'asked_products'
+
+export type BusinessModule =
+  | 'customers' | 'saloon_center' | 'attendance' | 'distribution' | 'expiry_tracking' | 'wholesale_tier'
+
+export type LimitName = 'shops' | 'users' | 'products'
+
+export interface LimitUsage {
+  /** null = unlimited */
+  max: number | null
+  used: number
+}
+
+export type DirectPurchaseRole = 'admin' | 'store_keeper' | 'seller'
+
+/** What the business's plan, add-ons, modules and settings allow (backend Entitlements::toArray). */
+export interface BusinessEntitlements {
+  plan: { code: string; name: string } | null
+  features: PlanFeature[]
+  modules: BusinessModule[]
+  limits: Record<LimitName, LimitUsage>
+  direct_purchase_roles: DirectPurchaseRole[]
+  /** Locked feature → the name of the cheapest plan that has it (null when none does). */
+  locked: Partial<Record<PlanFeature, string | null>>
+}
+
 export interface User {
   id: number
   name: string
@@ -17,7 +46,7 @@ export interface User {
   role: Role
   location_id: number | null
   is_active: boolean
-  business?: { id: number; name: string; access?: BusinessAccess } | null
+  business?: { id: number; name: string; access?: BusinessAccess; entitlements?: BusinessEntitlements } | null
   impersonation?: { expires_at: string } | null
   created_at: string
   updated_at: string

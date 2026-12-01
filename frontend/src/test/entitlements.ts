@@ -1,0 +1,51 @@
+import type { BusinessEntitlements, Role } from '@/types'
+
+/** Professional with every module (Hair & Beauty today), with overrides. */
+export function makeEntitlements(overrides: Partial<BusinessEntitlements> = {}): BusinessEntitlements {
+  return {
+    plan: { code: 'professional', name: 'Professional' },
+    features: [
+      'bank_cash', 'purchase_forecast', 'branch_transfers', 'attendance', 'consolidated_dashboard',
+      'branch_comparison', 'excel_pdf_reports', 'priority_support', 'ai_reports', 'asked_products',
+    ],
+    modules: ['customers', 'saloon_center', 'attendance', 'distribution', 'expiry_tracking', 'wholesale_tier'],
+    limits: {
+      shops: { max: 5, used: 2 },
+      users: { max: 20, used: 7 },
+      products: { max: null, used: 1240 },
+    },
+    direct_purchase_roles: ['admin', 'store_keeper'],
+    locked: {},
+    ...overrides,
+  }
+}
+
+/** Starter: no paid features, no optional modules. */
+export function starterEntitlements(overrides: Partial<BusinessEntitlements> = {}): BusinessEntitlements {
+  return makeEntitlements({
+    plan: { code: 'starter', name: 'Starter' },
+    features: [],
+    modules: [],
+    limits: {
+      shops: { max: 1, used: 1 },
+      users: { max: 3, used: 3 },
+      products: { max: 2000, used: 1240 },
+    },
+    locked: {
+      bank_cash: 'Business', purchase_forecast: 'Business', branch_transfers: 'Business', attendance: 'Business',
+      consolidated_dashboard: 'Professional', branch_comparison: 'Professional', excel_pdf_reports: 'Business',
+      priority_support: 'Professional', ai_reports: 'Professional', asked_products: 'Professional',
+    },
+    ...overrides,
+  })
+}
+
+/** Signs a business user in through localStorage (read by AuthProvider on mount). */
+export function signIn(role: Role, entitlements?: BusinessEntitlements, extra: { location_id?: number | null } = {}): void {
+  localStorage.setItem('auth_token', 't')
+  localStorage.setItem('auth_user', JSON.stringify({
+    id: 1, name: 'Test User', email: 't@example.com', role, location_id: extra.location_id ?? null, is_active: true,
+    business: { id: 1, name: 'Biz', entitlements },
+    created_at: '', updated_at: '',
+  }))
+}

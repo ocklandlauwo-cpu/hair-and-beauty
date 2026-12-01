@@ -1,5 +1,5 @@
 import api from '@/lib/axios'
-import type { BusinessAccess } from '@/types'
+import type { BusinessAccess, BusinessEntitlements, DirectPurchaseRole } from '@/types'
 
 export interface SubscriptionPlan {
   code: string
@@ -32,4 +32,7 @@ export interface BusinessSubscription {
 export const businessApi = {
   // This endpoint returns the payload unwrapped (no `data` envelope).
   subscription: () => api.get<BusinessSubscription>('/business/subscription'),
+  /** Admin only; admin must stay in direct_purchase_roles. */
+  updateSettings: (data: { direct_purchase_roles: DirectPurchaseRole[] }) =>
+    api.put<{ data: { settings: Record<string, unknown>; entitlements: BusinessEntitlements } }>('/business/settings', data),
 }

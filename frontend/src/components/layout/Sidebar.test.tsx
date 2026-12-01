@@ -1,0 +1,78 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AuthProvider } from '@/contexts/AuthContext'
+import Sidebar from './Sidebar'
+import { makeEntitlements, signIn, starterEntitlements } from '@/test/entitlements'
+import type { BusinessEntitlements, Role } from '@/types'
+
+function renderSidebar(role: Role, ent?: BusinessEntitlements) {
+  signIn(role, ent)
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={qc}>
+      <AuthProvider>
+        <MemoryRouter>
+          <Sidebar isOpen onClose={() => {}} />
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  )
+}
+
+async function openAll() {
+  const user = userEvent.setup()
+  for (const label of ['Product Cycle', 'Settings', 'Report', 'AI - Report']) {
+    const btn = screen.queryByRole('button', { name: label })
+    if (btn) await user.click(btn)
+  }
+}
+
+describe('Sidebar entitlements', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('shows every item normally for a Professional business with all modules', async () => {
+    renderSidebar('admin', makeEntitlements())
+    await openAll()
+    for (const name of ['Saloon Center', 'Distributions', 'Clients', 'Attendance', 'Graphical View', 'Slow Products', 'Top Client Spend']) {
+      const link = screen.getByRole('link', { name })
+      expect(within(link).queryByTestId('nav-lock')).toBeNull()
+    }
+    expect(screen.getByRole('link', { name: 'Business Settings' })).toBeInTheDocument()
+  })
+
+  it('hides items whose module is off', async () => {
+    renderSidebar('admin', starterEntitlements())
+    await openAll()
+    for (const name of ['Saloon Center', 'Distributions', 'Clients', 'Attendance', 'Saloon Services', 'Saloon Tools', 'Top Client Spend']) {
+      expect(screen.queryByRole('link', { name })).toBeNull()
+    }
+  })
+
+  it('shows locked features with a lock and the upgrade tooltip', async () => {
+    renderSidebar('admin', starterEntitlements({ modules: ['attendance'] }))
+    await openAll()
+    const graphical = screen.getByRole('link', { name: 'Graphical View' })
+    expect(within(graphical).getByTestId('nav-lock')).toBeInTheDocument()
+    expect(graphical).toHaveAttribute('title', 'Available on Professional plan — contact Biashara Kidigit')
+    const attendance = screen.getByRole('link', { name: 'Attendance' })
+    expect(attendance).toHaveAttribute('title', 'Available on Business plan — contact Biashara Kidigit')
+  })
+
+  it('shows Purchases to a seller only when sellers may receive into their shop', () => {
+    renderSidebar('seller', makeEntitlements())
+    expect(screen.queryByRole('link', { name: 'Purchases' })).toBeNull()
+  })
+
+  it('shows Purchases to a seller allowed by direct_purchase_roles', () => {
+    renderSidebar('seller', makeEntitlements({ direct_purchase_roles: ['admin', 'seller'] }))
+    expect(screen.getByRole('link', { name: 'Purchases' })).toHaveAttribute('href', '/purchases/new')
+  })
+
+  it('hides Purchases from a store keeper allowed neither into the store nor a shop', () => {
+    renderSidebar('store_keeper', makeEntitlements({ modules: [], direct_purchase_roles: ['admin'] }))
+    expect(screen.queryByRole('link', { name: 'Purchases' })).toBeNull()
+  })
+})

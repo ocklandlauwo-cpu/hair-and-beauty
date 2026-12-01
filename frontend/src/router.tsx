@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import RoleRoute from '@/components/RoleRoute'
+import EntitlementRoute from '@/components/EntitlementRoute'
 import AppLayout from '@/components/layout/AppLayout'
 import PlatformLayout from '@/components/layout/PlatformLayout'
 import BusinessesPage from '@/pages/platform/BusinessesPage'
@@ -39,6 +40,7 @@ import ProvidersPage from '@/pages/ProvidersPage'
 import SaloonServicesPage from '@/pages/SaloonServicesPage'
 import SaloonToolsPage from '@/pages/SaloonToolsPage'
 import SubscriptionPage from '@/pages/SubscriptionPage'
+import BusinessSettingsPage from '@/pages/BusinessSettingsPage'
 
 export const router = createBrowserRouter([
   {
@@ -78,35 +80,73 @@ export const router = createBrowserRouter([
         children: [
           // All authenticated roles
           { index: true, element: <DashboardPage /> },
-          { path: 'clients', element: <ClientsPage /> },
           { path: 'products', element: <ProductsPage /> },
           { path: 'stock', element: <StockPage /> },
           { path: 'stock/history/:productId/:locationId', element: <StockMovementHistoryPage /> },
-          { path: 'distributions', element: <DistributionsPage /> },
-          { path: 'distributions/:id/confirm', element: <ConfirmDistributionPage /> },
           { path: 'sales', element: <SalesPage /> },
           { path: 'reconciliations', element: <ReconciliationPage /> },
-          { path: 'saloon-center', element: <SaloonCenterPage /> },
-          { path: 'attendance', element: <AttendancePage /> },
           { path: 'expenses', element: <ExpensesPage /> },
+          // Plan features and business modules: a locked or disabled screen renders the upgrade page
+          {
+            element: <EntitlementRoute modules={['customers']} />,
+            children: [{ path: 'clients', element: <ClientsPage /> }],
+          },
+          {
+            element: <EntitlementRoute modules={['distribution']} />,
+            children: [
+              { path: 'distributions', element: <DistributionsPage /> },
+              { path: 'distributions/:id/confirm', element: <ConfirmDistributionPage /> },
+              {
+                element: <RoleRoute allow={['admin', 'store_keeper']} />,
+                children: [{ path: 'distributions/new', element: <CreateDistributionPage /> }],
+              },
+            ],
+          },
+          {
+            element: <EntitlementRoute modules={['saloon_center']} />,
+            children: [
+              { path: 'saloon-center', element: <SaloonCenterPage /> },
+              {
+                element: <RoleRoute allow={['admin']} />,
+                children: [
+                  { path: 'saloon-services', element: <SaloonServicesPage /> },
+                  { path: 'saloon-tools', element: <SaloonToolsPage /> },
+                ],
+              },
+            ],
+          },
+          {
+            element: <EntitlementRoute modules={['attendance']} feature="attendance" />,
+            children: [{ path: 'attendance', element: <AttendancePage /> }],
+          },
           { path: 'news', element: <NewsPage /> },
           // Admin only
           {
             element: <RoleRoute allow={['admin']} />,
             children: [
               { path: 'subscription', element: <SubscriptionPage /> },
+              { path: 'settings', element: <BusinessSettingsPage /> },
               { path: 'users', element: <UsersPage /> },
               { path: 'categories', element: <CategoriesPage /> },
               { path: 'providers', element: <ProvidersPage /> },
-              { path: 'saloon-services', element: <SaloonServicesPage /> },
-              { path: 'saloon-tools', element: <SaloonToolsPage /> },
-              { path: 'graphical-view', element: <GraphicalViewPage /> },
               { path: 'reports/sales', element: <SalesReportPage /> },
               { path: 'products/new', element: <ProductFormPage /> },
               { path: 'products/:id/edit', element: <ProductFormPage /> },
-              { path: 'ai-reports/slow-products',    element: <SlowProductsPage /> },
-              { path: 'ai-reports/fastest-products', element: <FastestProductsPage /> },
-              { path: 'ai-reports/top-clients',      element: <TopClientsPage /> },
+              {
+                element: <EntitlementRoute feature="branch_comparison" />,
+                children: [{ path: 'graphical-view', element: <GraphicalViewPage /> }],
+              },
+              {
+                element: <EntitlementRoute feature="ai_reports" />,
+                children: [
+                  { path: 'ai-reports/slow-products',    element: <SlowProductsPage /> },
+                  { path: 'ai-reports/fastest-products', element: <FastestProductsPage /> },
+                ],
+              },
+              {
+                element: <EntitlementRoute modules={['customers']} feature="ai_reports" />,
+                children: [{ path: 'ai-reports/top-clients', element: <TopClientsPage /> }],
+              },
             ],
           },
           // Admin + store_keeper
@@ -114,9 +154,14 @@ export const router = createBrowserRouter([
             element: <RoleRoute allow={['admin', 'store_keeper']} />,
             children: [
               { path: 'purchases', element: <PurchasesPage /> },
-              { path: 'purchases/new', element: <NewPurchasePage /> },
-              { path: 'distributions/new', element: <CreateDistributionPage /> },
               { path: 'reports/pnl', element: <PnlPage /> },
+            ],
+          },
+          // A seller may receive into their own shop when direct_purchase_roles allows it (checked in the page)
+          {
+            element: <RoleRoute allow={['admin', 'store_keeper', 'seller']} />,
+            children: [
+              { path: 'purchases/new', element: <NewPurchasePage /> },
             ],
           },
           // Admin + seller
