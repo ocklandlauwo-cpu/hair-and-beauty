@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Location;
+use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class LocationController extends Controller
 {
@@ -26,7 +28,12 @@ class LocationController extends Controller
         $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
 
         // Only shops can be added here; the store is created with the business.
-        $location = Location::create(['name' => trim($data['name']), 'type' => 'shop'])->refresh();
+        // (update() never changes is_active, so a business admin cannot reactivate a shop.)
+        $location = DB::transaction(function () use ($request, $data) {
+            Entitlements::forUser($request->user())->lockAndAssertCanAdd('shops');
+
+            return Location::create(['name' => trim($data['name']), 'type' => 'shop'])->refresh();
+        });
 
         return response()->json([
             'data' => $location->only(['id', 'name', 'type', 'geofence_lat', 'geofence_lng', 'geofence_radius_m', 'is_active']),

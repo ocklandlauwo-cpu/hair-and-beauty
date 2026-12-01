@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Models\Location;
 use App\Support\BusinessContext;
+use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -28,7 +29,9 @@ class BusinessLocationController extends Controller
 
         $location = BusinessContext::run($business, fn () => Location::create($data + ['is_active' => true]));
 
-        return response()->json(['data' => $location->only(self::FIELDS)], 201);
+        return response()->json($this->withWarning(
+            ['data' => $location->only(self::FIELDS)], $business, $location->type === 'shop',
+        ), 201);
     }
 
     public function update(Request $request, Business $business, int $location): JsonResponse
@@ -38,13 +41,29 @@ class BusinessLocationController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
-        $row = BusinessContext::run($business, function () use ($business, $location, $data) {
+        $reactivated = false;
+        $row = BusinessContext::run($business, function () use ($business, $location, $data, &$reactivated) {
             $row = Location::where('business_id', $business->id)->findOrFail($location);
+            $wasActive = $row->is_active;
             $row->update($data);
+            $reactivated = ! $wasActive && $row->is_active;
 
             return $row->fresh();
         });
 
-        return response()->json(['data' => $row->only(self::FIELDS)]);
+        return response()->json($this->withWarning(
+            ['data' => $row->only(self::FIELDS)], $business, $reactivated && $row->type === 'shop',
+        ));
+    }
+
+    /**
+     * The Super Admin is not limited, but when the request added a shop beyond the
+     * plan (+ add-ons) the response says so.
+     */
+    private function withWarning(array $body, Business $business, bool $addedShop): array
+    {
+        $warning = $addedShop ? Entitlements::for($business)->overLimitWarning('shops') : null;
+
+        return $warning === null ? $body : $body + ['warning' => $warning];
     }
 }

@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreProductRequest;
 use App\Http\Requests\Api\V1\UpdateProductRequest;
 use App\Models\Product;
+use App\Support\Subscription\Entitlements;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ProductController extends Controller
 {
@@ -42,7 +44,11 @@ class ProductController extends Controller
 
     public function store(StoreProductRequest $request): JsonResponse
     {
-        $product = Product::create($request->validated());
+        $product = DB::transaction(function () use ($request) {
+            Entitlements::forUser($request->user())->lockAndAssertCanAdd('products');
+
+            return Product::create($request->validated());
+        });
 
         return response()->json(['data' => $product->fresh()->only(self::FIELDS)], 201);
     }

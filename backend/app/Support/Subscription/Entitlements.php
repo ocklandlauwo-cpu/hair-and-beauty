@@ -13,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * What a business may use: plan features, ticked modules, and limits (plan
@@ -247,6 +248,37 @@ final class Entitlements
             'used' => $this->usage()[$name],
             'message' => "Your plan allows {$max} {$name}. Contact Biashara Kidigit to add more.",
         ], 422));
+    }
+
+    /**
+     * Locks the business row until the surrounding transaction ends, so limited writes of
+     * one business run one at a time and each recounts after the previous one committed.
+     * FOR NO KEY UPDATE conflicts with itself but not with the FK share locks that ordinary
+     * inserts of the business's rows take, so sales and the like are never blocked by it.
+     */
+    public function lock(): void
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('Entitlements::lock() must run inside a transaction.');
+        }
+
+        DB::selectOne('SELECT id FROM businesses WHERE id = ? FOR NO KEY UPDATE', [$this->business->id]);
+    }
+
+    /** lock() then assertCanAdd(): the race-safe check for a create or reactivate path. */
+    public function lockAndAssertCanAdd(string $name, int $n = 1): void
+    {
+        $this->lock();
+        $this->assertCanAdd($name, $n);
+    }
+
+    /** "Over plan limit: {used}/{max} {name}" when usage (recounted) exceeds the limit, else null. */
+    public function overLimitWarning(string $name): ?string
+    {
+        $max = $this->max($name);
+        $used = $this->usage(fresh: true)[$name];
+
+        return $max !== null && $used > $max ? "Over plan limit: {$used}/{$max} {$name}" : null;
     }
 
     /** @return string[] in DIRECT_PURCHASE_ROLES order */

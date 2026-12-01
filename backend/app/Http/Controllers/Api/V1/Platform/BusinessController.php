@@ -86,7 +86,10 @@ class BusinessController extends Controller
     {
         $business = $create->handle($request->validated(), $request->user());
 
-        return response()->json(['data' => ['id' => $business->id]], 201);
+        // No limit here (the plan was just chosen), but say so when the shops exceed it.
+        $warning = Entitlements::for($business)->overLimitWarning('shops');
+
+        return response()->json(['data' => ['id' => $business->id]] + ($warning === null ? [] : ['warning' => $warning]), 201);
     }
 
     public function update(UpdateBusinessRequest $request, Business $business): JsonResponse
