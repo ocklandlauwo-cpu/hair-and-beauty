@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { businessApi } from '@/api/business'
@@ -16,8 +16,14 @@ const ROLES: { value: DirectPurchaseRole; label: string }[] = [
 export default function BusinessSettingsPage() {
   const qc = useQueryClient()
   const { directPurchaseRoles } = useEntitlements()
-  const [roles, setRoles] = useState<DirectPurchaseRole[]>(() =>
-    Array.from(new Set<DirectPurchaseRole>(['admin', ...directPurchaseRoles])))
+  const withAdmin = (list: DirectPurchaseRole[]) => Array.from(new Set<DirectPurchaseRole>(['admin', ...list]))
+  const [roles, setRoles] = useState<DirectPurchaseRole[]>(() => withAdmin(directPurchaseRoles))
+  // Unsaved edits win; otherwise follow the server (e.g. ['me'] refreshing after load or a save).
+  const [dirty, setDirty] = useState(false)
+  const serverKey = directPurchaseRoles.join(',')
+  useEffect(() => {
+    if (!dirty) setRoles(withAdmin(serverKey === '' ? [] : serverKey.split(',') as DirectPurchaseRole[]))
+  }, [serverKey, dirty])
 
   const save = useMutation({
     // Kept in the fixed order admin, store_keeper, seller.
@@ -29,13 +35,16 @@ export default function BusinessSettingsPage() {
       qc.setQueryData<User>(['me'], (me) =>
         me?.business ? { ...me, business: { ...me.business, entitlements } } : me)
       void qc.invalidateQueries({ queryKey: ['me'] })
+      setDirty(false)
       toast.success('Settings saved.')
     },
     onError: (err) => toast.error(apiErrorMessage(err, 'Failed to save settings.')),
   })
 
-  const toggle = (role: DirectPurchaseRole) =>
+  const toggle = (role: DirectPurchaseRole) => {
+    setDirty(true)
     setRoles(prev => prev.includes(role) ? prev.filter(r => r !== role) : [...prev, role])
+  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">

@@ -12,6 +12,10 @@ import { dashboardApi } from '@/api/dashboard'
 vi.mock('@/api/dashboard', () => ({
   dashboardApi: { get: vi.fn(() => new Promise(() => {})) },
 }))
+// BankDetailsCard: no real request (jsdom network errors)
+vi.mock('@/api/bank', () => ({
+  bankApi: { summary: () => new Promise(() => {}) },
+}))
 vi.mock('@/api/news', () => ({
   newsApi: { list: () => new Promise(() => {}) },
 }))
@@ -144,5 +148,38 @@ describe('DashboardPage shop picker', () => {
     const picker = await screen.findByLabelText(/shop/i, { selector: 'select' })
     expect(picker).toHaveValue('all')
     expect(screen.getByRole('option', { name: 'All shops' })).toBeInTheDocument()
+  })
+})
+
+describe('DashboardPage module cards', () => {
+  beforeEach(() => { localStorage.clear(); vi.mocked(dashboardApi.get).mockReset() })
+
+  it('shows Pending Distributions and Expiry Alerts with the distribution and expiry_tracking modules', async () => {
+    signIn('admin', makeEntitlements())
+    vi.mocked(dashboardApi.get).mockResolvedValue({ data: { data: adminDashboardWithSaloon } } as never)
+    renderDashboard()
+    expect(await screen.findByText('Pending Distributions')).toBeInTheDocument()
+    expect(screen.getByText('Expiry Alerts')).toBeInTheDocument()
+  })
+
+  it('hides them for an admin without those modules', async () => {
+    signIn('admin', makeEntitlements({ modules: ['customers'] }))
+    vi.mocked(dashboardApi.get).mockResolvedValue({ data: { data: adminDashboardWithSaloon } } as never)
+    renderDashboard()
+    expect(await screen.findByText('Low Stock Alerts')).toBeInTheDocument()
+    expect(screen.queryByText('Pending Distributions')).toBeNull()
+    expect(screen.queryByText('Expiry Alerts')).toBeNull()
+  })
+
+  it('hides them for a store keeper without those modules', async () => {
+    signIn('store_keeper', makeEntitlements({ modules: [] }))
+    vi.mocked(dashboardApi.get).mockResolvedValue({ data: { data: {
+      role: 'store_keeper', distributions: { pending: 2, this_week: 1 }, purchases: { this_month_count: 3 },
+      stock: { expiry_alerts: 4, low_stock_alerts: 5 },
+    } } } as never)
+    renderDashboard()
+    expect(await screen.findByText('Purchases This Month')).toBeInTheDocument()
+    expect(screen.queryByText('Pending Distributions')).toBeNull()
+    expect(screen.queryByText('Expiry Alerts')).toBeNull()
   })
 })

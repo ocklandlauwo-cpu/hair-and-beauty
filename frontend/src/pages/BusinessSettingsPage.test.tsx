@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/contexts/AuthContext'
 import BusinessSettingsPage from './BusinessSettingsPage'
 import { businessApi } from '@/api/business'
 import { makeEntitlements, signIn } from '@/test/entitlements'
+import type { DirectPurchaseRole } from '@/types'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/api/business', () => ({
@@ -16,8 +17,7 @@ vi.mock('@/api/business', () => ({
   },
 }))
 
-function renderPage() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderPage(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(<QueryClientProvider client={qc}><AuthProvider><BusinessSettingsPage /></AuthProvider></QueryClientProvider>)
 }
 
@@ -43,5 +43,31 @@ describe('BusinessSettingsPage', () => {
     await user.click(screen.getByRole('checkbox', { name: /seller/i }))
     await user.click(screen.getByRole('button', { name: /save/i }))
     await vi.waitFor(() => expect(businessApi.updateSettings).toHaveBeenCalledWith({ direct_purchase_roles: ['admin', 'seller'] }))
+  })
+})
+
+describe('BusinessSettingsPage re-sync', () => {
+  beforeEach(() => { localStorage.clear(); vi.clearAllMocks() })
+  const me = (roles: DirectPurchaseRole[]) => ({ id: 1, role: 'admin', business: { id: 1, name: 'Biz', entitlements: makeEntitlements({ direct_purchase_roles: roles }) } })
+
+  it('follows refreshed entitlements while the form is untouched', async () => {
+    signIn('admin', makeEntitlements({ direct_purchase_roles: ['admin', 'store_keeper'] }))
+    const qc = new QueryClient()
+    renderPage(qc)
+    expect(screen.getByRole('checkbox', { name: /seller/i })).not.toBeChecked()
+    act(() => { qc.setQueryData(['me'], me(['admin', 'seller'])) })
+    await vi.waitFor(() => expect(screen.getByRole('checkbox', { name: /seller/i })).toBeChecked())
+    expect(screen.getByRole('checkbox', { name: /store keeper/i })).not.toBeChecked()
+  })
+
+  it('keeps unsaved edits when entitlements refresh', async () => {
+    signIn('admin', makeEntitlements({ direct_purchase_roles: ['admin', 'store_keeper'] }))
+    const qc = new QueryClient()
+    renderPage(qc)
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: /store keeper/i }))
+    act(() => { qc.setQueryData(['me'], me(['admin', 'store_keeper', 'seller'])) })
+    await new Promise(r => setTimeout(r, 20)) // let the query notification land
+    expect(screen.getByRole('checkbox', { name: /store keeper/i })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /seller/i })).not.toBeChecked()
   })
 })

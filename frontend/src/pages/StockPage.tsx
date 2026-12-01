@@ -198,7 +198,10 @@ function MoveStockModal({ row, onClose }: MoveStockModalProps) {
 }
 
 // ── Expandable current-stock table ─────────────────────────────────────────
-function CurrentStockTable({ rows, isLoading, canTransfer }: { rows: StockRow[]; isLoading: boolean; canTransfer: boolean }) {
+/** `shopTransferLock`: the lock text when moving out of a shop needs branch_transfers (null = allowed). */
+function CurrentStockTable({ rows, isLoading, canTransfer, shopTransferLock }: {
+  rows: StockRow[]; isLoading: boolean; canTransfer: boolean; shopTransferLock: string | null
+}) {
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [movingRow, setMovingRow] = useState<StockRow | null>(null)
 
@@ -254,7 +257,9 @@ function CurrentStockTable({ rows, isLoading, canTransfer }: { rows: StockRow[];
                       {row.current_stock > 0 && (
                         <button
                           onClick={e => { e.stopPropagation(); setMovingRow(row) }}
-                          className="flex items-center gap-1 text-xs text-primary-600 hover:underline"
+                          disabled={row.location_type === 'shop' && !!shopTransferLock}
+                          title={row.location_type === 'shop' && shopTransferLock ? shopTransferLock : undefined}
+                          className="flex items-center gap-1 text-xs text-primary-600 hover:underline disabled:cursor-not-allowed disabled:text-gray-400 disabled:no-underline"
                           aria-label={`Move ${row.product_name} from ${row.location_name} to a shop`}
                         >
                           <ArrowLeftRight size={12} /> Move
@@ -484,7 +489,10 @@ const lowStockColumns = [
 export default function StockPage() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
-  const canTransfer = user?.role === 'admin' || user?.role === 'store_keeper'
+  const entitlements = useEntitlements()
+  // Moving stock is a distribution (module); out of a shop it is a branch transfer (plan feature).
+  const canTransfer = (user?.role === 'admin' || user?.role === 'store_keeper') && entitlements.hasModule('distribution')
+  const shopTransferLock = entitlements.lockFor('branch_transfers')
 
   // ?tab= lets links (e.g. the header low-stock bell) open a specific tab
   const [searchParams] = useSearchParams()
@@ -495,7 +503,7 @@ export default function StockPage() {
     if (urlTab) setTab(urlTab)
   }, [urlTab])
   // Expiry alerts need the expiry_tracking module (the endpoint is refused without it).
-  const tracksExpiry = useEntitlements().hasModule('expiry_tracking')
+  const tracksExpiry = entitlements.hasModule('expiry_tracking')
   const tab: Tab = selectedTab === 'expiry' && !tracksExpiry ? 'current' : selectedTab
   const [productSearch, setProductSearch] = useState('')
   const [locationId, setLocationId] = useState<string>('')
@@ -591,7 +599,7 @@ export default function StockPage() {
       </div>
 
       {tab === 'current' && (
-        <CurrentStockTable rows={filteredCurrent} isLoading={l1} canTransfer={canTransfer} />
+        <CurrentStockTable rows={filteredCurrent} isLoading={l1} canTransfer={canTransfer} shopTransferLock={shopTransferLock} />
       )}
       {tab === 'inventory' && (
         <InventoryTable rows={filteredInventory} isLoading={l1} isAdmin={isAdmin} />

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { dashboardApi, type ShopBreakdown, type TopSeller } from '@/api/dashboard'
 import { newsApi } from '@/api/news'
 import { useAuth } from '@/contexts/AuthContext'
@@ -115,7 +115,11 @@ export default function DashboardPage() {
   const { data: dashData, isLoading: dashLoading } = useQuery({
     queryKey: ['dashboard', shopParam ?? 'default'],
     queryFn: () => dashboardApi.get(shopParam).then(r => r.data.data),
+    // Switching shop keeps the current figures (and the picker) on screen until the new ones arrive.
+    placeholderData: keepPreviousData,
   })
+  const hasDistribution = access.hasModule('distribution')
+  const tracksExpiry = access.hasModule('expiry_tracking')
 
   const { data: newsData } = useQuery({
     queryKey: ['news'],
@@ -199,8 +203,8 @@ export default function DashboardPage() {
 
           {/* Simple count cards (3 col) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <StatCard label="Pending Distributions" value={dashData.distributions.pending} />
-            <StatCard label="Expiry Alerts" value={dashData.stock.expiry_alerts} sub="batches expiring in 60 days" />
+            {hasDistribution && <StatCard label="Pending Distributions" value={dashData.distributions.pending} />}
+            {tracksExpiry && <StatCard label="Expiry Alerts" value={dashData.stock.expiry_alerts} sub="batches expiring in 60 days" />}
             <StatCard label="Low Stock Alerts" value={dashData.stock.low_stock_alerts} sub="< 30 days cover" />
           </div>
 
@@ -247,10 +251,10 @@ export default function DashboardPage() {
       {/* ── Store-keeper dashboard ──────────────────────────────────── */}
       {dashData?.role === 'store_keeper' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <StatCard label="Pending Distributions" value={dashData.distributions.pending} />
-          <StatCard label="Distributions This Week" value={dashData.distributions.this_week} />
+          {hasDistribution && <StatCard label="Pending Distributions" value={dashData.distributions.pending} />}
+          {hasDistribution && <StatCard label="Distributions This Week" value={dashData.distributions.this_week} />}
           <StatCard label="Purchases This Month" value={dashData.purchases.this_month_count} />
-          <StatCard label="Expiry Alerts" value={dashData.stock.expiry_alerts} />
+          {tracksExpiry && <StatCard label="Expiry Alerts" value={dashData.stock.expiry_alerts} />}
           <StatCard label="Low Stock Alerts" value={dashData.stock.low_stock_alerts} />
         </div>
       )}
