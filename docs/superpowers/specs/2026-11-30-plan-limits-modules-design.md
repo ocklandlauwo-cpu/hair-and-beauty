@@ -1,7 +1,7 @@
 # Biashara Kidigit — Project 3: Plan Limits, Plan Features, Modules & Direct-to-Shop Purchases
 
 **Date:** 2026-11-30
-**Status:** Draft for approval
+**Status:** Approved 2026-12-01
 **Builds on:**
 - Project 1 (business isolation)
 - Project 2 (plans, subscription entries, add-ons, `AccessStatus`, `EnsureBusinessAccess`, Super Admin screens)
@@ -251,3 +251,9 @@ Same runbook pattern as Project 2: backup, push to the deploy branch, verificati
 - Exact middleware placement per route.
 - Icon and tooltip styling.
 - How the shop picker persists, e.g. in the URL query.
+
+## Addendum: interaction with Purchase Corrections (deployed 2026-11-30)
+
+- Corrections already treat the "store" as the location where the purchase was received (taken from its original `purchase` movement). For a direct-to-shop purchase, reductions therefore come from that shop first, then from other shops the admin chooses. The receiving shop must not appear twice in allocations.
+- Corrections on direct-to-shop purchases follow the same 30-day, admin-only rules. Increases (and added lines) go to the receiving location.
+- `addLine` must write its stock movement to the purchase's receiving location, not always the store. Fix this in the direct-to-shop task.
