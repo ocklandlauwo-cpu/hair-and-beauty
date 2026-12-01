@@ -148,7 +148,7 @@ It's memoised per request: a request attribute, like `business_access`.
   - wholesale pricing on sale needs `wholesale_tier`
   - the dashboard's "All shops" view needs `consolidated_dashboard`
   - purchase into the store needs `distribution`
-- **Limits.** The create/reactivate paths call `Entitlements::assertCanAdd(name)` inside the transaction, **after `SELECT … FOR UPDATE` on the business row**, so two concurrent creates can't both pass. Over the limit → 422 `{code: "plan_limit_reached", limit, max, used, message: "Your plan allows {max} {limit}. Contact Biashara Kidigit to add more."}`.
+- **Limits.** The create/reactivate paths call `Entitlements::assertCanAdd(name)` inside the transaction, **after `SELECT … FOR NO KEY UPDATE` on the business row** (not `FOR UPDATE`: it still serialises concurrent limited creates, because it conflicts with itself, but it does not block the `FOR KEY SHARE` locks every FK insert for the business takes), so two concurrent creates can't both pass. Over the limit → 422 `{code: "plan_limit_reached", limit, max, used, message: "Your plan allows {max} {limit}. Contact Biashara Kidigit to add more."}`.
 - **Scheduled emailed reports** (`RunsPerBusiness`) skip businesses without `excel_pdf_reports`.
 - **Dashboard.** `GET /dashboard` accepts `location_id`. Without `consolidated_dashboard`, an admin request without `location_id` returns the first active shop's data, plus the list of shops for the picker. "All shops" is refused.
 
