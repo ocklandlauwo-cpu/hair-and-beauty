@@ -9,7 +9,9 @@ use Laravel\Sanctum\Sanctum;
 /** Create business B with one of everything, plus a B admin. */
 function apiIsolationFixtures(): array
 {
-    $b = Business::create(['name' => 'Iso Biz', 'slug' => 'iso-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail']);
+    // Professional with every module, so B's admin passes the plan/module gates (e.g. /clients).
+    $b = Business::create(['name' => 'Iso Biz', 'slug' => 'iso-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail',
+        'plan_id' => \App\Models\Plan::where('code', 'professional')->value('id'), 'modules' => Business::MODULES]);
     $tag = 'ISO'.uniqid();
 
     $f = BusinessContext::run($b, function () use ($b, $tag) {

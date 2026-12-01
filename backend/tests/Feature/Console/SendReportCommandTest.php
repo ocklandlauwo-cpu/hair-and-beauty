@@ -5,6 +5,12 @@ use App\Mail\WeeklyReportMail;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 
+/** Scheduled reports go only to businesses with excel_pdf_reports (Professional). */
+function reportPlanId(): int
+{
+    return \App\Models\Plan::where('code', 'professional')->value('id');
+}
+
 it('send-weekly command dispatches mail to all active admins', function () {
     Mail::fake();
 
@@ -39,7 +45,7 @@ it('send-weekly --dry-run does not send mail', function () {
 it('send-weekly runs per business and mails only that business admins', function () {
     Mail::fake();
 
-    $b = \App\Models\Business::create(['name' => 'Biz B', 'slug' => 'biz-b-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail']);
+    $b = \App\Models\Business::create(['name' => 'Biz B', 'slug' => 'biz-b-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail', 'plan_id' => reportPlanId()]);
     $a1 = User::factory()->admin()->create(['email' => 'a1-'.uniqid().'@test.com', 'is_active' => true]);
     $bAdmin = User::factory()->admin()->create(['email' => 'b-'.uniqid().'@test.com', 'is_active' => true, 'business_id' => $b->id]);
 
@@ -60,7 +66,7 @@ it('send-weekly runs per business and mails only that business admins', function
 
 it('send-monthly --dry-run names each business', function () {
     Mail::fake();
-    $b = \App\Models\Business::create(['name' => 'Biz C', 'slug' => 'biz-c-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail']);
+    $b = \App\Models\Business::create(['name' => 'Biz C', 'slug' => 'biz-c-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail', 'plan_id' => reportPlanId()]);
 
     $this->artisan('reports:send-monthly --dry-run')
         ->expectsOutputToContain('Biz C: would send monthly report')
@@ -72,7 +78,7 @@ it('send-monthly --dry-run names each business', function () {
 it('send-weekly continues to other businesses when one fails and exits with failure', function () {
     Mail::fake();
 
-    $b = \App\Models\Business::create(['name' => 'Biz Fail', 'slug' => 'biz-f-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail']);
+    $b = \App\Models\Business::create(['name' => 'Biz Fail', 'slug' => 'biz-f-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail', 'plan_id' => reportPlanId()]);
     $bAdmin = User::factory()->admin()->create(['email' => 'f-'.uniqid().'@test.com', 'is_active' => true, 'business_id' => $b->id]);
 
     $real = app(\App\Services\ReportService::class);
@@ -102,7 +108,7 @@ it('send-weekly continues to other businesses when one fails and exits with fail
 it('send-monthly runs per business and mails only that business admins', function () {
     Mail::fake();
 
-    $b = \App\Models\Business::create(['name' => 'Biz M', 'slug' => 'biz-m-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail']);
+    $b = \App\Models\Business::create(['name' => 'Biz M', 'slug' => 'biz-m-'.uniqid(), 'owner_name' => 'Test Owner', 'industry' => 'retail', 'plan_id' => reportPlanId()]);
     $bAdmin = User::factory()->admin()->create(['email' => 'm-'.uniqid().'@test.com', 'is_active' => true, 'business_id' => $b->id]);
 
     $this->artisan('reports:send-monthly')
