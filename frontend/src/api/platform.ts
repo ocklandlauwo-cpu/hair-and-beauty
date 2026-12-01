@@ -76,6 +76,8 @@ export interface PlatformBusinessDetail extends PlatformBusiness {
   users: PlatformBusinessUser[]
   locations: PlatformLocation[]
   entries: PlatformEntry[]
+  modules: string[]
+  limits: Record<'shops' | 'users' | 'products', { max: number | null; used: number }>
 }
 
 export interface PlatformPlan {
@@ -91,6 +93,15 @@ export interface PlatformPlan {
   features: string[]
   is_active: boolean
 }
+
+export const BUSINESS_MODULES = [
+  { key: 'customers', label: 'Customers' },
+  { key: 'saloon_center', label: 'Saloon Center' },
+  { key: 'attendance', label: 'Attendance' },
+  { key: 'distribution', label: 'Store→shop distribution' },
+  { key: 'expiry_tracking', label: 'Expiry tracking' },
+  { key: 'wholesale_tier', label: 'Wholesale price tier' },
+] as const
 
 export const PLAN_FEATURES = [
   'bank_cash', 'purchase_forecast', 'branch_transfers', 'attendance',
@@ -208,15 +219,17 @@ export const platformApi = {
     api.get<ApiResponse<PlatformBusiness[]>>('/platform/businesses', { params: filters }),
   business: (id: number) => api.get<ApiResponse<PlatformBusinessDetail>>(`/platform/businesses/${id}`),
   createBusiness: (payload: CreateBusinessPayload) =>
-    api.post<ApiResponse<{ id: number }>>('/platform/businesses', payload),
+    api.post<ApiResponse<{ id: number }> & { warning?: string }>('/platform/businesses', payload),
   updateBusiness: (id: number, payload: UpdateBusinessPayload) =>
     api.put<ApiResponse<PlatformBusiness>>(`/platform/businesses/${id}`, payload),
   setBusinessActive: (id: number, isActive: boolean) =>
     api.patch<ApiResponse<PlatformBusiness>>(`/platform/businesses/${id}/active`, { is_active: isActive }),
   createLocation: (businessId: number, payload: { name: string; type: 'store' | 'shop' }) =>
-    api.post<ApiResponse<PlatformLocation>>(`/platform/businesses/${businessId}/locations`, payload),
+    api.post<ApiResponse<PlatformLocation> & { warning?: string }>(`/platform/businesses/${businessId}/locations`, payload),
   updateLocation: (businessId: number, locationId: number, payload: { name?: string; is_active?: boolean }) =>
     api.patch<ApiResponse<PlatformLocation>>(`/platform/businesses/${businessId}/locations/${locationId}`, payload),
+  setModules: (id: number, modules: string[]) =>
+    api.patch<ApiResponse<{ id: number; modules: string[] }>>(`/platform/businesses/${id}/modules`, { modules }),
   createEntry: (businessId: number, payload: CreateEntryPayload) =>
     api.post<ApiResponse<EntryResult>>(`/platform/businesses/${businessId}/entries`, payload),
   voidEntry: (entryId: number, reason: string) =>

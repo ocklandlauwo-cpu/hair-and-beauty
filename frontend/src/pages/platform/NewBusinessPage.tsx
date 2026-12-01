@@ -148,10 +148,11 @@ export default function NewBusinessPage() {
   }, [price, setValue])
 
   const create = useMutation({
-    mutationFn: (payload: CreateBusinessPayload) => platformApi.createBusiness(payload).then((r) => r.data.data),
-    onSuccess: ({ id }) => {
+    mutationFn: (payload: CreateBusinessPayload) => platformApi.createBusiness(payload).then((r) => r.data),
+    onSuccess: ({ data: { id }, warning }) => {
       qc.invalidateQueries({ queryKey: ['platform', 'businesses'] })
       toast.success('Business created.')
+      if (warning) toast.warning(warning)
       navigate(`/platform/businesses/${id}`)
     },
     onError: (err) => setServerError(apiErrorMessage(err, 'Could not create the business.')),

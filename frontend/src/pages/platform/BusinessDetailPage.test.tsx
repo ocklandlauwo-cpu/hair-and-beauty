@@ -4,8 +4,11 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { AuthProvider } from '@/contexts/AuthContext'
+import { toast } from 'sonner'
 import { platformApi } from '@/api/platform'
 import BusinessDetailPage from './BusinessDetailPage'
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 vi.mock('@/api/platform', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/platform')>()
@@ -17,6 +20,7 @@ vi.mock('@/api/platform', async (importOriginal) => {
       updateBusiness: vi.fn(),
       setBusinessActive: vi.fn(),
       createLocation: vi.fn(),
+      setModules: vi.fn(),
       updateLocation: vi.fn(),
       createEntry: vi.fn(),
       voidEntry: vi.fn(),
@@ -36,6 +40,8 @@ const detail = {
   plan: { id: 2, code: 'business', name: 'Business' }, is_active: true, users_count: 2,
   access: { status: 'active', ends_at: '2027-11-25', grace_ends_at: '2027-12-02', days_left: 362 },
   email: null, address: null, tin: null, trial_ends_at: null,
+  modules: ['customers', 'attendance'],
+  limits: { shops: { max: 3, used: 2 }, users: { max: 10, used: 2 }, products: { max: null, used: 41 } },
   users: [
     { id: 5, name: 'Jane Admin', email: 'jane@salon.test', phone: null, role: 'admin', is_active: true },
     { id: 6, name: 'Sam Seller', email: 'sam@salon.test', phone: null, role: 'seller', is_active: true },
@@ -211,5 +217,33 @@ describe('BusinessDetailPage', () => {
     const dialog = screen.getByRole('dialog', { name: 'Deactivate business' })
     await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }))
     await vi.waitFor(() => expect(platformApi.setBusinessActive).toHaveBeenCalledWith(7, false))
+  })
+
+  it('shows usage against plan limits', async () => {
+    setup()
+    expect(await screen.findByText('Shops 2 of 3')).toBeInTheDocument()
+    expect(screen.getByText('Users 2 of 10')).toBeInTheDocument()
+    expect(screen.getByText('Products 41 of unlimited')).toBeInTheDocument()
+  })
+
+  it('saves the ticked modules', async () => {
+    vi.mocked(platformApi.setModules).mockResolvedValue({ data: { data: { id: 7, modules: [] } } } as never)
+    setup()
+    const user = userEvent.setup()
+    expect(await screen.findByLabelText('Customers')).toBeChecked()
+    expect(screen.getByLabelText('Saloon Center')).not.toBeChecked()
+    await user.click(screen.getByLabelText('Customers'))
+    await user.click(screen.getByLabelText('Wholesale price tier'))
+    await user.click(screen.getByRole('button', { name: 'Save modules' }))
+    await vi.waitFor(() => expect(platformApi.setModules).toHaveBeenCalledWith(7, ['attendance', 'wholesale_tier']))
+  })
+
+  it('toasts the over-limit warning after adding a location', async () => {
+    vi.mocked(platformApi.createLocation).mockResolvedValue({ data: { data: {}, warning: 'Over plan limit: 4/3 shops' } } as never)
+    setup()
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('New location name'), 'Mwenge')
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith('Over plan limit: 4/3 shops'))
   })
 })

@@ -56,7 +56,10 @@ export default function LocationsCard({ businessId, locations }: { businessId: n
 
   const create = useMutation({
     mutationFn: () => platformApi.createLocation(businessId, { name: name.trim(), type }),
-    onSuccess: () => { invalidate(); setName(''); toast.success('Location added.') },
+    onSuccess: (res) => {
+      invalidate(); setName(''); toast.success('Location added.')
+      if (res.data.warning) toast.warning(res.data.warning)
+    },
     onError: (err) => setError(apiErrorMessage(err, 'Could not add the location.')),
   })
 

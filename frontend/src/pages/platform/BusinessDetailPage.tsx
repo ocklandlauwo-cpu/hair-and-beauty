@@ -7,6 +7,7 @@ import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
 import { StatusBadge, primaryButton, secondaryButton } from '@/components/platform/platformUi'
 import BusinessDetailsCard from '@/components/platform/BusinessDetailsCard'
+import ModulesUsageCard from '@/components/platform/ModulesUsageCard'
 import LocationsCard from '@/components/platform/LocationsCard'
 import EntriesTable from '@/components/platform/EntriesTable'
 import RecordPaymentDialog from '@/components/platform/RecordPaymentDialog'
@@ -92,6 +93,8 @@ export default function BusinessDetailPage() {
           ]}
         />
       </section>
+
+      <ModulesUsageCard businessId={b.id} modules={b.modules} limits={b.limits} />
 
       <LocationsCard businessId={b.id} locations={b.locations} />
 
