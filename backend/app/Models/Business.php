@@ -8,9 +8,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Business extends Model
 {
+    public const MODULES = ['customers', 'saloon_center', 'attendance', 'distribution', 'expiry_tracking', 'wholesale_tier'];
+
     protected $fillable = [
         'name', 'slug', 'industry', 'contact_phone', 'contact_email', 'is_active',
-        'owner_name', 'address', 'tin', 'plan_id', 'trial_ends_at',
+        'owner_name', 'address', 'tin', 'plan_id', 'trial_ends_at', 'modules', 'settings',
     ];
 
     protected function casts(): array
@@ -18,6 +20,8 @@ class Business extends Model
         return [
             'is_active' => 'boolean',
             'trial_ends_at' => 'date',
+            'modules' => 'array',
+            'settings' => 'array',
         ];
     }
 

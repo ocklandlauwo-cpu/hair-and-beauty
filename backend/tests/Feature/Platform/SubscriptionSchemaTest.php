@@ -32,7 +32,8 @@ test('the three plans are seeded with the price sheet values', function () {
             ['bank_cash', 'purchase_forecast', 'branch_transfers', 'attendance']],
         'professional' => ['Professional', '75000.00', '862500.00', 6, 30, 10000, 200,
             ['bank_cash', 'purchase_forecast', 'branch_transfers', 'attendance',
-                'consolidated_dashboard', 'branch_comparison', 'excel_pdf_reports', 'priority_support']],
+                'consolidated_dashboard', 'branch_comparison', 'excel_pdf_reports', 'priority_support',
+                'ai_reports', 'asked_products']],
     ];
 
     foreach ($expected as $code => [$name, $monthly, $annual, $shops, $users, $products, $sms, $features]) {

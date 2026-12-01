@@ -12,6 +12,7 @@ class Plan extends Model
     public const FEATURES = [
         'bank_cash', 'purchase_forecast', 'branch_transfers', 'attendance',
         'consolidated_dashboard', 'branch_comparison', 'excel_pdf_reports', 'priority_support',
+        'ai_reports', 'asked_products',
     ];
 
     protected $fillable = [

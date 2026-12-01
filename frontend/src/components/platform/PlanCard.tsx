@@ -12,6 +12,8 @@ export const FEATURE_LABEL: Record<(typeof PLAN_FEATURES)[number], string> = {
   branch_comparison: 'Branch performance comparison',
   excel_pdf_reports: 'Excel & PDF reports',
   priority_support: 'Priority support',
+  ai_reports: 'AI reports',
+  asked_products: 'Most-asked products',
 }
 
 interface Draft {

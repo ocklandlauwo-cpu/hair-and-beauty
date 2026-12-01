@@ -95,6 +95,7 @@ export interface PlatformPlan {
 export const PLAN_FEATURES = [
   'bank_cash', 'purchase_forecast', 'branch_transfers', 'attendance',
   'consolidated_dashboard', 'branch_comparison', 'excel_pdf_reports', 'priority_support',
+  'ai_reports', 'asked_products',
 ] as const
 
 /** PUT /platform/plans/{id} — the code is immutable and not sent. */
