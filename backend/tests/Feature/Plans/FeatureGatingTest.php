@@ -324,6 +324,7 @@ it('ignores batch expiry fields without expiry_tracking', function () {
     $expiry = now()->addMonths(6)->toDateString();
 
     $purchaseId = $this->postJson('/api/v1/purchases', [
+        'location_id' => $f['alpha'], // no distribution module: a shop must be named
         'purchase_date' => now()->toDateString(),
         'items' => [['product_id' => $f['product'], 'quantity' => 3, 'unit_cost' => 50, 'batch_number' => 'GB-1', 'expiry_date' => $expiry]],
     ])->assertCreated()->json('data.id');
@@ -348,6 +349,7 @@ it('keeps batch expiry with expiry_tracking', function () {
     $expiry = now()->addMonths(6)->toDateString();
 
     $this->postJson('/api/v1/purchases', [
+        'location_id' => $f['alpha'],
         'purchase_date' => now()->toDateString(),
         'items' => [['product_id' => $f['product'], 'quantity' => 3, 'unit_cost' => 50, 'batch_number' => 'GK-1', 'expiry_date' => $expiry]],
     ])->assertCreated();

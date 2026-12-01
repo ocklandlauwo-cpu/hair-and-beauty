@@ -3,20 +3,39 @@
 namespace App\Http\Requests\Api\V1;
 
 use App\Http\Requests\Api\V1\Concerns\IgnoresExpiryWithoutModule;
+use App\Models\Location;
+use App\Support\Subscription\Entitlements;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\ValidationException;
 
+/**
+ * A purchase is received into the business's store or one of its active shops (location_id).
+ *
+ * - Store: needs the distribution module; admin and store keeper only.
+ * - Shop: roles in the business setting direct_purchase_roles; a seller only into their own shop.
+ * - No location_id: the store when distribution is ticked, otherwise location_id is required.
+ */
 class StorePurchaseRequest extends FormRequest
 {
     use IgnoresExpiryWithoutModule;
 
+    private const STORE_ROLES = ['admin', 'store_keeper'];
+
+    private ?Location $receivingLocation = null;
+
     public function authorize(): bool
     {
-        return in_array($this->user()->role, ['admin', 'store_keeper']);
+        $role = $this->user()->role;
+
+        return in_array($role, self::STORE_ROLES, true)
+            || in_array($role, Entitlements::forUser($this->user())?->directPurchaseRoles() ?? [], true);
     }
 
     public function rules(): array
     {
         return [
+            'location_id' => ['nullable', 'integer'],
             'purchase_date' => ['required', 'date'],
             'supplier_name' => ['nullable', 'string', 'max:100'],
             'invoice_number' => ['nullable', 'string', 'max:50'],
@@ -29,5 +48,57 @@ class StorePurchaseRequest extends FormRequest
             'items.*.batch_number' => ['nullable', 'string', 'max:50'],
             'items.*.expiry_date' => ['nullable', 'date'],
         ];
+    }
+
+    /**
+     * The location the purchase is received into, after the module and role rules.
+     *
+     * @throws ValidationException 422 when location_id is missing (no distribution) or not the store / an active shop
+     * @throws AuthorizationException 403 when the user's role may not receive into that location
+     */
+    public function receivingLocation(): Location
+    {
+        if ($this->receivingLocation !== null) {
+            return $this->receivingLocation;
+        }
+
+        $user = $this->user();
+        $entitlements = Entitlements::forUser($user) ?? throw new AuthorizationException;
+        $id = $this->validated('location_id');
+
+        if ($id === null) {
+            if (! $entitlements->hasModule('distribution')) {
+                throw ValidationException::withMessages(['location_id' => 'Choose the shop to receive this purchase into.']);
+            }
+            // The default is the store; refused before the lookup, which a seller's RLS would hide.
+            $this->denyUnless(in_array($user->role, self::STORE_ROLES, true));
+            $location = Location::where('type', 'store')->orderBy('id')->first()
+                ?? throw ValidationException::withMessages(['location_id' => 'This business has no store; choose a shop to receive this purchase into.']);
+        } else {
+            // Checked before the lookup: a seller can only see their own location under RLS.
+            $this->denyUnless($user->role !== 'seller' || (int) $id === (int) $user->location_id);
+
+            $location = Location::whereKey((int) $id)->first();
+            if ($location === null || ($location->type === 'shop' && ! $location->is_active) || ! in_array($location->type, ['store', 'shop'], true)) {
+                throw ValidationException::withMessages(['location_id' => 'The location must be this business\'s store or one of its active shops.']);
+            }
+        }
+
+        if ($location->type === 'store') {
+            $entitlements->assertModule('distribution');
+            $this->denyUnless(in_array($user->role, self::STORE_ROLES, true));
+        } else {
+            $this->denyUnless(in_array($user->role, $entitlements->directPurchaseRoles(), true));
+            $this->denyUnless($user->role !== 'seller' || $location->id === (int) $user->location_id);
+        }
+
+        return $this->receivingLocation = $location;
+    }
+
+    private function denyUnless(bool $allowed): void
+    {
+        if (! $allowed) {
+            throw new AuthorizationException('You may not receive purchases into this location.');
+        }
     }
 }

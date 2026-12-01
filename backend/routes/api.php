@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\V1\DistributionController;
 use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\IncrementAskedProductController;
 use App\Http\Controllers\Api\V1\FastestProductsController;
+use App\Http\Controllers\Api\V1\BusinessSettingsController;
 use App\Http\Controllers\Api\V1\BusinessSubscriptionController;
 use App\Http\Controllers\Api\V1\LocationController;
 use App\Http\Controllers\Api\V1\NewsController;
@@ -100,6 +101,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::get('/locations', [LocationController::class, 'index'])->name('locations.index');
         Route::post('/locations', [LocationController::class, 'store'])->name('locations.store');
         Route::get('/business/subscription', [BusinessSubscriptionController::class, 'show'])->name('business.subscription');
+        Route::put('/business/settings', [BusinessSettingsController::class, 'update'])->name('business.settings.update');
         Route::patch('/locations/{location}', [LocationController::class, 'update'])->name('locations.update');
         Route::get('/purchases/forecast', [PurchaseController::class, 'forecast'])->middleware('feature:purchase_forecast')->name('purchases.forecast');
         Route::apiResource('/purchases', PurchaseController::class)->only(['index', 'show']);

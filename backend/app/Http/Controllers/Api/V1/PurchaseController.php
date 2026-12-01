@@ -5,10 +5,10 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StorePurchaseRequest;
 use App\Models\Batch;
-use App\Models\Location;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\StockMovement;
+use App\Support\BusinessContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -119,13 +119,19 @@ class PurchaseController extends Controller
         )]);
     }
 
+    /**
+     * Receives a purchase into the store or a shop (StorePurchaseRequest::receivingLocation decides
+     * which, and who may). A seller has no INSERT/SELECT rights on purchases, purchase_items or
+     * batches under RLS, so once the request has allowed them into their own shop the rows are
+     * written in their business's context as admin; the request context is restored afterwards.
+     */
     public function store(StorePurchaseRequest $request): JsonResponse
     {
         $user = $request->user();
-        $store = Location::where('type', 'store')->firstOrFail();
+        $location = $request->receivingLocation();
         $validated = $request->validated();
 
-        $purchase = DB::transaction(function () use ($validated, $user, $store) {
+        $write = fn () => DB::transaction(function () use ($validated, $user, $location) {
             $purchase = Purchase::create([
                 'purchased_by' => $user->id,
                 'supplier_name' => $validated['supplier_name'] ?? null,
@@ -157,7 +163,7 @@ class PurchaseController extends Controller
 
                 StockMovement::create([
                     'product_id' => $item['product_id'],
-                    'location_id' => $store->id,
+                    'location_id' => $location->id,
                     'movement_type' => 'purchase',
                     'quantity' => $item['quantity'],
                     'reference_type' => 'purchase',
@@ -171,8 +177,15 @@ class PurchaseController extends Controller
             return $purchase;
         });
 
+        $purchase = $user->role === 'seller'
+            ? BusinessContext::run((int) $user->business_id, $write)
+            : $write();
+
         return response()->json([
-            'data' => $purchase->only(['id', 'purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes']),
+            'data' => array_merge(
+                $purchase->only(['id', 'purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes']),
+                ['location_id' => $location->id],
+            ),
         ], 201);
     }
 }
