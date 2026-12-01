@@ -308,7 +308,7 @@ final class Entitlements
             'modules' => $this->modules(),
             'limits' => $this->limits(),
             'direct_purchase_roles' => $this->directPurchaseRoles(),
-            'locked' => $locked,
+            'locked' => (object) $locked,
         ];
     }
 
