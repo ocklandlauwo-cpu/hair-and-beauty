@@ -2,13 +2,17 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Http\Requests\Api\V1\Concerns\GuardsProductPrices;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreProductRequest extends FormRequest
 {
+    use GuardsProductPrices;
+
+    /** A new product always gets prices (required below): products.set_prices is always needed. */
     public function authorize(): bool
     {
-        return $this->user()->hasPermission('products.manage');
+        return $this->authorizeProductWrite(true);
     }
 
     public function rules(): array

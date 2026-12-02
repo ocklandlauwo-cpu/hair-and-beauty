@@ -121,3 +121,139 @@ it('refuses a custom Seller-based role without sales.record a sale', function ()
     Sanctum::actingAs(pcSeller($shop));
     $this->postJson('/api/v1/sales', [])->assertUnprocessable();
 });
+
+// ── Product prices need products.set_prices ─────────────────────────────────
+
+function pcProduct(): int
+{
+    return BusinessContext::run(1, function () {
+        $category = DB::table('categories')->insertGetId(['name' => 'Perm Category '.uniqid(), 'created_at' => now(), 'updated_at' => now()]);
+
+        return DB::table('products')->insertGetId([
+            'category_id' => $category, 'name' => 'Perm Product '.uniqid(), 'wholesale_price' => 100, 'retail_price' => 150,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+    });
+}
+
+/** An admin-based user on a custom role holding products.manage but not products.set_prices. */
+function pcCatalogueEditor(): User
+{
+    $role = pcCustomRole('admin', ['products.manage', 'categories.manage']);
+
+    return User::factory()->admin()->create(['business_id' => 1, 'role_id' => $role->id]);
+}
+
+it('refuses price fields on a product update without products.set_prices', function () {
+    $product = pcProduct();
+    Sanctum::actingAs(pcCatalogueEditor());
+
+    foreach (['retail_price' => 999, 'wholesale_price' => 1, 'wholesale_threshold' => 3] as $field => $value) {
+        $this->patchJson("/api/v1/products/{$product}", [$field => $value])
+            ->assertForbidden()
+            ->assertJsonPath('code', 'permission_denied')
+            ->assertJsonPath('permission', 'products.set_prices');
+    }
+
+    $row = BusinessContext::run(1, fn () => DB::table('products')->where('id', $product)->first());
+    expect((float) $row->retail_price)->toBe(150.0)->and((float) $row->wholesale_price)->toBe(100.0);
+});
+
+it('lets products.manage without products.set_prices rename a product', function () {
+    $product = pcProduct();
+    Sanctum::actingAs(pcCatalogueEditor());
+
+    $this->patchJson("/api/v1/products/{$product}", ['name' => 'Renamed '.uniqid()])
+        ->assertOk()
+        ->assertJsonPath('data.retail_price', '150.00');
+});
+
+it('refuses creating a product without products.set_prices (prices are required)', function () {
+    $category = BusinessContext::run(1, fn () => DB::table('categories')->insertGetId(['name' => 'Perm Category '.uniqid(), 'created_at' => now(), 'updated_at' => now()]));
+    Sanctum::actingAs(pcCatalogueEditor());
+
+    $this->postJson('/api/v1/products', [])
+        ->assertForbidden()->assertJsonPath('permission', 'products.set_prices');
+    $this->postJson('/api/v1/products', ['category_id' => $category, 'name' => 'New '.uniqid(), 'wholesale_price' => 1, 'retail_price' => 2])
+        ->assertForbidden()->assertJsonPath('permission', 'products.set_prices');
+});
+
+it('lets the built-in Administrator set product prices', function () {
+    $product = pcProduct();
+    Sanctum::actingAs(User::factory()->admin()->create(['business_id' => 1]));
+
+    $this->patchJson("/api/v1/products/{$product}", ['retail_price' => 175])
+        ->assertOk()->assertJsonPath('data.retail_price', '175.00');
+});
+
+// ── Matrix blind spots, pinned at the policy level ──────────────────────────
+
+/** @return array<string, User> the three built-in base-role users in business 1 */
+function pcBuiltins(): array
+{
+    $shop = pcShop();
+
+    return [
+        'admin' => User::factory()->admin()->create(['business_id' => 1]),
+        'store_keeper' => User::factory()->storeKeeper()->create(['business_id' => 1, 'location_id' => null]),
+        'seller' => pcSeller($shop),
+    ];
+}
+
+it('keeps BankPolicy delete for the admin only', function () {
+    $users = pcBuiltins();
+    $deposit = new \App\Models\BankDeposit;
+
+    expect(\Illuminate\Support\Facades\Gate::forUser($users['admin'])->allows('delete', $deposit))->toBeTrue()
+        ->and(\Illuminate\Support\Facades\Gate::forUser($users['store_keeper'])->allows('delete', $deposit))->toBeFalse()
+        ->and(\Illuminate\Support\Facades\Gate::forUser($users['seller'])->allows('delete', $deposit))->toBeFalse();
+});
+
+it('keeps PurchasePolicy view for the admin and store keeper, not the seller', function () {
+    $users = pcBuiltins();
+    $purchase = new \App\Models\Purchase;
+
+    expect(\Illuminate\Support\Facades\Gate::forUser($users['admin'])->allows('view', $purchase))->toBeTrue()
+        ->and(\Illuminate\Support\Facades\Gate::forUser($users['store_keeper'])->allows('view', $purchase))->toBeTrue()
+        ->and(\Illuminate\Support\Facades\Gate::forUser($users['seller'])->allows('view', $purchase))->toBeFalse();
+});
+
+it('keeps ProductPolicy delete for the admin only, and lets the admin reach DELETE products', function () {
+    $users = pcBuiltins();
+    $product = new \App\Models\Product;
+
+    expect(\Illuminate\Support\Facades\Gate::forUser($users['admin'])->allows('delete', $product))->toBeTrue()
+        ->and(\Illuminate\Support\Facades\Gate::forUser($users['store_keeper'])->allows('delete', $product))->toBeFalse()
+        ->and(\Illuminate\Support\Facades\Gate::forUser($users['seller'])->allows('delete', $product))->toBeFalse();
+
+    $id = pcProduct();
+    Sanctum::actingAs($users['admin']);
+    DB::beginTransaction();
+    try {
+        $status = $this->deleteJson("/api/v1/products/{$id}")->status();
+    } finally {
+        DB::rollBack();
+    }
+    expect($status)->not->toBe(403);
+});
+
+it('lets the admin past the purchases-by-month check and refuses the others', function () {
+    $users = pcBuiltins();
+
+    expect($users['admin']->hasPermission('reports.insights'))->toBeTrue()
+        ->and($users['store_keeper']->hasPermission('reports.insights'))->toBeFalse()
+        ->and($users['seller']->hasPermission('reports.insights'))->toBeFalse();
+
+    Sanctum::actingAs($users['admin']);
+    DB::beginTransaction();
+    try {
+        $status = $this->getJson('/api/v1/charts/purchases-by-month')->status();
+    } finally {
+        DB::rollBack();
+    }
+    expect($status)->not->toBe(403);
+
+    app('auth')->forgetGuards();
+    Sanctum::actingAs($users['store_keeper']);
+    $this->getJson('/api/v1/charts/purchases-by-month')->assertForbidden();
+});

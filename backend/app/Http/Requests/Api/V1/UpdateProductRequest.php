@@ -2,13 +2,17 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Http\Requests\Api\V1\Concerns\GuardsProductPrices;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateProductRequest extends FormRequest
 {
+    use GuardsProductPrices;
+
+    /** Sending any price field also needs products.set_prices. */
     public function authorize(): bool
     {
-        return $this->user()->hasPermission('products.manage');
+        return $this->authorizeProductWrite($this->hasAny(self::PRICE_FIELDS));
     }
 
     public function rules(): array
