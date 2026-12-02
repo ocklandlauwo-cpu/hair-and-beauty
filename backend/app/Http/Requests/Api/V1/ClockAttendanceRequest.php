@@ -8,7 +8,7 @@ class ClockAttendanceRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return in_array($this->user()->role, ['admin', 'store_keeper', 'seller']);
+        return $this->user()->hasPermission('attendance.clock');
     }
 
     public function rules(): array

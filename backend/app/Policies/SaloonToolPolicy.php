@@ -8,11 +8,11 @@ class SaloonToolPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->hasPermission('saloon.manage');
     }
 
     public function create(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->hasPermission('saloon.manage');
     }
 }

@@ -15,9 +15,9 @@ class NewsController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $isAdmin = $request->user()->role === 'admin';
+        $canManage = $request->user()->hasPermission('news.manage');
 
-        $news = News::when(! $isAdmin, fn ($q) => $q->where('is_published', true))
+        $news = News::when(! $canManage, fn ($q) => $q->where('is_published', true))
             ->latest()
             ->paginate(20);
 
@@ -41,7 +41,7 @@ class NewsController extends Controller
 
     public function show(Request $request, News $news): JsonResponse
     {
-        if (! $news->is_published && $request->user()->role !== 'admin') {
+        if (! $news->is_published && ! $request->user()->hasPermission('news.manage')) {
             abort(403, 'News article is not published.');
         }
 

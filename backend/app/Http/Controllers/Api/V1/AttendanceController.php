@@ -17,7 +17,7 @@ class AttendanceController extends Controller
         $user = $request->user();
         $paged = Attendance::with('user:id,name')
             ->when(
-                $user->role === 'seller',
+                ! $user->hasPermission('attendance.view_all'),
                 fn ($q) => $q->where('user_id', $user->id)
             )
             ->latest('recorded_at')

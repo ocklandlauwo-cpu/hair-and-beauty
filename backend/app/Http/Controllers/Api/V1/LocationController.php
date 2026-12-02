@@ -21,7 +21,7 @@ class LocationController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        if ($request->user()->role !== 'admin') {
+        if (! $request->user()->hasPermission('settings.manage')) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
 
@@ -42,7 +42,7 @@ class LocationController extends Controller
 
     public function update(Request $request, Location $location): JsonResponse
     {
-        if ($request->user()->role !== 'admin') {
+        if (! $request->user()->hasPermission('settings.manage')) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
 

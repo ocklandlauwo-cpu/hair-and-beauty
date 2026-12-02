@@ -6,10 +6,10 @@ use App\Models\User;
 
 class UserManagementPolicy
 {
-    /** Non-admins are always denied; admins fall through to the per-ability checks. */
+    /** Without users.manage always denied; holders fall through to the per-ability checks. */
     public function before(User $user): ?bool
     {
-        return $user->role === 'admin' ? null : false;
+        return $user->hasPermission('users.manage') ? null : false;
     }
 
     public function viewAny(User $user): bool

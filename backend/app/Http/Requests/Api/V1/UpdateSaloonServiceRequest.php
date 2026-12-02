@@ -8,7 +8,7 @@ class UpdateSaloonServiceRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->role === 'admin';
+        return $this->user()->hasPermission('saloon.manage');
     }
 
     public function rules(): array

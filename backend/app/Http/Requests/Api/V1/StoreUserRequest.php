@@ -10,7 +10,7 @@ class StoreUserRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->role === 'admin';
+        return $this->user()->hasPermission('users.manage');
     }
 
     /** Emails are canonical (trimmed, lowercase), like the User model stores them. */

@@ -13,6 +13,6 @@ class SaloonSalePolicy
 
     public function create(User $user): bool
     {
-        return in_array($user->role, ['admin', 'seller']);
+        return $user->hasPermission('saloon.record');
     }
 }

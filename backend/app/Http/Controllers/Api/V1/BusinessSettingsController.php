@@ -16,7 +16,7 @@ class BusinessSettingsController extends Controller
 {
     public function update(Request $request): JsonResponse
     {
-        if ($request->user()->role !== 'admin') {
+        if (! $request->user()->hasPermission('settings.manage')) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
 
