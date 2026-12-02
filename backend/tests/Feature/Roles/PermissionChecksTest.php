@@ -18,7 +18,7 @@ use Laravel\Sanctum\Sanctum;
  *   are pinned here at the policy level for each built-in base role.
  */
 
-function pcPinBusiness(): void
+function permChkPinBusiness(): void
 {
     DB::table('businesses')->where('id', 1)->update([
         'is_active' => true,
@@ -29,7 +29,7 @@ function pcPinBusiness(): void
     ]);
 }
 
-function pcShop(): int
+function permChkShop(): int
 {
     return BusinessContext::run(1, fn () => DB::table('locations')->insertGetId([
         'name' => 'Perm Shop '.uniqid(), 'type' => 'shop', 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
@@ -37,14 +37,14 @@ function pcShop(): int
 }
 
 /** A non-builtin role in business 1 on $base with $permissions. */
-function pcCustomRole(string $base, array $permissions): Role
+function permChkCustomRole(string $base, array $permissions): Role
 {
     return BusinessContext::run(1, fn () => Role::create([
         'name' => 'Custom '.uniqid(), 'base_role' => $base, 'permissions' => $permissions, 'is_builtin' => false,
     ]));
 }
 
-function pcSeller(int $shop, ?Role $role = null): User
+function permChkSeller(int $shop, ?Role $role = null): User
 {
     $attrs = ['business_id' => 1, 'location_id' => $shop];
     if ($role !== null) {
@@ -54,7 +54,7 @@ function pcSeller(int $shop, ?Role $role = null): User
     return User::factory()->seller()->create($attrs);
 }
 
-function pcSale(int $shop, int $sellerId): int
+function permChkSale(int $shop, int $sellerId): int
 {
     return BusinessContext::run(1, fn () => DB::table('sales')->insertGetId([
         'location_id' => $shop, 'sold_by' => $sellerId, 'payment_method' => 'cash', 'total_amount' => 150,
@@ -64,18 +64,18 @@ function pcSale(int $shop, int $sellerId): int
 }
 
 beforeEach(function () {
-    pcPinBusiness();
+    permChkPinBusiness();
     Permissions::forget();
 });
 
 // ── Custom Seller-based roles ───────────────────────────────────────────────
 
 it('lets a custom Seller-based role with sales.revert revert a sale in its own shop', function () {
-    $shop = pcShop();
-    $role = pcCustomRole('seller', [...Permissions::DEFAULTS['seller'], 'sales.revert']);
-    $seller = pcSeller($shop, $role);
+    $shop = permChkShop();
+    $role = permChkCustomRole('seller', [...Permissions::DEFAULTS['seller'], 'sales.revert']);
+    $seller = permChkSeller($shop, $role);
     expect((int) $seller->fresh()->role_id)->toBe($role->id);
-    $sale = pcSale($shop, $seller->id);
+    $sale = permChkSale($shop, $seller->id);
 
     Sanctum::actingAs($seller);
     $this->postJson("/api/v1/sales/{$sale}/revert", ['reason' => 'Wrong item rung up'])
@@ -85,9 +85,9 @@ it('lets a custom Seller-based role with sales.revert revert a sale in its own s
 });
 
 it('refuses the plain built-in Seller a sale revert', function () {
-    $shop = pcShop();
-    $seller = pcSeller($shop);
-    $sale = pcSale($shop, $seller->id);
+    $shop = permChkShop();
+    $seller = permChkSeller($shop);
+    $sale = permChkSale($shop, $seller->id);
 
     Sanctum::actingAs($seller);
     $this->postJson("/api/v1/sales/{$sale}/revert", ['reason' => 'Wrong item rung up'])->assertForbidden();
@@ -95,11 +95,11 @@ it('refuses the plain built-in Seller a sale revert', function () {
 });
 
 it('refuses a custom Seller-based role a sale revert in another shop', function () {
-    $shop = pcShop();
-    $other = pcShop();
-    $role = pcCustomRole('seller', [...Permissions::DEFAULTS['seller'], 'sales.revert']);
-    $seller = pcSeller($shop, $role);
-    $sale = pcSale($other, pcSeller($other)->id);
+    $shop = permChkShop();
+    $other = permChkShop();
+    $role = permChkCustomRole('seller', [...Permissions::DEFAULTS['seller'], 'sales.revert']);
+    $seller = permChkSeller($shop, $role);
+    $sale = permChkSale($other, permChkSeller($other)->id);
 
     Sanctum::actingAs($seller);
     // RLS hides the other shop's sale (404) or the own-shop rule refuses it (403): never reverted.
@@ -109,22 +109,22 @@ it('refuses a custom Seller-based role a sale revert in another shop', function 
 });
 
 it('refuses a custom Seller-based role without sales.record a sale', function () {
-    $shop = pcShop();
+    $shop = permChkShop();
     $keys = array_values(array_diff(Permissions::DEFAULTS['seller'], ['sales.record']));
-    $seller = pcSeller($shop, pcCustomRole('seller', $keys));
+    $seller = permChkSeller($shop, permChkCustomRole('seller', $keys));
 
     Sanctum::actingAs($seller);
     $this->postJson('/api/v1/sales', [])->assertForbidden();
 
     // The built-in Seller gets past authorization to validation.
     app('auth')->forgetGuards();
-    Sanctum::actingAs(pcSeller($shop));
+    Sanctum::actingAs(permChkSeller($shop));
     $this->postJson('/api/v1/sales', [])->assertUnprocessable();
 });
 
 // ── Product prices need products.set_prices ─────────────────────────────────
 
-function pcProduct(): int
+function permChkProduct(): int
 {
     return BusinessContext::run(1, function () {
         $category = DB::table('categories')->insertGetId(['name' => 'Perm Category '.uniqid(), 'created_at' => now(), 'updated_at' => now()]);
@@ -137,16 +137,16 @@ function pcProduct(): int
 }
 
 /** An admin-based user on a custom role holding products.manage but not products.set_prices. */
-function pcCatalogueEditor(): User
+function permChkCatalogueEditor(): User
 {
-    $role = pcCustomRole('admin', ['products.manage', 'categories.manage']);
+    $role = permChkCustomRole('admin', ['products.manage', 'categories.manage']);
 
     return User::factory()->admin()->create(['business_id' => 1, 'role_id' => $role->id]);
 }
 
 it('refuses price fields on a product update without products.set_prices', function () {
-    $product = pcProduct();
-    Sanctum::actingAs(pcCatalogueEditor());
+    $product = permChkProduct();
+    Sanctum::actingAs(permChkCatalogueEditor());
 
     foreach (['retail_price' => 999, 'wholesale_price' => 1, 'wholesale_threshold' => 3] as $field => $value) {
         $this->patchJson("/api/v1/products/{$product}", [$field => $value])
@@ -160,8 +160,8 @@ it('refuses price fields on a product update without products.set_prices', funct
 });
 
 it('lets products.manage without products.set_prices rename a product', function () {
-    $product = pcProduct();
-    Sanctum::actingAs(pcCatalogueEditor());
+    $product = permChkProduct();
+    Sanctum::actingAs(permChkCatalogueEditor());
 
     $this->patchJson("/api/v1/products/{$product}", ['name' => 'Renamed '.uniqid()])
         ->assertOk()
@@ -170,7 +170,7 @@ it('lets products.manage without products.set_prices rename a product', function
 
 it('refuses creating a product without products.set_prices (prices are required)', function () {
     $category = BusinessContext::run(1, fn () => DB::table('categories')->insertGetId(['name' => 'Perm Category '.uniqid(), 'created_at' => now(), 'updated_at' => now()]));
-    Sanctum::actingAs(pcCatalogueEditor());
+    Sanctum::actingAs(permChkCatalogueEditor());
 
     $this->postJson('/api/v1/products', [])
         ->assertForbidden()->assertJsonPath('permission', 'products.set_prices');
@@ -179,7 +179,7 @@ it('refuses creating a product without products.set_prices (prices are required)
 });
 
 it('lets the built-in Administrator set product prices', function () {
-    $product = pcProduct();
+    $product = permChkProduct();
     Sanctum::actingAs(User::factory()->admin()->create(['business_id' => 1]));
 
     $this->patchJson("/api/v1/products/{$product}", ['retail_price' => 175])
@@ -189,19 +189,19 @@ it('lets the built-in Administrator set product prices', function () {
 // ── Matrix blind spots, pinned at the policy level ──────────────────────────
 
 /** @return array<string, User> the three built-in base-role users in business 1 */
-function pcBuiltins(): array
+function permChkBuiltins(): array
 {
-    $shop = pcShop();
+    $shop = permChkShop();
 
     return [
         'admin' => User::factory()->admin()->create(['business_id' => 1]),
         'store_keeper' => User::factory()->storeKeeper()->create(['business_id' => 1, 'location_id' => null]),
-        'seller' => pcSeller($shop),
+        'seller' => permChkSeller($shop),
     ];
 }
 
 it('keeps BankPolicy delete for the admin only', function () {
-    $users = pcBuiltins();
+    $users = permChkBuiltins();
     $deposit = new \App\Models\BankDeposit;
 
     expect(\Illuminate\Support\Facades\Gate::forUser($users['admin'])->allows('delete', $deposit))->toBeTrue()
@@ -210,7 +210,7 @@ it('keeps BankPolicy delete for the admin only', function () {
 });
 
 it('keeps PurchasePolicy view for the admin and store keeper, not the seller', function () {
-    $users = pcBuiltins();
+    $users = permChkBuiltins();
     $purchase = new \App\Models\Purchase;
 
     expect(\Illuminate\Support\Facades\Gate::forUser($users['admin'])->allows('view', $purchase))->toBeTrue()
@@ -219,14 +219,14 @@ it('keeps PurchasePolicy view for the admin and store keeper, not the seller', f
 });
 
 it('keeps ProductPolicy delete for the admin only, and lets the admin reach DELETE products', function () {
-    $users = pcBuiltins();
+    $users = permChkBuiltins();
     $product = new \App\Models\Product;
 
     expect(\Illuminate\Support\Facades\Gate::forUser($users['admin'])->allows('delete', $product))->toBeTrue()
         ->and(\Illuminate\Support\Facades\Gate::forUser($users['store_keeper'])->allows('delete', $product))->toBeFalse()
         ->and(\Illuminate\Support\Facades\Gate::forUser($users['seller'])->allows('delete', $product))->toBeFalse();
 
-    $id = pcProduct();
+    $id = permChkProduct();
     Sanctum::actingAs($users['admin']);
     DB::beginTransaction();
     try {
@@ -238,7 +238,7 @@ it('keeps ProductPolicy delete for the admin only, and lets the admin reach DELE
 });
 
 it('lets the admin past the purchases-by-month check and refuses the others', function () {
-    $users = pcBuiltins();
+    $users = permChkBuiltins();
 
     expect($users['admin']->hasPermission('reports.insights'))->toBeTrue()
         ->and($users['store_keeper']->hasPermission('reports.insights'))->toBeFalse()
@@ -261,14 +261,14 @@ it('lets the admin past the purchases-by-month check and refuses the others', fu
 // ── No escalation through user management ───────────────────────────────────
 
 /** An admin-based user on a custom role with users.manage and the Seller defaults, without roles.manage. */
-function pcUserManager(): User
+function permChkUserManager(): User
 {
-    $role = pcCustomRole('admin', ['users.manage', ...Permissions::DEFAULTS['seller']]);
+    $role = permChkCustomRole('admin', ['users.manage', ...Permissions::DEFAULTS['seller']]);
 
     return User::factory()->admin()->create(['business_id' => 1, 'role_id' => $role->id]);
 }
 
-function pcNewUser(string $role, ?int $shop = null): array
+function permChkNewUser(string $role, ?int $shop = null): array
 {
     return [
         'name' => 'Perm User', 'email' => 'perm.'.uniqid().'@example.com', 'password' => 'password123',
@@ -277,26 +277,26 @@ function pcNewUser(string $role, ?int $shop = null): array
 }
 
 it('lets a user manager create a seller whose permissions they hold', function () {
-    $shop = pcShop();
-    Sanctum::actingAs(pcUserManager());
+    $shop = permChkShop();
+    Sanctum::actingAs(permChkUserManager());
 
-    $this->postJson('/api/v1/users', pcNewUser('seller', $shop))
+    $this->postJson('/api/v1/users', permChkNewUser('seller', $shop))
         ->assertCreated()->assertJsonPath('data.role', 'seller');
 });
 
 it('refuses a user manager without roles.manage creating an admin or a store keeper', function () {
-    Sanctum::actingAs(pcUserManager());
+    Sanctum::actingAs(permChkUserManager());
 
-    $this->postJson('/api/v1/users', pcNewUser('admin'))
+    $this->postJson('/api/v1/users', permChkNewUser('admin'))
         ->assertForbidden()->assertJsonPath('code', 'permission_denied');
-    $this->postJson('/api/v1/users', pcNewUser('store_keeper'))
+    $this->postJson('/api/v1/users', permChkNewUser('store_keeper'))
         ->assertForbidden()->assertJsonPath('code', 'permission_denied');
 });
 
 it('refuses a user manager promoting a seller to admin', function () {
-    $shop = pcShop();
-    $seller = pcSeller($shop);
-    Sanctum::actingAs(pcUserManager());
+    $shop = permChkShop();
+    $seller = permChkSeller($shop);
+    Sanctum::actingAs(permChkUserManager());
 
     $this->patchJson("/api/v1/users/{$seller->id}", ['role' => 'admin'])
         ->assertForbidden()->assertJsonPath('code', 'permission_denied');
@@ -309,7 +309,7 @@ it('refuses a user manager promoting a seller to admin', function () {
 it('refuses a user manager changing an Administrator (password, email, active flag)', function () {
     $admin = User::factory()->admin()->create(['business_id' => 1]);
     $hash = $admin->fresh()->password;
-    Sanctum::actingAs(pcUserManager());
+    Sanctum::actingAs(permChkUserManager());
 
     foreach ([['password' => 'newpassword123'], ['email' => 'taken.'.uniqid().'@example.com'], ['is_active' => false]] as $body) {
         $this->patchJson("/api/v1/users/{$admin->id}", $body)
@@ -322,12 +322,12 @@ it('lets the built-in Administrator create an admin and change another Administr
     $other = User::factory()->admin()->create(['business_id' => 1]);
     Sanctum::actingAs(User::factory()->admin()->create(['business_id' => 1]));
 
-    $this->postJson('/api/v1/users', pcNewUser('admin'))->assertCreated();
+    $this->postJson('/api/v1/users', permChkNewUser('admin'))->assertCreated();
     $this->patchJson("/api/v1/users/{$other->id}", ['name' => 'Other Admin'])->assertOk();
 });
 
 it('checks coverage with Permissions::covers and forBuiltinBase', function () {
-    $manager = pcUserManager();
+    $manager = permChkUserManager();
 
     expect(Permissions::covers($manager, Permissions::forBuiltinBase(1, 'seller')))->toBeTrue()
         ->and(Permissions::covers($manager, Permissions::forBuiltinBase(1, 'admin')))->toBeFalse()
