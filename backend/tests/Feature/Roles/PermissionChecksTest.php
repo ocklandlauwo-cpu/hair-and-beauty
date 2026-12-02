@@ -334,3 +334,116 @@ it('checks coverage with Permissions::covers and forBuiltinBase', function () {
         ->and(Permissions::forBuiltinBase(1, 'admin'))->toBe(Permissions::keys())
         ->and(Permissions::missing($manager, ['users.manage', 'roles.manage']))->toBe(['roles.manage']);
 });
+
+// ── Fix round 1: discounts, price overrides, purchases, P&L, unchanged role ─
+
+/** A shop with a stocked product (retail 12000, wholesale 8000 from 12 units, cost 6000). */
+function permChkStockedProduct(int $shop, int $sellerId): int
+{
+    return BusinessContext::run(1, function () use ($shop, $sellerId) {
+        $category = DB::table('categories')->insertGetId(['name' => 'Perm Category '.uniqid(), 'created_at' => now(), 'updated_at' => now()]);
+        $product = DB::table('products')->insertGetId([
+            'category_id' => $category, 'name' => 'Perm Product '.uniqid(),
+            'wholesale_price' => 8000, 'retail_price' => 12000, 'wholesale_threshold' => 12, 'latest_cost' => 6000,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('stock_movements')->insert([
+            'product_id' => $product, 'location_id' => $shop, 'movement_type' => 'distribution_in', 'quantity' => 50,
+            'reference_type' => 'distribution', 'reference_id' => 1, 'unit_cost' => 6000, 'performed_by' => $sellerId, 'created_at' => now(),
+        ]);
+
+        return $product;
+    });
+}
+
+function permChkSaleBody(int $product, int $quantity, array $extra = [], array $item = []): array
+{
+    return [
+        'payment_method' => 'cash', 'sale_date' => now()->toDateString(),
+        'items' => [['product_id' => $product, 'quantity' => $quantity, ...$item]],
+        ...$extra,
+    ];
+}
+
+it('refuses a discount to a custom Seller-based role without sales.discount, but lets it sell', function () {
+    $shop = permChkShop();
+    $seller = permChkSeller($shop, permChkCustomRole('seller', array_values(array_diff(Permissions::DEFAULTS['seller'], ['sales.discount']))));
+    $product = permChkStockedProduct($shop, $seller->id);
+    Sanctum::actingAs($seller);
+
+    $this->postJson('/api/v1/sales', permChkSaleBody($product, 2, ['discount_amount' => 500]))
+        ->assertForbidden()->assertJsonPath('code', 'permission_denied')->assertJsonPath('permission', 'sales.discount');
+    $this->postJson('/api/v1/sales', permChkSaleBody($product, 2, ['discount_amount' => 0]))
+        ->assertCreated()->assertJsonPath('data.total_amount', '24000.00');
+});
+
+it('lets the built-in Seller give a discount and override a price', function () {
+    $shop = permChkShop();
+    $seller = permChkSeller($shop);
+    $product = permChkStockedProduct($shop, $seller->id);
+    Sanctum::actingAs($seller);
+
+    $this->postJson('/api/v1/sales', permChkSaleBody($product, 2, ['discount_amount' => 500], ['unit_price' => 11000]))
+        ->assertCreated()->assertJsonPath('data.total_amount', '21500.00');
+});
+
+it('refuses a changed unit price to a custom Seller-based role without sales.price_override', function () {
+    $shop = permChkShop();
+    $seller = permChkSeller($shop, permChkCustomRole('seller', array_values(array_diff(Permissions::DEFAULTS['seller'], ['sales.price_override']))));
+    $product = permChkStockedProduct($shop, $seller->id);
+    Sanctum::actingAs($seller);
+
+    $this->postJson('/api/v1/sales', permChkSaleBody($product, 2, [], ['unit_price' => 11000]))
+        ->assertForbidden()->assertJsonPath('permission', 'sales.price_override');
+    // 12 units reach the wholesale tier: the retail price is a change there.
+    $this->postJson('/api/v1/sales', permChkSaleBody($product, 12, [], ['unit_price' => 12000]))
+        ->assertForbidden()->assertJsonPath('permission', 'sales.price_override');
+
+    // The tier price itself is not an override.
+    $this->postJson('/api/v1/sales', permChkSaleBody($product, 2, [], ['unit_price' => 12000]))
+        ->assertCreated()->assertJsonPath('data.total_amount', '24000.00');
+    $this->postJson('/api/v1/sales', permChkSaleBody($product, 12, [], ['unit_price' => '8000.00']))
+        ->assertCreated()->assertJsonPath('data.total_amount', '96000.00');
+});
+
+it('refuses store and shop purchases to a custom admin-based role without purchases.record', function () {
+    $shop = permChkShop();
+    $product = permChkProduct();
+    $body = fn (?int $location) => [
+        'location_id' => $location, 'purchase_date' => now()->toDateString(),
+        'items' => [['product_id' => $product, 'quantity' => 1, 'unit_cost' => 50]],
+    ];
+
+    Sanctum::actingAs(User::factory()->admin()->create(['business_id' => 1, 'role_id' => permChkCustomRole('admin', ['products.manage'])->id]));
+    $this->postJson('/api/v1/purchases', $body(null))->assertForbidden();
+    $this->postJson('/api/v1/purchases', $body($shop))->assertForbidden();
+
+    // With purchases.record the same custom role receives into the shop (admin is in direct_purchase_roles).
+    app('auth')->forgetGuards();
+    Sanctum::actingAs(User::factory()->admin()->create(['business_id' => 1, 'role_id' => permChkCustomRole('admin', ['purchases.record'])->id]));
+    $this->postJson('/api/v1/purchases', $body($shop))->assertCreated()->assertJsonPath('data.location_id', $shop);
+});
+
+it('refuses P&L to a custom role without reports.pnl', function () {
+    $shop = permChkShop();
+    $without = permChkSeller($shop, permChkCustomRole('seller', array_values(array_diff(Permissions::DEFAULTS['seller'], ['reports.pnl']))));
+
+    Sanctum::actingAs($without);
+    $this->getJson('/api/v1/reports/pnl')->assertForbidden()->assertJsonPath('permission', 'reports.pnl');
+
+    app('auth')->forgetGuards();
+    Sanctum::actingAs(permChkSeller($shop));
+    $this->getJson('/api/v1/reports/pnl')->assertOk();
+});
+
+it('does not treat resending a user\'s current role as a role change', function () {
+    $shop = permChkShop();
+    // The target is on a narrow custom Seller-based role; the manager covers it but not the built-in Seller.
+    $target = permChkSeller($shop, permChkCustomRole('seller', ['sales.record']));
+    $manager = User::factory()->admin()->create(['business_id' => 1, 'role_id' => permChkCustomRole('admin', ['users.manage', 'sales.record'])->id]);
+    Sanctum::actingAs($manager);
+
+    $this->patchJson("/api/v1/users/{$target->id}", ['name' => 'Same Role', 'role' => 'seller'])->assertOk();
+    $this->patchJson("/api/v1/users/{$target->id}", ['role' => 'store_keeper'])
+        ->assertForbidden()->assertJsonPath('code', 'permission_denied');
+});

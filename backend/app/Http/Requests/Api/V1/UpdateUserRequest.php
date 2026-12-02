@@ -25,7 +25,8 @@ class UpdateUserRequest extends FormRequest
         if ($target instanceof User) {
             $this->assertCoversUser($target);
         }
-        if ($this->has('role')) {
+        // Only a real role change: resending the user's current role is not an escalation.
+        if ($this->has('role') && (! $target instanceof User || $this->input('role') !== $target->role)) {
             $this->assertCoversBase($this->input('role'));
         }
 
