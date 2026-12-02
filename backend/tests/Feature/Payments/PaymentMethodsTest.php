@@ -179,19 +179,43 @@ it('validates name (required, max 60, unique ignoring case), type and code on cr
 
 it('edits name, type, order and on/off but never the code', function () {
     pmAs($this->admin);
-    $tigo = pmMethod('tigo');
+    $m = pmAddMethod('pm_tigo2', 'PM Tigo Two', 'mobile_money'); // brand new, never used
 
-    $this->putJson("/api/v1/payment-methods/{$tigo->id}", [
-        'name' => 'Mixx by Yas', 'type' => 'bank', 'sort_order' => 7, 'is_active' => '0', 'code' => 'tigo',
+    $this->putJson("/api/v1/payment-methods/{$m->id}", [
+        'name' => 'Mixx by Yas', 'type' => 'bank', 'sort_order' => 7, 'is_active' => '0', 'code' => 'pm_tigo2',
     ])->assertOk()->assertJson(['data' => [
-        'id' => $tigo->id, 'code' => 'tigo', 'name' => 'Mixx by Yas', 'type' => 'bank', 'is_active' => false, 'sort_order' => 7,
+        'id' => $m->id, 'code' => 'pm_tigo2', 'name' => 'Mixx by Yas', 'type' => 'bank', 'is_active' => false, 'sort_order' => 7,
     ]]);
 
-    $this->putJson("/api/v1/payment-methods/{$tigo->id}", ['code' => 'mixx'])->assertJsonValidationErrors('code');
-    $this->putJson("/api/v1/payment-methods/{$tigo->id}", ['name' => 'AIRTEL'])->assertJsonValidationErrors('name');
-    $this->putJson("/api/v1/payment-methods/{$tigo->id}", ['name' => 'MIXX BY YAS'])->assertOk(); // its own name, new case
-    $this->putJson("/api/v1/payment-methods/{$tigo->id}", ['type' => 'crypto'])->assertJsonValidationErrors('type');
-    expect(pmMethod('tigo')->code)->toBe('tigo');
+    $this->putJson("/api/v1/payment-methods/{$m->id}", ['code' => 'mixx'])->assertJsonValidationErrors('code');
+    $this->putJson("/api/v1/payment-methods/{$m->id}", ['name' => 'AIRTEL'])->assertJsonValidationErrors('name');
+    $this->putJson("/api/v1/payment-methods/{$m->id}", ['name' => 'MIXX BY YAS'])->assertOk(); // its own name, new case
+    $this->putJson("/api/v1/payment-methods/{$m->id}", ['type' => 'crypto'])->assertJsonValidationErrors('type');
+    expect(pmMethod('pm_tigo2')->code)->toBe('pm_tigo2');
+});
+
+it("refuses a type change once the method has a sale or a deposit; other fields stay editable", function () {
+    pmAs($this->admin);
+    $sold = pmAddMethod('pm_sold', 'PM Sold', 'mobile_money');
+    $deposited = pmAddMethod('pm_dep', 'PM Dep', 'bank');
+    $fresh = pmAddMethod('pm_fresh', 'PM Fresh', 'mobile_money');
+    pmSale($this->shop, $this->seller->id, 'pm_sold', 100, $this->day);
+    BusinessContext::run(1, fn () => DB::table('bank_deposits')->insert([
+        'location_id' => $this->shop, 'deposit_date' => $this->day, 'channel' => 'pm_dep', 'amount' => 10,
+        'verified_by' => $this->admin->id, 'verified_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+    ]));
+
+    $this->putJson("/api/v1/payment-methods/{$sold->id}", ['type' => 'bank'])
+        ->assertStatus(422)->assertJsonPath('code', 'payment_method_in_use');
+    $this->putJson("/api/v1/payment-methods/{$deposited->id}", ['type' => 'mobile_money', 'name' => 'PM Dep 2'])
+        ->assertStatus(422)->assertJsonPath('code', 'payment_method_in_use');
+    expect(pmMethod('pm_sold')->type)->toBe('mobile_money')->and(pmMethod('pm_dep')->name)->toBe('PM Dep');
+
+    // Same type re-sent, and name / order / on-off, are fine on a used method
+    $this->putJson("/api/v1/payment-methods/{$sold->id}", ['type' => 'mobile_money', 'name' => 'PM Sold 2', 'sort_order' => 3, 'is_active' => false])
+        ->assertOk()->assertJsonPath('data.name', 'PM Sold 2')->assertJsonPath('data.is_active', false);
+    // A brand-new unused method may change type
+    $this->putJson("/api/v1/payment-methods/{$fresh->id}", ['type' => 'bank'])->assertOk()->assertJsonPath('data.type', 'bank');
 });
 
 it("refuses to switch off the business's last active method", function () {
@@ -312,6 +336,17 @@ it('keeps the pre-Project 4 report keys: cash and nmb by code, mobile as the mob
         ->assertJsonPath('data.0.nmb', '2000.00')
         ->assertJsonPath('data.0.mobile', '1000.00')
         ->assertJsonPath('data.0.total', '8000.00');
+
+    // deposits.nmb and deposits.cash are always there for the old UI, even with nmb off and unused
+    pmSetMethod('nmb', ['is_active' => false]);
+    $quiet = today()->subDays(4)->toDateString();
+    pmSale($this->shop, $this->seller->id, 'pm_crdb', 50, $quiet);
+    $r = pmReport($this, $this->shop, $quiet)
+        ->assertJsonPath('data.0.deposits.nmb', null)
+        ->assertJsonPath('data.0.deposits.cash', null)
+        ->assertJsonPath('data.0.nmb', '0.00');
+    expect(array_keys($r->json('data.0.deposits')))->toContain('nmb', 'cash', 'mobile', 'saloon');
+    expect(array_column($r->json('meta.payment_methods'), 'code'))->not->toContain('nmb');
 });
 
 // ── Sales Report (GET /reports/sales) ───────────────────────────────────────────

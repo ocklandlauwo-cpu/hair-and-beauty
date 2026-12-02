@@ -55,6 +55,15 @@ class PaymentMethodController extends Controller
         unset($data['code']);
 
         $refused = $this->saving(function () use ($paymentMethod, $data) {
+            // The type decides which deposit channel a method's sales go to ('mobile' vs its own
+            // code); changing it once used would let the same sales be deposited twice.
+            if (array_key_exists('type', $data) && $data['type'] !== $paymentMethod->type && $this->inUse($paymentMethod)) {
+                return response()->json([
+                    'code' => 'payment_method_in_use',
+                    'message' => "This payment method already has sales or deposits, so its type can't be changed. Its name, order and on/off can.",
+                ], 422);
+            }
+
             if (($data['is_active'] ?? true) === false && $paymentMethod->is_active) {
                 // Locked so two concurrent switch-offs can't leave the business with none.
                 $active = PaymentMethod::active()->lockForUpdate()->pluck('id');
@@ -72,6 +81,13 @@ class PaymentMethodController extends Controller
         });
 
         return $refused ?? response()->json(['data' => $paymentMethod->fresh()->payload()]);
+    }
+
+    /** Whether any sale (reverted or not) or any deposit of the business uses the method's code. */
+    private function inUse(PaymentMethod $method): bool
+    {
+        return DB::table('sales')->where('business_id', $method->business_id)->where('payment_method', $method->code)->exists()
+            || DB::table('bank_deposits')->where('business_id', $method->business_id)->where('channel', $method->code)->exists();
     }
 
     /** is_active as a real bool ("0", 0, "false" are accepted by the boolean rule). */

@@ -204,6 +204,12 @@ class BankController extends Controller
     {
         $perMethod = array_filter($columns, fn ($c) => in_array($c['type'], BankDeposit::PER_METHOD_TYPES, true));
         $channels = array_values(array_map(fn ($c) => ['channel' => $c['code'], 'name' => $c['name']], $perMethod));
+        // The pre-Project 4 UI reads deposits.nmb and deposits.cash: always present (null when unused).
+        foreach (BankDeposit::LEGACY_REPORT_CHANNELS as $legacy) {
+            if (! in_array($legacy, array_column($channels, 'channel'), true)) {
+                $channels[] = ['channel' => $legacy, 'name' => $methods->get($legacy)?->name ?? $legacy];
+            }
+        }
         $channels[] = ['channel' => BankDeposit::MOBILE_CHANNEL, 'name' => BankDeposit::MOBILE_LABEL];
         $channels[] = ['channel' => BankDeposit::SALOON_CHANNEL, 'name' => 'Saloon'];
 

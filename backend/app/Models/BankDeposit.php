@@ -27,6 +27,9 @@ class BankDeposit extends Model
     /** Method types deposited per method code; mobile_money goes through MOBILE_CHANNEL. */
     public const PER_METHOD_TYPES = ['bank', 'cash'];
 
+    /** Deposit keys the pre-Project 4 Sales Report UI reads; the report always includes them. */
+    public const LEGACY_REPORT_CHANNELS = ['nmb', 'cash'];
+
     protected $fillable = ['location_id', 'deposit_date', 'channel', 'amount', 'slip_reference', 'verified_by', 'verified_at'];
 
     protected function casts(): array
