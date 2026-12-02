@@ -43,6 +43,10 @@ class MeController extends Controller
         ] + ['business' => $business ? [
             'id' => $business->id,
             'name' => $business->name,
+            // Project 4: the name and logo the app header shows (display_name falls back to name).
+            'display_name' => $business->displayName(),
+            'logo_url' => $business->logoUrl(),
+            'default_wholesale_threshold' => $business->defaultWholesaleThreshold(),
             'access' => AccessStatus::for($business)->toArray(),
             'entitlements' => Entitlements::for($business)->toArray(),
         ] : null];

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -39,7 +40,8 @@ use Laravel\Sanctum\Sanctum;
  * gate would show in the response code and is asserted absent.
  *
  * Skipped (not business routes): GET ping, POST auth/login, POST auth/logout, GET auth/me,
- * POST auth/impersonation/end, and every platform/* (super admin) route.
+ * POST auth/impersonation/end, GET public/businesses/{slug} (branded login, no auth), and every
+ * platform/* (super admin) route.
  */
 
 const MATRIX_ROLES = ['admin', 'store_keeper', 'seller'];
@@ -50,6 +52,7 @@ function matrixExpected(): array
     return [
         'DELETE asked-products/{asked_product}' => ['allowed', 'refused', 'refused'],
         'DELETE bank-deposits/{bankDeposit}' => ['allowed', 'allowed', 'allowed'],
+        'DELETE business/logo' => ['allowed', 'refused', 'refused'],
         'DELETE clients/{client}' => ['allowed', 'refused', 'refused'],
         'DELETE news/{news}' => ['allowed', 'refused', 'refused'],
         'DELETE products/{product}' => ['allowed', 'refused', 'refused'],
@@ -122,6 +125,7 @@ function matrixExpected(): array
         'POST attendance' => ['allowed', 'allowed', 'allowed'],
         'POST bank-deposits' => ['allowed', 'refused', 'refused'],
         'POST bank-withdrawals' => ['allowed', 'refused', 'refused'],
+        'POST business/logo' => ['allowed', 'refused', 'refused'],
         'POST categories' => ['allowed', 'refused', 'refused'],
         'POST clients' => ['allowed', 'refused', 'allowed'],
         'POST distributions' => ['allowed', 'allowed', 'refused'],
@@ -206,7 +210,7 @@ function matrixPinBusiness(): void
         'plan_id' => Plan::where('code', 'professional')->value('id'),
         'modules' => json_encode(Business::MODULES),
         'trial_ends_at' => now()->addDays(30)->toDateString(),
-        'settings' => DB::raw("COALESCE(settings, '{}'::jsonb) - 'direct_purchase_roles'"),
+        'settings' => DB::raw("COALESCE(settings, '{}'::jsonb) - 'direct_purchase_roles' - 'logo_path'"),
     ]);
 }
 
@@ -348,12 +352,13 @@ it('covers every business route, and only business routes', function () {
     expect($frozen)->toBe($routes);
 
     $skipped = array_values(array_filter(matrixSkippedRoutes(), fn ($r) => ! str_contains($r, ' platform/')));
-    expect($skipped)->toBe(['GET auth/me', 'GET ping', 'POST auth/impersonation/end', 'POST auth/login', 'POST auth/logout']);
+    expect($skipped)->toBe(['GET auth/me', 'GET ping', 'GET public/businesses/{slug}', 'POST auth/impersonation/end', 'POST auth/login', 'POST auth/logout']);
 });
 
 it('refuses and allows each base role exactly as today', function () {
     Mail::fake();
     Notification::fake();
+    Storage::fake('public');
     matrixPinBusiness();
     $f = matrixFixtures();
 

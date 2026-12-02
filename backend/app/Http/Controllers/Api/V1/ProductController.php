@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreProductRequest;
 use App\Http\Requests\Api\V1\UpdateProductRequest;
+use App\Models\Business;
 use App\Models\Product;
+use App\Support\BusinessContext;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -47,7 +49,14 @@ class ProductController extends Controller
         $product = DB::transaction(function () use ($request) {
             Entitlements::forUser($request->user())->lockAndAssertCanAdd('products');
 
-            return Product::create($request->validated());
+            $data = $request->validated();
+            // Not sent (or null): the business's default threshold (settings, else 12).
+            if (! isset($data['wholesale_threshold'])) {
+                $data['wholesale_threshold'] = Business::find(BusinessContext::id())?->defaultWholesaleThreshold()
+                    ?? Business::DEFAULT_WHOLESALE_THRESHOLD;
+            }
+
+            return Product::create($data);
         });
 
         return response()->json(['data' => $product->fresh()->only(self::FIELDS)], 201);

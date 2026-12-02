@@ -27,12 +27,14 @@ use App\Http\Controllers\Api\V1\PaymentMethodController;
 use App\Http\Controllers\Api\V1\PnlController;
 use App\Http\Controllers\Api\V1\Platform\BusinessController;
 use App\Http\Controllers\Api\V1\Platform\BusinessLocationController;
+use App\Http\Controllers\Api\V1\Platform\BusinessLogoController;
 use App\Http\Controllers\Api\V1\Platform\ImpersonationController;
 use App\Http\Controllers\Api\V1\Platform\PlanController;
 use App\Http\Controllers\Api\V1\Platform\RevenueController;
 use App\Http\Controllers\Api\V1\Platform\SubscriptionEntryController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\ProviderController;
+use App\Http\Controllers\Api\V1\PublicBusinessController;
 use App\Http\Controllers\Api\V1\PurchaseController;
 use App\Http\Controllers\Api\V1\PurchaseCorrectionController;
 use App\Http\Controllers\Api\V1\ReconciliationController;
@@ -64,6 +66,11 @@ Route::prefix('v1')->name('v1.')->group(function () {
         });
     });
 
+    // Branded login page (Project 4): a business's name and logo by slug. No auth, no business context.
+    Route::get('/public/businesses/{slug}', PublicBusinessController::class)
+        ->middleware('throttle:30,1')
+        ->name('public.businesses.show');
+
     Route::middleware(['auth:sanctum', 'super-admin'])->prefix('platform')->name('platform.')->group(function () {
         Route::get('/businesses', [BusinessController::class, 'index'])->name('businesses.index');
         Route::post('/businesses', [BusinessController::class, 'store'])->name('businesses.store');
@@ -71,6 +78,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::put('/businesses/{business}', [BusinessController::class, 'update'])->whereNumber('business')->name('businesses.update');
         Route::patch('/businesses/{business}/active', [BusinessController::class, 'setActive'])->whereNumber('business')->name('businesses.active');
         Route::patch('/businesses/{business}/modules', [BusinessController::class, 'setModules'])->whereNumber('business')->name('businesses.modules');
+        Route::post('/businesses/{business}/logo', [BusinessLogoController::class, 'store'])->whereNumber('business')->name('businesses.logo.store');
+        Route::delete('/businesses/{business}/logo', [BusinessLogoController::class, 'destroy'])->whereNumber('business')->name('businesses.logo.destroy');
         Route::post('/businesses/{business}/locations', [BusinessLocationController::class, 'store'])->whereNumber('business')->name('businesses.locations.store');
         Route::patch('/businesses/{business}/locations/{location}', [BusinessLocationController::class, 'update'])->whereNumber(['business', 'location'])->name('businesses.locations.update');
         Route::post('/businesses/{business}/impersonate', [ImpersonationController::class, 'store'])->whereNumber('business')->name('businesses.impersonate');
@@ -104,6 +113,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('/locations', [LocationController::class, 'store'])->name('locations.store');
         Route::get('/business/subscription', [BusinessSubscriptionController::class, 'show'])->name('business.subscription');
         Route::put('/business/settings', [BusinessSettingsController::class, 'update'])->name('business.settings.update');
+        Route::post('/business/logo', [BusinessSettingsController::class, 'storeLogo'])->name('business.logo.store');
+        Route::delete('/business/logo', [BusinessSettingsController::class, 'destroyLogo'])->name('business.logo.destroy');
         Route::patch('/locations/{location}', [LocationController::class, 'update'])->name('locations.update');
         Route::get('/purchases/forecast', [PurchaseController::class, 'forecast'])->middleware('feature:purchase_forecast')->name('purchases.forecast');
         Route::apiResource('/purchases', PurchaseController::class)->only(['index', 'show']);
