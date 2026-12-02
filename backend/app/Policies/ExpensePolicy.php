@@ -13,6 +13,6 @@ class ExpensePolicy
 
     public function create(User $user): bool
     {
-        return in_array($user->role, ['admin', 'store_keeper', 'seller']);
+        return $user->hasPermission('expenses.record');
     }
 }

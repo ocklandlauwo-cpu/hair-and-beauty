@@ -11,7 +11,7 @@ class ChartController extends Controller
 {
     public function salesByLocation(Request $request): JsonResponse
     {
-        abort_unless($request->user()?->role === 'admin', 403);
+        abort_unless((bool) $request->user()?->hasPermission('reports.insights'), 403);
 
         $from = $request->input('from', now()->startOfMonth()->toDateString());
         $to   = $request->input('to',   now()->toDateString());
@@ -40,7 +40,7 @@ class ChartController extends Controller
 
     public function profitByLocation(Request $request): JsonResponse
     {
-        abort_unless($request->user()?->role === 'admin', 403);
+        abort_unless((bool) $request->user()?->hasPermission('reports.insights'), 403);
 
         $from = $request->input('from', now()->startOfMonth()->toDateString());
         $to   = $request->input('to',   now()->toDateString());
@@ -86,7 +86,7 @@ class ChartController extends Controller
 
     public function purchasesByMonth(Request $request): JsonResponse
     {
-        abort_unless($request->user()?->role === 'admin', 403);
+        abort_unless((bool) $request->user()?->hasPermission('reports.insights'), 403);
 
         $from = $request->input('from', now()->subYear()->startOfMonth()->toDateString());
         $to   = $request->input('to',   now()->toDateString());

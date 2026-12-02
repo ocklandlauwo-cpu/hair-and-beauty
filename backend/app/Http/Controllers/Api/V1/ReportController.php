@@ -13,7 +13,7 @@ class ReportController extends Controller
 
     public function weekly(Request $request): Response
     {
-        if (! in_array($request->user()->role, ['admin', 'store_keeper'])) {
+        if (! $request->user()->hasPermission('reports.download')) {
             abort(403);
         }
 
@@ -25,7 +25,7 @@ class ReportController extends Controller
 
     public function monthly(Request $request): Response
     {
-        if (! in_array($request->user()->role, ['admin', 'store_keeper'])) {
+        if (! $request->user()->hasPermission('reports.download')) {
             abort(403);
         }
 

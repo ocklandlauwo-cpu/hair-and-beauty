@@ -11,7 +11,7 @@ class TopClientsController extends Controller
 {
     public function __invoke(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->role === 'admin', 403);
+        abort_unless((bool) auth()->user()?->hasPermission('reports.insights'), 403);
 
         $period = $request->input('period', 'all');
 

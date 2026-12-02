@@ -16,7 +16,7 @@ class BankController extends Controller
     /** Daily sales per shop with payment-method split and per-channel deposit status. */
     public function salesReport(Request $request): JsonResponse
     {
-        $this->authorize('viewAny', BankDeposit::class);
+        $this->authorize('viewSalesReport', BankDeposit::class);
         $validated = $request->validate([
             'from'        => ['required', 'date'],
             'to'          => ['required', 'date', 'after_or_equal:from'],

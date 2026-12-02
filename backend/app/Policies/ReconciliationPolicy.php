@@ -13,6 +13,7 @@ class ReconciliationPolicy
 
     public function create(User $user): bool
     {
-        return $user->role === 'seller';
+        // Data scope: a reconciliation is for the seller's own shop (seller base role).
+        return $user->hasPermission('reconciliations.submit') && $user->role === 'seller';
     }
 }

@@ -93,7 +93,7 @@ class StockController extends Controller
 
     public function slow(): JsonResponse
     {
-        abort_unless(auth()->user()?->role === 'admin', 403);
+        abort_unless((bool) auth()->user()?->hasPermission('reports.insights'), 403);
 
         $rows = DB::select("
             WITH last_sale AS (

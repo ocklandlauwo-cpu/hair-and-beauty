@@ -14,7 +14,7 @@ class VerifyReconciliationController extends Controller
 
     public function __invoke(Request $request, Reconciliation $reconciliation): JsonResponse
     {
-        if ($request->user()->role !== 'admin') {
+        if (! $request->user()->hasPermission('reconciliations.verify')) {
             abort(403, 'Only admins can verify reconciliations.');
         }
 
