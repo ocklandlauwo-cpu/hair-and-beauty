@@ -14,24 +14,23 @@ use Illuminate\Validation\Validator;
 /**
  * A purchase is received into the business's store or one of its active shops (location_id).
  *
- * - Store: needs the distribution module; admin and store keeper only.
- * - Shop: roles in the business setting direct_purchase_roles; a seller only into their own shop.
+ * - Store: needs the distribution module and purchases.record (admin and store keeper bases).
+ * - Shop: purchases.record, or a base role in the business setting direct_purchase_roles (kept by
+ *   base role, Project 3); a seller only into their own shop (data scope).
  * - No location_id: the store when distribution is ticked, otherwise location_id is required.
  */
 class StorePurchaseRequest extends FormRequest
 {
     use IgnoresExpiryWithoutModule;
 
-    private const STORE_ROLES = ['admin', 'store_keeper'];
-
     private ?Location $receivingLocation = null;
 
     public function authorize(): bool
     {
-        $role = $this->user()->role;
+        $user = $this->user();
 
-        return in_array($role, self::STORE_ROLES, true)
-            || in_array($role, Entitlements::forUser($this->user())?->directPurchaseRoles() ?? [], true);
+        return $user->hasPermission('purchases.record')
+            || in_array($user->role, Entitlements::forUser($user)?->directPurchaseRoles() ?? [], true);
     }
 
     public function rules(): array
@@ -94,7 +93,7 @@ class StorePurchaseRequest extends FormRequest
                 throw ValidationException::withMessages(['location_id' => 'Choose the shop to receive this purchase into.']);
             }
             // The default is the store; refused before the lookup, which a seller's RLS would hide.
-            $this->denyUnless(in_array($user->role, self::STORE_ROLES, true));
+            $this->denyUnless($user->hasPermission('purchases.record'));
             $location = Location::where('type', 'store')->orderBy('id')->first()
                 ?? throw ValidationException::withMessages(['location_id' => 'This business has no store; choose a shop to receive this purchase into.']);
         } else {
@@ -109,7 +108,7 @@ class StorePurchaseRequest extends FormRequest
 
         if ($location->type === 'store') {
             $entitlements->assertModule('distribution');
-            $this->denyUnless(in_array($user->role, self::STORE_ROLES, true));
+            $this->denyUnless($user->hasPermission('purchases.record'));
         } else {
             $this->denyUnless(in_array($user->role, $entitlements->directPurchaseRoles(), true));
             $this->denyUnless($user->role !== 'seller' || $location->id === (int) $user->location_id);

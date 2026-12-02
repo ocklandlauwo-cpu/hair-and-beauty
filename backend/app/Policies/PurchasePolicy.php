@@ -8,16 +8,16 @@ class PurchasePolicy
 {
     public function viewAny(User $user): bool
     {
-        return in_array($user->role, ['admin', 'store_keeper']);
+        return $user->hasPermission('purchases.view');
     }
 
     public function view(User $user): bool
     {
-        return in_array($user->role, ['admin', 'store_keeper']);
+        return $user->hasPermission('purchases.view');
     }
 
     public function create(User $user): bool
     {
-        return in_array($user->role, ['admin', 'store_keeper']);
+        return $user->hasPermission('purchases.record');
     }
 }

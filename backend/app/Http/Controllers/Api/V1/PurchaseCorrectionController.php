@@ -68,7 +68,7 @@ class PurchaseCorrectionController extends Controller
     /** The correction history of a purchase, oldest first. A deleted purchase's history stays readable. */
     public function adjustments(Request $request, int $purchase): JsonResponse
     {
-        abort_unless($request->user()->role === 'admin', 403);
+        abort_unless($request->user()->hasPermission('purchases.correct'), 403);
         $purchase = Purchase::findOrFail($purchase);
 
         $adjustments = PurchaseAdjustment::with('performedBy:id,name')
@@ -123,7 +123,7 @@ class PurchaseCorrectionController extends Controller
 
     public function availability(Request $request, int $purchase, int $item): JsonResponse
     {
-        abort_unless($request->user()->role === 'admin', 403);
+        abort_unless($request->user()->hasPermission('purchases.correct'), 403);
         $request->validate(['remove' => ['required', 'integer', 'min:1']]);
 
         return response()->json(['data' => $this->corrections->availability($this->line($purchase, $item), $request->integer('remove'))]);

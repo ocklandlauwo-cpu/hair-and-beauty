@@ -8,7 +8,10 @@ class ConfirmDistributionRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->role === 'seller';
+        $user = $this->user();
+
+        // Data scope: only a shop's seller (seller base role, tied to a shop) receives into it.
+        return $user->hasPermission('distributions.confirm') && $user->role === 'seller';
     }
 
     public function rules(): array

@@ -4,12 +4,12 @@ namespace App\Http\Requests\Api\V1\Purchases;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-/** Purchase corrections are admin only and always carry a reason. */
+/** Purchase corrections need purchases.correct and always carry a reason. */
 abstract class PurchaseCorrectionRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->role === 'admin';
+        return (bool) $this->user()?->hasPermission('purchases.correct');
     }
 
     protected function reasonRules(): array

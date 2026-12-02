@@ -9,7 +9,7 @@ class StoreDistributionRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return in_array($this->user()->role, ['admin', 'store_keeper']);
+        return $this->user()->hasPermission('distributions.create');
     }
 
     public function rules(): array

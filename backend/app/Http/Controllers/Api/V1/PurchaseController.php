@@ -17,11 +17,11 @@ use Illuminate\Support\Facades\DB;
 
 class PurchaseController extends Controller
 {
-    /** Purchases deleted by a correction are left out unless an admin asks for them (?include_deleted=1). */
+    /** Purchases deleted by a correction are left out unless a purchases.correct holder asks for them (?include_deleted=1). */
     public function index(Request $request): JsonResponse
     {
         $this->authorize('viewAny', Purchase::class);
-        $includeDeleted = $request->boolean('include_deleted') && $request->user()->role === 'admin';
+        $includeDeleted = $request->boolean('include_deleted') && $request->user()->hasPermission('purchases.correct');
 
         $purchases = Purchase::with('items')
             ->when(! $includeDeleted, fn ($q) => $q->notDeleted())
@@ -99,11 +99,11 @@ class PurchaseController extends Controller
         return response()->json(['data' => $rows]);
     }
 
-    /** A deleted purchase stays readable for admins only. */
+    /** A deleted purchase stays readable for purchases.correct holders only. */
     public function show(Request $request, Purchase $purchase): JsonResponse
     {
         $this->authorize('view', $purchase);
-        abort_if($purchase->deleted_at !== null && $request->user()->role !== 'admin', 404);
+        abort_if($purchase->deleted_at !== null && ! $request->user()->hasPermission('purchases.correct'), 404);
         $purchase->load('items.product');
 
         return response()->json(['data' => array_merge(

@@ -132,7 +132,7 @@ class StockController extends Controller
 
     public function adjust(Request $request): JsonResponse
     {
-        abort_unless($request->user()?->role === 'admin', 403);
+        abort_unless((bool) $request->user()?->hasPermission('stock.adjust'), 403);
 
         $data = $request->validate([
             'product_id'   => ['required', 'integer', 'exists:products,id'],
