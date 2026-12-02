@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
 {
-    /** A bcrypt hash checked when no user matches a branded login, so the miss costs the same time. */
+    /** A bcrypt hash checked when no user matches, so a miss costs the same time as a wrong password. */
     private const DUMMY_HASH = '$2y$12$jxAjJSaUhKLsjfNdWPF7jO4AjZCtEB74OAfQgG1NfHpcruEK0/lye';
 
     public function __invoke(Request $request): JsonResponse
@@ -38,7 +38,7 @@ class LoginController extends Controller
             ? $query->whereRaw('lower(email) = ?', [mb_strtolower($login)])->first()
             : $query->where('phone', PhoneNumber::normalize($login))->first();
 
-        if ($branded && ! $user) {
+        if (! $user) {
             Hash::check($validated['password'], self::DUMMY_HASH);
         }
 

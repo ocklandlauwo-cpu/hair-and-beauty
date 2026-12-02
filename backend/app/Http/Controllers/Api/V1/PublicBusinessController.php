@@ -39,7 +39,11 @@ class PublicBusinessController extends Controller
             return null;
         }
 
-        $business = Business::query()->where('slug', $slug)->first();
+        // Only what the access status, name and logo need.
+        $business = Business::query()
+            ->select(['id', 'name', 'is_active', 'trial_ends_at', 'settings'])
+            ->where('slug', $slug)
+            ->first();
 
         if ($business === null || ! $business->is_active || AccessStatus::for($business)->status === AccessStatus::INACTIVE) {
             return null;

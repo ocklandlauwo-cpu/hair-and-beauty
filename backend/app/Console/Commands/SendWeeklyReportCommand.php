@@ -6,7 +6,6 @@ use App\Mail\WeeklyReportMail;
 use App\Models\Business;
 use App\Models\User;
 use App\Services\ReportService;
-use Barryvdh\DomPDF\Facade\Pdf;
 use App\Console\Concerns\RunsPerBusiness;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Mail;
@@ -39,7 +38,7 @@ class SendWeeklyReportCommand extends Command
             }
 
             $data = $this->reports->gatherData($from, $to, 'weekly');
-            $pdf = Pdf::loadView('reports.weekly', $data)->setPaper('a4', 'portrait');
+            $pdf = $this->reports->pdf('reports.weekly', $data);
             $content = $pdf->output();
             $filename = "weekly-report-{$from}-{$to}.pdf";
 

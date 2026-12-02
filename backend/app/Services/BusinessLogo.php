@@ -16,8 +16,8 @@ use Illuminate\Support\Str;
  * its path kept in businesses.settings.logo_path. Replacing or removing it deletes the old file.
  *
  * Raster images larger than MAX_SIDE on either side are scaled down to fit when GD is available
- * (stored as uploaded otherwise). SVGs are parsed and refused when they carry anything that could
- * run script from our origin; the stored file is the re-serialised XML.
+ * (stored as uploaded otherwise); ones declaring more than MAX_DECODE_SIDE / MAX_DECODE_PIXELS are
+ * refused. SVGs must pass an element/attribute allowlist; the stored file is the re-serialised XML.
  */
 class BusinessLogo
 {
@@ -26,6 +26,42 @@ class BusinessLogo
     public const MAX_KB = 1024;
 
     public const MIMES = 'png,jpg,jpeg,webp,svg';
+
+    /** Raster uploads declaring more than this are refused before decoding (decompression bombs). */
+    public const MAX_DECODE_SIDE = 4096;
+
+    public const MAX_DECODE_PIXELS = 16_000_000;
+
+    /** Every element of an uploaded SVG must be in the SVG namespace. */
+    private const SVG_NS = 'http://www.w3.org/2000/svg';
+
+    private const XLINK_NS = 'http://www.w3.org/1999/xlink';
+
+    private const XML_NS = 'http://www.w3.org/XML/1998/namespace';
+
+    private const SVG_ELEMENTS = [
+        'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan',
+        'defs', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'title', 'desc', 'use',
+        'symbol', 'pattern',
+    ];
+
+    /** Presentation and geometry attributes (no namespace); font-* is allowed too. href is checked separately. */
+    private const SVG_ATTRIBUTES = [
+        'id', 'class', 'd', 'x', 'y', 'width', 'height', 'viewBox', 'fill', 'stroke', 'stroke-width',
+        'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'stroke-dasharray', 'stroke-dashoffset',
+        'stroke-opacity', 'transform', 'cx', 'cy', 'r', 'rx', 'ry', 'fx', 'fy', 'points', 'x1', 'y1', 'x2', 'y2',
+        'dx', 'dy', 'offset', 'stop-color', 'stop-opacity', 'opacity', 'fill-opacity', 'fill-rule', 'clip-rule',
+        'text-anchor', 'dominant-baseline', 'letter-spacing', 'gradientUnits', 'gradientTransform', 'spreadMethod',
+        'preserveAspectRatio', 'version', 'clip-path', 'clipPathUnits', 'mask', 'maskUnits', 'maskContentUnits',
+        'patternUnits', 'patternContentUnits', 'patternTransform', 'display', 'visibility',
+    ];
+
+    /**
+     * Test seam: replaces function_exists() for the GD functions this class and dompdf need.
+     *
+     * @var (\Closure(string): bool)|null
+     */
+    public static ?\Closure $gdProbe = null;
 
     /** Validation rules for the upload field `logo`. */
     public static function rules(): array
@@ -55,16 +91,29 @@ class BusinessLogo
             if ($info === false || ! isset($types[$ext]) || $info[2] !== $types[$ext]) {
                 return null;
             }
+            // Decompression bomb: refuse huge declared dimensions before GD decodes anything.
+            if ($info[0] < 1 || $info[1] < 1 || $info[0] > self::MAX_DECODE_SIDE || $info[1] > self::MAX_DECODE_SIDE
+                || $info[0] * $info[1] > self::MAX_DECODE_PIXELS) {
+                return null;
+            }
             $ext = $ext === 'jpeg' ? 'jpg' : $ext;
             [$contents, $resized] = self::fitRaster($contents, $ext, $info[0], $info[1]);
         }
 
+        $disk = Storage::disk('public');
         $path = 'logos/'.$business->id.'-'.Str::random(16).'.'.$ext;
-        Storage::disk('public')->put($path, $contents);
+        $disk->put($path, $contents);
 
-        $old = $this->swapPath($business, $path);
-        if ($old !== null && $old !== $path && str_starts_with($old, 'logos/')) {
-            Storage::disk('public')->delete($old);
+        try {
+            $old = $this->swapPath($business, $path);
+        } catch (\Throwable $e) {
+            $disk->delete($path);
+
+            throw $e;
+        }
+
+        if ($old !== null && $old !== $path && self::ownedBy($business, $old)) {
+            $disk->delete($old);
         }
 
         return ['path' => $path, 'resized' => $resized];
@@ -74,45 +123,75 @@ class BusinessLogo
     public function delete(Business $business): void
     {
         $old = $this->swapPath($business, null);
-        if ($old !== null && str_starts_with($old, 'logos/')) {
+        if ($old !== null && self::ownedBy($business, $old)) {
             Storage::disk('public')->delete($old);
         }
     }
 
     /**
-     * The logo as a data URI for dompdf, or null (no logo, file missing, or an SVG: dompdf's SVG
-     * support is partial, so PDFs show the name only for SVG logos).
+     * The logo as a data URI for dompdf, or null so the PDF shows the name only: no logo, file
+     * missing, an SVG (dompdf's SVG support is partial), or a PNG/WebP when the GD functions
+     * dompdf needs for it are missing (it would throw). JPEG needs no GD.
      */
     public static function pdfDataUri(?Business $business): ?string
     {
-        $path = $business?->logoPath();
-        if ($path === null || str_ends_with(strtolower($path), '.svg')) {
+        try {
+            $path = $business?->logoPath();
+            if ($path === null) {
+                return null;
+            }
+
+            [$mime, $needs] = match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+                'jpg', 'jpeg' => ['image/jpeg', []],
+                'png' => ['image/png', ['imagecreatefrompng']],
+                'webp' => ['image/webp', ['imagecreatefromwebp', 'imagepng', 'imagecreatefrompng']],
+                default => [null, []],
+            };
+            if ($mime === null) {
+                return null;
+            }
+            foreach ($needs as $function) {
+                if (! self::gdHas($function)) {
+                    return null;
+                }
+            }
+
+            $disk = Storage::disk('public');
+            if (! $disk->exists($path)) {
+                return null;
+            }
+
+            return 'data:'.$mime.';base64,'.base64_encode((string) $disk->get($path));
+        } catch (\Throwable $e) {
+            report($e);
+
             return null;
         }
-
-        $disk = Storage::disk('public');
-        if (! $disk->exists($path)) {
-            return null;
-        }
-
-        $mime = match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
-            'png' => 'image/png',
-            'webp' => 'image/webp',
-            default => 'image/jpeg',
-        };
-
-        return 'data:'.$mime.';base64,'.base64_encode((string) $disk->get($path));
     }
 
     /** Whether raster resizing is available (GD). */
     public static function canResize(): bool
     {
-        return extension_loaded('gd') && function_exists('imagecreatefromstring');
+        return self::gdHas('imagecreatefromstring') && self::gdHas('imagecreatetruecolor');
+    }
+
+    private static function gdHas(string $function): bool
+    {
+        return self::$gdProbe !== null ? (bool) (self::$gdProbe)($function) : function_exists($function);
+    }
+
+    /** Only this business's own files under logos/ are ever deleted. */
+    private static function ownedBy(Business $business, string $path): bool
+    {
+        return str_starts_with($path, 'logos/'.$business->id.'-')
+            && ! str_contains($path, '..')
+            && ! str_contains($path, '\\');
     }
 
     /**
-     * The SVG re-serialised, or null when it is not a plain SVG document or carries script,
-     * foreignObject, event handlers, external/javascript links, a DOCTYPE or entities.
+     * The SVG re-serialised, or null when it is not a plain SVG document: a DOCTYPE, entities,
+     * processing instructions, any element or attribute outside the allowlists (so no style, image,
+     * a, script, foreignObject or event handlers), links other than #id, or url() other than url(#id).
      */
     public static function sanitiseSvg(string $svg): ?string
     {
@@ -142,25 +221,15 @@ class BusinessLogo
             return null;
         }
 
+        // Allowlist: SVG-namespace elements and plain presentation/geometry attributes only.
         foreach ($xpath->query('//*') as $element) {
             /** @var DOMElement $element */
-            if (in_array(strtolower($element->localName), ['script', 'foreignobject', 'handler', 'iframe', 'embed', 'object'], true)) {
+            if ($element->namespaceURI !== self::SVG_NS || ! in_array($element->localName, self::SVG_ELEMENTS, true)) {
                 return null;
             }
 
             foreach ($element->attributes as $attribute) {
-                $name = strtolower($attribute->localName);
-                $value = self::squash(strtolower($attribute->value));
-
-                if (str_starts_with($name, 'on') || str_contains($value, 'javascript:')) {
-                    return null;
-                }
-                // href and xlink:href (localName "href"): same-document fragments and embedded images only.
-                if ($name === 'href' && ! str_starts_with($value, '#') && ! str_starts_with($value, 'data:image/')) {
-                    return null;
-                }
-                // <set>/<animate> rewriting a link or an event handler.
-                if ($name === 'attributename' && ($value === 'href' || str_ends_with($value, ':href') || str_starts_with($value, 'on'))) {
+                if (! self::allowedAttribute($attribute->namespaceURI, $attribute->localName, $attribute->value)) {
                     return null;
                 }
             }
@@ -169,6 +238,35 @@ class BusinessLogo
         $out = $dom->saveXML($root);
 
         return $out === false ? null : $out;
+    }
+
+    private static function allowedAttribute(?string $namespace, string $name, string $value): bool
+    {
+        $squashed = self::squash(strtolower($value));
+        if (str_contains($squashed, 'javascript:')) {
+            return false;
+        }
+
+        if ($namespace === self::XML_NS) {
+            return $name === 'space';
+        }
+        if ($namespace === self::XLINK_NS || ($namespace === null && $name === 'href')) {
+            // Same-document references only (no data:, no external URLs).
+            return $name === 'href' && preg_match('/^#[A-Za-z_][\w.\-]*$/', trim($value)) === 1;
+        }
+        if ($namespace !== null) {
+            return false;
+        }
+        if (! in_array($name, self::SVG_ATTRIBUTES, true) && preg_match('/^font-[a-z-]+$/', $name) !== 1) {
+            return false;
+        }
+
+        // url(...) only as exactly url(#id), e.g. fill="url(#gradient)".
+        if (str_contains($squashed, 'url(') && preg_match('/^url\(#[A-Za-z_][\w.\-]*\)$/', trim($value)) !== 1) {
+            return false;
+        }
+
+        return true;
     }
 
     /** Lower-cased value without whitespace and control characters (browsers ignore them in URLs). */
@@ -187,7 +285,7 @@ class BusinessLogo
         if (($width <= self::MAX_SIDE && $height <= self::MAX_SIDE) || ! self::canResize()) {
             return [$contents, false];
         }
-        if ($ext === 'webp' && ! function_exists('imagewebp')) {
+        if ($ext === 'webp' && ! self::gdHas('imagewebp')) {
             return [$contents, false];
         }
 

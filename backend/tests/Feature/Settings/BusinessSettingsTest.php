@@ -67,6 +67,18 @@ beforeEach(function () {
     bsPin();
 });
 
+afterEach(function () {
+    BusinessLogo::$gdProbe = null;
+});
+
+/** A PNG header only (signature + IHDR + IEND) declaring the given size: no pixel data. */
+function bsPngHeader(int $width, int $height): string
+{
+    $chunk = fn (string $type, string $data) => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+
+    return "\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', $width, $height, 8, 6, 0, 0, 0)).$chunk('IEND', '');
+}
+
 // ── Settings ───────────────────────────────────────────────────────────────
 
 it('updates only the keys sent and keeps the others', function () {
@@ -132,7 +144,9 @@ it('accepts the threshold bounds and a 100-character name', function () {
 it('refuses settings without settings.manage', function () {
     bsAs(User::factory()->storeKeeper()->create(['business_id' => 1]));
 
-    $this->putJson('/api/v1/business/settings', ['display_name' => 'Nope'])->assertForbidden();
+    $this->putJson('/api/v1/business/settings', ['display_name' => 'Nope'])
+        ->assertForbidden()
+        ->assertJson(['code' => 'permission_denied', 'permission' => 'settings.manage']);
     expect(bsSettings())->not->toHaveKey('display_name');
 });
 
@@ -264,7 +278,100 @@ it('refuses a malicious SVG with invalid_logo and stores nothing', function (str
     'stylesheet PI' => ['<?xml-stylesheet href="https://evil.example/x.css"?><svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>'],
     'not an svg root' => ['<html xmlns="http://www.w3.org/1999/xhtml"><body>x</body></html>'],
     'not xml' => ['<svg xmlns="http://www.w3.org/2000/svg"><rect></svg>'],
+    // Fix round 1: allowlist.
+    'use data: href' => ['<svg xmlns="http://www.w3.org/2000/svg"><use href="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="/></svg>'],
+    'use xlink data: href' => ['<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="data:image/png;base64,AAAA"/></svg>'],
+    'style element' => ['<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(https://x.example/a.css);</style><rect/></svg>'],
+    'style attribute' => ['<svg xmlns="http://www.w3.org/2000/svg"><rect style="background:url(https://x.example/a.png)"/></svg>'],
+    'external url() fill' => ['<svg xmlns="http://www.w3.org/2000/svg"><rect fill="url(https://x.example/a.svg#g)"/></svg>'],
+    'html img' => ['<svg xmlns="http://www.w3.org/2000/svg" xmlns:html="http://www.w3.org/1999/xhtml"><html:img src="https://x.example/a.png"/></svg>'],
+    'image element' => ['<svg xmlns="http://www.w3.org/2000/svg"><image href="#a"/></svg>'],
+    'a element' => ['<svg xmlns="http://www.w3.org/2000/svg"><a href="#a"><rect/></a></svg>'],
+    'unknown attribute' => ['<svg xmlns="http://www.w3.org/2000/svg"><rect formaction="x"/></svg>'],
+    'foreign namespaced attribute' => ['<svg xmlns="http://www.w3.org/2000/svg" xmlns:e="urn:evil"><rect e:x="1"/></svg>'],
+    'no svg namespace' => ['<svg><rect/></svg>'],
 ]);
+
+it('accepts a normal logo SVG with paths, gradients and text', function () {
+    bsAs(bsAdmin());
+    $svg = '<?xml version="1.0" encoding="UTF-8"?>'
+        .'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" viewBox="0 0 200 60" width="200" height="60" preserveAspectRatio="xMidYMid meet">'
+        .'<title>Zuri</title><desc>Logo</desc>'
+        .'<defs>'
+        .'<linearGradient id="lg" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="#e91e63" stop-opacity="1"/><stop offset="1" stop-color="#9c27b0"/></linearGradient>'
+        .'<radialGradient id="rg" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff"/></radialGradient>'
+        .'<clipPath id="cp"><circle cx="30" cy="30" r="28"/></clipPath>'
+        .'<symbol id="leaf" viewBox="0 0 10 10"><path d="M0 0 L10 10 Z" fill-rule="evenodd"/></symbol>'
+        .'</defs>'
+        .'<g transform="translate(2 2)" clip-path="url(#cp)" opacity="0.9">'
+        .'<rect x="0" y="0" width="56" height="56" rx="8" ry="8" fill="url(#lg)" stroke="#333" stroke-width="1.5"/>'
+        .'<ellipse cx="28" cy="28" rx="10" ry="6" fill="url(#rg)"/>'
+        .'<polygon points="5,5 15,5 10,15" fill="#fff"/><polyline points="0,0 5,5" stroke="#000"/><line x1="0" y1="0" x2="5" y2="5" stroke="#000"/>'
+        .'</g>'
+        .'<use xlink:href="#leaf" x="60" y="10" width="10" height="10"/><use href="#leaf" x="75" y="10" width="10" height="10"/>'
+        .'<text x="90" y="40" font-family="Arial, sans-serif" font-size="24" font-weight="bold" text-anchor="start" fill="#222">Zuri <tspan fill="#e91e63">Salon</tspan></text>'
+        .'</svg>';
+
+    $this->post('/api/v1/business/logo', ['logo' => UploadedFile::fake()->createWithContent('logo.svg', $svg)], ['Accept' => 'application/json'])
+        ->assertOk();
+
+    expect(Storage::disk('public')->get(bsSettings()['logo_path']))->toContain('Zuri <tspan');
+});
+
+it('refuses a raster declaring huge dimensions before decoding it', function (int $w, int $h) {
+    bsAs(bsAdmin());
+    $called = false;
+    BusinessLogo::$gdProbe = function (string $fn) use (&$called) {
+        $called = true;
+
+        return function_exists($fn);
+    };
+
+    $this->post('/api/v1/business/logo', ['logo' => UploadedFile::fake()->createWithContent('bomb.png', bsPngHeader($w, $h))], ['Accept' => 'application/json'])
+        ->assertStatus(422)
+        ->assertJsonPath('code', 'invalid_logo');
+
+    expect($called)->toBeFalse() // never reached the GD resize
+        ->and(Storage::disk('public')->allFiles())->toBe([]);
+})->with([
+    'too wide' => [100000, 10],
+    'too tall' => [10, 4097],
+    'too many pixels' => [4096, 4000],
+]);
+
+it('accepts a raster at the decode limits', function () {
+    expect(BusinessLogo::MAX_DECODE_SIDE)->toBe(4096)->and(BusinessLogo::MAX_DECODE_PIXELS)->toBe(16_000_000);
+    bsAs(bsAdmin());
+    // Header-only PNG at the limits (4096 x 3906 = 15,998,976 pixels): not refused as a bomb.
+    $this->post('/api/v1/business/logo', ['logo' => UploadedFile::fake()->createWithContent('ok.png', bsPngHeader(4096, 3906))], ['Accept' => 'application/json'])
+        ->assertOk();
+});
+
+it('only deletes this business own logo files', function () {
+    [$other] = bsNewBusiness();
+    $disk = Storage::disk('public');
+    $disk->put('logos/'.$other->id.'-keepmeplease0000.png', 'x');
+    $disk->put('elsewhere.txt', 'x');
+    bsAs(bsAdmin());
+
+    foreach (['logos/'.$other->id.'-keepmeplease0000.png', 'elsewhere.txt', 'logos/1-../elsewhere.txt'] as $foreign) {
+        DB::update("UPDATE businesses SET settings = settings || jsonb_build_object('logo_path', ?::text) WHERE id = 1", [$foreign]);
+        $this->deleteJson('/api/v1/business/logo')->assertOk();
+    }
+
+    expect($disk->exists('logos/'.$other->id.'-keepmeplease0000.png'))->toBeTrue()
+        ->and($disk->exists('elsewhere.txt'))->toBeTrue();
+});
+
+it('deletes the new file when saving the path fails', function () {
+    $ghost = new Business;
+    $ghost->forceFill(['id' => 99999999, 'name' => 'Ghost', 'settings' => []]);
+    $ghost->exists = true;
+
+    expect(fn () => app(BusinessLogo::class)->store($ghost, UploadedFile::fake()->image('logo.png', 10, 10)))
+        ->toThrow(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+});
 
 it('refuses logo changes without settings.manage', function () {
     bsAs(User::factory()->storeKeeper()->create(['business_id' => 1]));
@@ -370,6 +477,42 @@ it('brands the PDF and email report views with the business display name and log
         ->toContain(e($business->logoUrl()))
         ->not->toContain('Hair & Beauty')
         ->not->toContain('Hair &amp; Beauty');
+});
+
+it('renders the PDF name-only when GD cannot handle the stored PNG', function () {
+    [$business] = bsNewBusiness('No GD Biz');
+    app(BusinessLogo::class)->store($business, UploadedFile::fake()->image('logo.png', 40, 20));
+    BusinessLogo::$gdProbe = fn (string $fn) => false;
+
+    $data = BusinessContext::run($business, fn () => app(ReportService::class)->gatherData(now()->toDateString(), now()->toDateString(), 'monthly'));
+
+    expect($data['brandLogo'])->toBeNull()
+        ->and(app(ReportService::class)->pdf('reports.monthly', $data)->output())->toStartWith('%PDF');
+
+    // JPEG needs no GD: still embedded.
+    app(BusinessLogo::class)->store($business, UploadedFile::fake()->image('logo.jpg', 40, 20));
+    $data = BusinessContext::run($business, fn () => app(ReportService::class)->gatherData(now()->toDateString(), now()->toDateString(), 'monthly'));
+    expect($data['brandLogo'])->toStartWith('data:image/jpeg;base64,');
+});
+
+it('renders the PDF name-only when embedding the logo fails', function () {
+    $data = app(ReportService::class)->gatherData(now()->toDateString(), now()->toDateString(), 'weekly');
+    // Stands in for any logo failure during rendering (e.g. dompdf without GD throwing on a PNG).
+    $data['brandLogo'] = new class
+    {
+        public function __toString(): string
+        {
+            throw new RuntimeException('logo failed');
+        }
+    };
+
+    $pdf = app(ReportService::class)->pdf('reports.weekly', $data);
+    expect($pdf->output())->toStartWith('%PDF');
+
+    // Without a logo, a rendering failure is not swallowed.
+    $data['brandLogo'] = null;
+    $data['salesByLocation'] = 'not a collection';
+    expect(fn () => app(ReportService::class)->pdf('reports.weekly', $data))->toThrow(\ErrorException::class);
 });
 
 it('falls back to the business name and shows no logo for an SVG in PDFs', function () {

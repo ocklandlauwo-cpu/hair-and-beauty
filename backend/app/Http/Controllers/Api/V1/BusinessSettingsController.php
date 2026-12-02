@@ -27,7 +27,7 @@ class BusinessSettingsController extends Controller
     public function update(Request $request): JsonResponse
     {
         if (! $request->user()->hasPermission('settings.manage')) {
-            return response()->json(['message' => 'Unauthorized.'], 403);
+            return Permissions::deniedResponse('settings.manage');
         }
 
         if (! $request->hasAny(self::KEYS)) {

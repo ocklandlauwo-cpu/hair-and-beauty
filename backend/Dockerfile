@@ -4,6 +4,9 @@ FROM php:8.4-fpm
 RUN apt-get update && apt-get install -y \
     libpq-dev \
     libpng-dev \
+    libjpeg62-turbo-dev \
+    libwebp-dev \
+    libfreetype6-dev \
     libzip-dev \
     libicu-dev \
     libonig-dev \
@@ -15,8 +18,9 @@ RUN apt-get update && apt-get install -y \
     nginx \
     && rm -rf /var/lib/apt/lists/*
 
-# PHP extensions required by Laravel + PostgreSQL
-RUN docker-php-ext-install \
+# PHP extensions required by Laravel + PostgreSQL; GD (JPEG/WebP/FreeType) for logo resizing and dompdf images
+RUN docker-php-ext-configure gd --with-jpeg --with-webp --with-freetype \
+    && docker-php-ext-install \
     pdo \
     pdo_pgsql \
     pgsql \
@@ -28,7 +32,8 @@ RUN docker-php-ext-install \
     zip \
     intl \
     pcntl \
-    opcache
+    opcache \
+    gd
 
 # OPcache — production settings
 RUN { \

@@ -6,7 +6,6 @@ use App\Mail\MonthlyReportMail;
 use App\Models\Business;
 use App\Models\User;
 use App\Services\ReportService;
-use Barryvdh\DomPDF\Facade\Pdf;
 use App\Console\Concerns\RunsPerBusiness;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Mail;
@@ -39,7 +38,7 @@ class SendMonthlyReportCommand extends Command
             }
 
             $data = $this->reports->gatherData($from, $to, 'monthly');
-            $pdf = Pdf::loadView('reports.monthly', $data)->setPaper('a4', 'portrait');
+            $pdf = $this->reports->pdf('reports.monthly', $data);
             $content = $pdf->output();
             $filename = "monthly-report-{$from}-{$to}.pdf";
 

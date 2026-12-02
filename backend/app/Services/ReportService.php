@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Business;
 use App\Support\BusinessContext;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\PDF as DomPdf;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -14,18 +15,38 @@ class ReportService
     {
         $data = $this->gatherData($from, $to, 'weekly');
 
-        return Pdf::loadView('reports.weekly', $data)
-            ->setPaper('a4', 'portrait')
-            ->download("weekly-report-{$from}-{$to}.pdf");
+        return $this->pdf('reports.weekly', $data)->download("weekly-report-{$from}-{$to}.pdf");
     }
 
     public function monthlyPdf(string $from, string $to): Response
     {
         $data = $this->gatherData($from, $to, 'monthly');
 
-        return Pdf::loadView('reports.monthly', $data)
-            ->setPaper('a4', 'portrait')
-            ->download("monthly-report-{$from}-{$to}.pdf");
+        return $this->pdf('reports.monthly', $data)->download("monthly-report-{$from}-{$to}.pdf");
+    }
+
+    /**
+     * The rendered report PDF. If rendering fails while a logo is embedded, it is rendered again
+     * without the logo (name only): a logo must never make a report fail.
+     */
+    public function pdf(string $view, array $data): DomPdf
+    {
+        try {
+            $pdf = Pdf::loadView($view, $data)->setPaper('a4', 'portrait');
+            $pdf->output(); // renders now; download()/output() reuse it
+
+            return $pdf;
+        } catch (\Throwable $e) {
+            if (empty($data['brandLogo'])) {
+                throw $e;
+            }
+            report($e);
+
+            $pdf = Pdf::loadView($view, ['brandLogo' => null] + $data)->setPaper('a4', 'portrait');
+            $pdf->output();
+
+            return $pdf;
+        }
     }
 
     public function gatherData(string $from, string $to, string $type): array
