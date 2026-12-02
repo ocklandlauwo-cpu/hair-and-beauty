@@ -14,9 +14,11 @@ use Illuminate\Validation\Validator;
 /**
  * A purchase is received into the business's store or one of its active shops (location_id).
  *
- * - Store: needs the distribution module and purchases.record (admin and store keeper bases).
- * - Shop: purchases.record, or a base role in the business setting direct_purchase_roles (kept by
- *   base role, Project 3); a seller only into their own shop (data scope).
+ * - Admin and store-keeper bases always need purchases.record. The seller base cannot hold it:
+ *   the business setting direct_purchase_roles (by base role, Project 3) alone lets a seller in.
+ * - Store: needs the distribution module and purchases.record.
+ * - Shop: the base role in direct_purchase_roles (and purchases.record unless a seller); a seller
+ *   only into their own shop (data scope).
  * - No location_id: the store when distribution is ticked, otherwise location_id is required.
  */
 class StorePurchaseRequest extends FormRequest
@@ -29,8 +31,11 @@ class StorePurchaseRequest extends FormRequest
     {
         $user = $this->user();
 
-        return $user->hasPermission('purchases.record')
-            || in_array($user->role, Entitlements::forUser($user)?->directPurchaseRoles() ?? [], true);
+        if ($user->role === 'seller') {
+            return in_array($user->role, Entitlements::forUser($user)?->directPurchaseRoles() ?? [], true);
+        }
+
+        return $user->hasPermission('purchases.record');
     }
 
     public function rules(): array
@@ -111,6 +116,7 @@ class StorePurchaseRequest extends FormRequest
             $this->denyUnless($user->hasPermission('purchases.record'));
         } else {
             $this->denyUnless(in_array($user->role, $entitlements->directPurchaseRoles(), true));
+            $this->denyUnless($user->role === 'seller' || $user->hasPermission('purchases.record'));
             $this->denyUnless($user->role !== 'seller' || $location->id === (int) $user->location_id);
         }
 
