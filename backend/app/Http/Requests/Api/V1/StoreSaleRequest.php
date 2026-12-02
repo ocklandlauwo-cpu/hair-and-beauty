@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Rules\ActivePaymentMethod;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -15,7 +16,8 @@ class StoreSaleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'payment_method' => ['required', 'in:nmb,airtel,vodacom,tigo,cash'],
+            // An active payment method of the business (Project 4): replaces the fixed list.
+            'payment_method' => ['required', 'string', new ActivePaymentMethod],
             'sale_date' => ['required', 'date'],
             'client_id' => ['nullable', 'integer', 'exists:clients,id'],
             'discount_amount' => ['nullable', 'numeric', 'min:0'],

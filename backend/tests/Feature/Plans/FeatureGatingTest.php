@@ -10,6 +10,7 @@ use App\Models\Plan;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\BusinessContext;
+use App\Support\BusinessDefaults;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -111,10 +112,14 @@ function gatingAdmin(Business $b): User
     return User::factory()->admin()->create(['business_id' => $b->id]);
 }
 
-/** A store, two shops (Alpha, Beta) and one product (wholesale 100 from 5 units, retail 150). */
+/**
+ * A store, two shops (Alpha, Beta) and one product (wholesale 100 from 5 units, retail 150), plus
+ * the new-business defaults (a sale needs one of the business's active payment methods).
+ */
 function gatingFixtures(Business $b): array
 {
     return BusinessContext::run($b, function () {
+        BusinessDefaults::seed();
         $store = Location::create(['name' => 'Gate Store', 'type' => 'store', 'is_active' => true]);
         $alpha = Location::create(['name' => 'Alpha Shop', 'type' => 'shop', 'is_active' => true]);
         $beta = Location::create(['name' => 'Beta Shop', 'type' => 'shop', 'is_active' => true]);

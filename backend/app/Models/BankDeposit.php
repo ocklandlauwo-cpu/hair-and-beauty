@@ -10,12 +10,19 @@ class BankDeposit extends Model
 {
     use BelongsToBusiness;
 
-    /** Payment-method groups that make up each deposit channel. */
-    public const CHANNEL_METHODS = [
-        'cash'   => ['cash'],
-        'nmb'    => ['nmb'],
-        'mobile' => ['airtel', 'vodacom', 'tigo'],
-    ];
+    /**
+     * A deposit's channel is a payment method code of the business (the sales of that method on
+     * that shop-day), or 'saloon' (the Saloon Center sales, which carry no payment method).
+     */
+    public const SALOON_CHANNEL = 'saloon';
+
+    /**
+     * Before Project 4 one 'mobile' deposit covered every mobile money method of a shop-day. Such
+     * rows are kept and shown as they are; no new 'mobile' deposit can be made.
+     */
+    public const LEGACY_MOBILE_CHANNEL = 'mobile';
+
+    public const LEGACY_MOBILE_LABEL = 'Mobile money (all networks)';
 
     protected $fillable = ['location_id', 'deposit_date', 'channel', 'amount', 'slip_reference', 'verified_by', 'verified_at'];
 

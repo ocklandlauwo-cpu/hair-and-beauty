@@ -7,13 +7,24 @@ use App\Http\Requests\Api\V1\StoreBankDepositRequest;
 use App\Http\Requests\Api\V1\StoreBankWithdrawalRequest;
 use App\Models\BankDeposit;
 use App\Models\BankWithdrawal;
+use App\Models\PaymentMethod;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class BankController extends Controller
 {
-    /** Daily sales per shop with payment-method split and per-channel deposit status. */
+    /** by_type keys, always present: the three method types, plus 'other' for a code with no method row. */
+    private const REPORT_TYPES = ['mobile_money', 'bank', 'cash', 'other'];
+
+    /**
+     * Daily sales per shop, split by payment method (grouped by the stored code, labelled with the
+     * method's current name) and by method type, with the per-channel deposit status.
+     *
+     * Columns (meta.payment_methods) are the business's active methods plus any switched-off or
+     * unknown code that still has sales in the range, so past sales always show and total.
+     */
     public function salesReport(Request $request): JsonResponse
     {
         $this->authorize('viewSalesReport', BankDeposit::class);
@@ -24,17 +35,12 @@ class BankController extends Controller
         ]);
 
         $locationId = $validated['location_id'] ?? null;
+        $range = [$validated['from'], $validated['to'], $locationId, $locationId];
 
         // Product sales and Saloon Center sales per shop-day; a day with only saloon sales still gets a row
         $rows = DB::select("
             WITH product_sales AS (
-                SELECT
-                    s.sale_date::date AS sale_date,
-                    s.location_id,
-                    COUNT(*) AS sales_count,
-                    SUM(CASE WHEN s.payment_method = 'cash' THEN s.total_amount ELSE 0 END) AS cash,
-                    SUM(CASE WHEN s.payment_method = 'nmb' THEN s.total_amount ELSE 0 END) AS nmb,
-                    SUM(CASE WHEN s.payment_method IN ('airtel', 'vodacom', 'tigo') THEN s.total_amount ELSE 0 END) AS mobile
+                SELECT s.sale_date::date AS sale_date, s.location_id, COUNT(*) AS sales_count, SUM(s.total_amount) AS amount
                 FROM sales s
                 WHERE s.is_reverted = false
                   AND s.sale_date::date BETWEEN ? AND ?
@@ -54,27 +60,41 @@ class BankController extends Controller
                 l.name AS location_name,
                 COALESCE(p.sales_count, 0) AS sales_count,
                 COALESCE(sl.saloon_count, 0) AS saloon_count,
-                COALESCE(p.cash, 0) AS cash,
-                COALESCE(p.nmb, 0) AS nmb,
-                COALESCE(p.mobile, 0) AS mobile,
                 COALESCE(sl.saloon, 0) AS saloon,
-                COALESCE(p.cash, 0) + COALESCE(p.nmb, 0) + COALESCE(p.mobile, 0) + COALESCE(sl.saloon, 0) AS total
+                COALESCE(p.amount, 0) + COALESCE(sl.saloon, 0) AS total
             FROM product_sales p
             FULL OUTER JOIN saloon sl ON sl.sale_date = p.sale_date AND sl.location_id = p.location_id
             JOIN locations l ON l.id = COALESCE(p.location_id, sl.location_id)
             ORDER BY 1 DESC, l.name
-        ", [
-            $validated['from'], $validated['to'], $locationId, $locationId,
-            $validated['from'], $validated['to'], $locationId, $locationId,
-        ]);
+        ", [...$range, ...$range]);
+
+        // The split by stored payment method code
+        $split = DB::select('
+            SELECT s.sale_date::date AS sale_date, s.location_id, s.payment_method, SUM(s.total_amount) AS amount
+            FROM sales s
+            WHERE s.is_reverted = false
+              AND s.sale_date::date BETWEEN ? AND ?
+              AND (?::bigint IS NULL OR s.location_id = ?::bigint)
+            GROUP BY 1, 2, 3
+        ', $range);
+        $amounts = [];
+        foreach ($split as $s) {
+            $amounts["{$s->location_id}|{$s->sale_date}"][$s->payment_method] = (float) $s->amount;
+        }
+
+        $methods = PaymentMethod::byCode();
+        $columns = $this->reportColumns($methods, array_values(array_unique(array_column($split, 'payment_method'))));
 
         $deposits = BankDeposit::with('verifier:id,name')
             ->whereBetween('deposit_date', [$validated['from'], $validated['to']])
             ->when($locationId, fn ($q) => $q->where('location_id', $locationId))
-            ->get()
-            ->keyBy(fn ($d) => "{$d->location_id}|{$d->deposit_date->format('Y-m-d')}|{$d->channel}");
+            ->get();
+        $channels = $this->depositChannels($columns, $methods, $deposits->pluck('channel')->unique()->values()->all());
+        $deposits = $deposits->keyBy(fn ($d) => "{$d->location_id}|{$d->deposit_date->format('Y-m-d')}|{$d->channel}");
 
         $fmt = fn ($v) => number_format((float) $v, 2, '.', '');
+        $typeOf = fn (string $code) => $methods->get($code)?->type ?? 'other';
+        $zeroTypes = array_fill_keys(self::REPORT_TYPES, 0.0);
 
         $depositFor = function ($r, string $channel) use ($deposits, $fmt) {
             $d = $deposits->get("{$r->location_id}|{$r->sale_date}|{$channel}");
@@ -88,40 +108,132 @@ class BankController extends Controller
             ] : null;
         };
 
-        return response()->json(['data' => collect($rows)->map(fn ($r) => [
-            'sale_date'     => $r->sale_date,
-            'location_id'   => (int) $r->location_id,
-            'location_name' => $r->location_name,
-            'sales_count'   => (int) $r->sales_count,
-            'saloon_count'  => (int) $r->saloon_count,
-            'cash'          => $fmt($r->cash),
-            'nmb'           => $fmt($r->nmb),
-            'mobile'        => $fmt($r->mobile),
-            'saloon'        => $fmt($r->saloon),
-            'total'         => $fmt($r->total),
-            'deposits'      => [
-                'cash'   => $depositFor($r, 'cash'),
-                'nmb'    => $depositFor($r, 'nmb'),
-                'mobile' => $depositFor($r, 'mobile'),
-                'saloon' => $depositFor($r, 'saloon'),
+        $totals = [
+            'methods' => array_fill_keys(array_column($columns, 'code'), 0.0), 'by_type' => $zeroTypes,
+            'sales_count' => 0, 'saloon_count' => 0, 'saloon' => 0.0, 'total' => 0.0,
+        ];
+
+        $data = collect($rows)->map(function ($r) use ($amounts, $columns, $channels, $typeOf, $zeroTypes, $fmt, $depositFor, &$totals) {
+            $byCode = $amounts["{$r->location_id}|{$r->sale_date}"] ?? [];
+            $byType = $zeroTypes;
+            $rowMethods = [];
+            foreach ($columns as $c) {
+                $amount = $byCode[$c['code']] ?? 0.0;
+                $rowMethods[$c['code']] = $fmt($amount);
+                $byType[$typeOf($c['code'])] += $amount;
+                $totals['methods'][$c['code']] += $amount;
+            }
+            foreach ($byType as $type => $amount) {
+                $totals['by_type'][$type] += $amount;
+            }
+            $totals['sales_count'] += (int) $r->sales_count;
+            $totals['saloon_count'] += (int) $r->saloon_count;
+            $totals['saloon'] += (float) $r->saloon;
+            $totals['total'] += (float) $r->total;
+
+            return [
+                'sale_date'     => $r->sale_date,
+                'location_id'   => (int) $r->location_id,
+                'location_name' => $r->location_name,
+                'sales_count'   => (int) $r->sales_count,
+                'saloon_count'  => (int) $r->saloon_count,
+                'methods'       => $rowMethods,
+                'by_type'       => array_map($fmt, $byType),
+                'saloon'        => $fmt($r->saloon),
+                'total'         => $fmt($r->total),
+                'deposits'      => collect($channels)->mapWithKeys(fn ($ch) => [$ch['channel'] => $depositFor($r, $ch['channel'])])->all(),
+            ];
+        })->values();
+
+        return response()->json([
+            'data' => $data,
+            'meta' => [
+                'payment_methods'  => $columns,
+                'deposit_channels' => $channels,
+                'totals'           => [
+                    'sales_count'  => $totals['sales_count'],
+                    'saloon_count' => $totals['saloon_count'],
+                    'methods'      => array_map($fmt, $totals['methods']),
+                    'by_type'      => array_map($fmt, $totals['by_type']),
+                    'saloon'       => $fmt($totals['saloon']),
+                    'total'        => $fmt($totals['total']),
+                ],
             ],
-        ])->values()]);
+        ]);
     }
 
-    /** Verify that a shop's sales for one channel on a day reached the bank; the amount is snapshotted now. */
+    /**
+     * The report's method columns: every active method, then any switched-off method or unknown
+     * code with sales in the range (all methods in their sort order, unknown codes last).
+     *
+     * @param  Collection<string, PaymentMethod>  $methods
+     * @param  list<string>  $soldCodes
+     * @return list<array{code: string, name: string, type: ?string, is_active: bool, sort_order: ?int}>
+     */
+    private function reportColumns(Collection $methods, array $soldCodes): array
+    {
+        $columns = $methods->filter(fn (PaymentMethod $m) => $m->is_active || in_array($m->code, $soldCodes, true))
+            ->map(fn (PaymentMethod $m) => [
+                'code' => $m->code, 'name' => $m->name, 'type' => $m->type,
+                'is_active' => $m->is_active, 'sort_order' => $m->sort_order,
+            ])->values()->all();
+
+        $unknown = array_values(array_diff($soldCodes, $methods->keys()->all()));
+        sort($unknown);
+        foreach ($unknown as $code) {
+            $columns[] = ['code' => $code, 'name' => $code, 'type' => null, 'is_active' => false, 'sort_order' => null];
+        }
+
+        return $columns;
+    }
+
+    /**
+     * The deposit channels of the report: one per method column, saloon, and any other channel a
+     * deposit in the range uses (a legacy 'mobile' deposit, or a method with no sales left).
+     *
+     * @param  Collection<string, PaymentMethod>  $methods
+     * @param  list<string>  $usedChannels
+     * @return list<array{channel: string, name: string}>
+     */
+    private function depositChannels(array $columns, Collection $methods, array $usedChannels): array
+    {
+        $channels = array_map(fn ($c) => ['channel' => $c['code'], 'name' => $c['name']], $columns);
+        $channels[] = ['channel' => BankDeposit::SALOON_CHANNEL, 'name' => 'Saloon'];
+
+        $extra = array_values(array_diff($usedChannels, array_column($channels, 'channel')));
+        sort($extra);
+        foreach ($extra as $channel) {
+            $channels[] = ['channel' => $channel, 'name' => $methods->get($channel)?->name
+                ?? ($channel === BankDeposit::LEGACY_MOBILE_CHANNEL ? BankDeposit::LEGACY_MOBILE_LABEL : $channel)];
+        }
+
+        return $channels;
+    }
+
+    /**
+     * Verify that a shop's sales for one channel (an active payment method code, or saloon) on a
+     * day reached the bank; the amount is snapshotted now.
+     */
     public function storeDeposit(StoreBankDepositRequest $request): JsonResponse
     {
         $validated = $request->validated();
+        $channel = $validated['channel'];
 
-        $exists = BankDeposit::where('location_id', $validated['location_id'])
-            ->whereDate('deposit_date', $validated['deposit_date'])
-            ->where('channel', $validated['channel'])
-            ->exists();
-        if ($exists) {
+        $sameDay = fn () => BankDeposit::where('location_id', $validated['location_id'])
+            ->whereDate('deposit_date', $validated['deposit_date']);
+
+        if ($sameDay()->where('channel', $channel)->exists()) {
             return response()->json(['message' => 'This deposit has already been verified.'], 422);
         }
 
-        $amount = $validated['channel'] === 'saloon'
+        // A day verified before Project 4 as one 'mobile' deposit already covers its mobile money methods.
+        if ($channel !== BankDeposit::SALOON_CHANNEL
+            && PaymentMethod::where('code', $channel)->value('type') === 'mobile_money'
+            && $sameDay()->where('channel', BankDeposit::LEGACY_MOBILE_CHANNEL)->exists()) {
+            return response()->json(['message' => "This day's mobile money was already verified as one deposit."], 422);
+        }
+
+        $amount = $channel === BankDeposit::SALOON_CHANNEL
             ? (float) DB::table('saloon_sales')
                 ->where('location_id', $validated['location_id'])
                 ->whereDate('sale_date', $validated['deposit_date'])
@@ -129,7 +241,7 @@ class BankController extends Controller
             : (float) DB::table('sales')
                 ->where('location_id', $validated['location_id'])
                 ->whereDate('sale_date', $validated['deposit_date'])
-                ->whereIn('payment_method', BankDeposit::CHANNEL_METHODS[$validated['channel']])
+                ->where('payment_method', $channel)
                 ->where('is_reverted', false)
                 ->sum('total_amount');
         if ($amount <= 0) {

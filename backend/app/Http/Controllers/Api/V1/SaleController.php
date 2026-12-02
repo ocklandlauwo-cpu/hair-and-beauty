@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreSaleRequest;
 use App\Models\Location;
+use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\StockMovement;
@@ -35,9 +36,12 @@ class SaleController extends Controller
             ->latest('id')
             ->paginate(100);
 
+        $names = $this->methodNames();
+
         return response()->json($sales->through(fn ($s) => array_merge(
             $s->only(self::FIELDS),
             [
+                'payment_method_name' => $names[$s->payment_method] ?? $s->payment_method,
                 'location_name' => $s->location?->name ?? '—',
                 'client_name'   => $s->client?->name,
             ],
@@ -99,6 +103,7 @@ class SaleController extends Controller
 
         return response()->json(['data' => array_merge(
             $sale->only(self::FIELDS),
+            ['payment_method_name' => $this->methodNames()[$sale->payment_method] ?? $sale->payment_method],
             ['items' => $sale->items->map(fn ($item) => [
                 'id'           => $item->id,
                 'product_id'   => $item->product_id,
@@ -215,6 +220,14 @@ class SaleController extends Controller
             return $sale;
         });
 
-        return response()->json(['data' => $sale->only(self::FIELDS)], 201);
+        return response()->json(['data' => $sale->only(self::FIELDS) + [
+            'payment_method_name' => $this->methodNames()[$sale->payment_method] ?? $sale->payment_method,
+        ]], 201);
+    }
+
+    /** @return array<string, string> code => the method's CURRENT name (a renamed method shows its new name on old sales) */
+    private function methodNames(): array
+    {
+        return PaymentMethod::query()->pluck('name', 'code')->all();
     }
 }
