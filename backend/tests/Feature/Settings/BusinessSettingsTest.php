@@ -334,18 +334,23 @@ it('refuses a raster declaring huge dimensions before decoding it', function (in
     expect($called)->toBeFalse() // never reached the GD resize
         ->and(Storage::disk('public')->allFiles())->toBe([]);
 })->with([
-    'too wide' => [100000, 10],
-    'too tall' => [10, 4097],
-    'too many pixels' => [4096, 4000],
+    'far too wide' => [100000, 10],
+    'one px too wide' => [2049, 10],
+    'one px too tall' => [10, 2049],
+    'just over the pixel limit' => [2048, 1954], // 4,001,792
 ]);
 
-it('accepts a raster at the decode limits', function () {
-    expect(BusinessLogo::MAX_DECODE_SIDE)->toBe(4096)->and(BusinessLogo::MAX_DECODE_PIXELS)->toBe(16_000_000);
+it('accepts a raster at the decode limits', function (int $w, int $h) {
+    expect(BusinessLogo::MAX_DECODE_SIDE)->toBe(2048)->and(BusinessLogo::MAX_DECODE_PIXELS)->toBe(4_000_000);
     bsAs(bsAdmin());
-    // Header-only PNG at the limits (4096 x 3906 = 15,998,976 pixels): not refused as a bomb.
-    $this->post('/api/v1/business/logo', ['logo' => UploadedFile::fake()->createWithContent('ok.png', bsPngHeader(4096, 3906))], ['Accept' => 'application/json'])
+    // Header-only PNG at the limits: not refused as a bomb.
+    $this->post('/api/v1/business/logo', ['logo' => UploadedFile::fake()->createWithContent('ok.png', bsPngHeader($w, $h))], ['Accept' => 'application/json'])
         ->assertOk();
-});
+})->with([
+    'max side' => [2048, 10],
+    'max side both ways under pixel limit' => [2048, 1953], // 3,999,744
+    'exactly the pixel limit' => [2000, 2000], // 4,000,000
+]);
 
 it('only deletes this business own logo files', function () {
     [$other] = bsNewBusiness();

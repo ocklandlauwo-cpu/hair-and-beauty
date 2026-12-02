@@ -6,7 +6,7 @@ RUN apt-get update && apt-get install -y \
     libpng-dev \
     libjpeg62-turbo-dev \
     libwebp-dev \
-    libfreetype6-dev \
+    libfreetype-dev \
     libzip-dev \
     libicu-dev \
     libonig-dev \

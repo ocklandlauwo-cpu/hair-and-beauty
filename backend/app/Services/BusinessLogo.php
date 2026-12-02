@@ -28,9 +28,9 @@ class BusinessLogo
     public const MIMES = 'png,jpg,jpeg,webp,svg';
 
     /** Raster uploads declaring more than this are refused before decoding (decompression bombs). */
-    public const MAX_DECODE_SIDE = 4096;
+    public const MAX_DECODE_SIDE = 2048;
 
-    public const MAX_DECODE_PIXELS = 16_000_000;
+    public const MAX_DECODE_PIXELS = 4_000_000;
 
     /** Every element of an uploaded SVG must be in the SVG namespace. */
     private const SVG_NS = 'http://www.w3.org/2000/svg';
