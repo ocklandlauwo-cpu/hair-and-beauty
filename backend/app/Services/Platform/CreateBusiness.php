@@ -7,6 +7,7 @@ use App\Models\Location;
 use App\Models\SubscriptionEntry;
 use App\Models\User;
 use App\Support\BusinessContext;
+use App\Support\BusinessDefaults;
 use App\Support\Subscription\SubscriptionPeriod;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,8 @@ use Illuminate\Support\Str;
 
 /**
  * The new-business wizard: business + (trial or first subscription entry) + central store
- * + shops + first admin, all-or-nothing.
+ * + built-in roles and payment methods (BusinessDefaults) + shops + first admin (Administrator),
+ * all-or-nothing.
  */
 class CreateBusiness
 {
@@ -52,12 +54,15 @@ class CreateBusiness
             // connection is usable again when run() restores the previous context, and only
             // then does the outer transaction roll back the business itself.
             BusinessContext::run($business, fn () => DB::transaction(function () use ($data) {
+                // Built-in roles and payment methods first: the first admin gets Administrator.
+                $roles = BusinessDefaults::seed();
+
                 Location::create(['name' => $data['store_name'], 'type' => 'store']);
                 foreach ($data['shops'] as $shop) {
                     Location::create(['name' => $shop, 'type' => 'shop']);
                 }
 
-                User::create([
+                $admin = new User([
                     'name' => $data['admin']['name'],
                     'email' => $data['admin']['email'],
                     'phone' => $data['admin']['phone'] ?? null,
@@ -66,6 +71,8 @@ class CreateBusiness
                     'location_id' => null,
                     'is_active' => true,
                 ]);
+                $admin->role_id = $roles['admin']->id;
+                $admin->save();
             }));
 
             return $business;
