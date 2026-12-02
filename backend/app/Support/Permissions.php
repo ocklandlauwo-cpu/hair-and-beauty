@@ -155,6 +155,59 @@ final class Permissions
         return in_array($key, self::for($user), true);
     }
 
+    /**
+     * The no-escalation rule: true when $actor holds every key in $keys. A user may only create,
+     * change or assign a role to someone whose permissions (current and resulting) they hold.
+     *
+     * @param  list<string>  $keys
+     */
+    public static function covers(User $actor, array $keys): bool
+    {
+        return self::missing($actor, $keys) === [];
+    }
+
+    /**
+     * The keys of $keys that $actor does not hold, in the given order.
+     *
+     * @param  list<string>  $keys
+     * @return list<string>
+     */
+    public static function missing(User $actor, array $keys): array
+    {
+        return array_values(array_diff($keys, self::for($actor)));
+    }
+
+    /**
+     * The keys a user on $role (of base $base) holds: a built-in Administrator every key, otherwise
+     * the role's stored keys that $base may hold. Task 4 reuses it for a chosen role_id.
+     *
+     * @return list<string>
+     */
+    public static function forRole(Role $role, string $base): array
+    {
+        if ($role->is_builtin && $role->base_role === 'admin') {
+            return self::allowedFor('admin');
+        }
+
+        $stored = is_array($role->permissions) ? $role->permissions : [];
+
+        return array_values(array_intersect(self::allowedFor($base), $stored));
+    }
+
+    /**
+     * The keys a user of base role $base would hold on the business's built-in role for that base
+     * (what a user created or changed through the base `role` field gets).
+     *
+     * @return list<string>
+     */
+    public static function forBuiltinBase(int $businessId, string $base): array
+    {
+        $role = BusinessContext::run($businessId, fn () => Role::withoutGlobalScopes()
+            ->where('business_id', $businessId)->where('base_role', $base)->where('is_builtin', true)->first());
+
+        return $role === null ? (self::DEFAULTS[$base] ?? []) : self::forRole($role, $base);
+    }
+
     /** Drops the memoised permissions (of $user only, or of every user when null). */
     public static function forget(?User $user = null): void
     {
@@ -229,12 +282,6 @@ final class Permissions
             return ['role' => null, 'keys' => self::DEFAULTS[$base] ?? []];
         }
 
-        if ($role->is_builtin && $role->base_role === 'admin') {
-            return ['role' => $role, 'keys' => self::allowedFor('admin')];
-        }
-
-        $stored = is_array($role->permissions) ? $role->permissions : [];
-
-        return ['role' => $role, 'keys' => array_values(array_intersect(self::allowedFor($base), $stored))];
+        return ['role' => $role, 'keys' => self::forRole($role, $base)];
     }
 }

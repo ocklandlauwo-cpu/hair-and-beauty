@@ -257,3 +257,80 @@ it('lets the admin past the purchases-by-month check and refuses the others', fu
     Sanctum::actingAs($users['store_keeper']);
     $this->getJson('/api/v1/charts/purchases-by-month')->assertForbidden();
 });
+
+// ── No escalation through user management ───────────────────────────────────
+
+/** An admin-based user on a custom role with users.manage and the Seller defaults, without roles.manage. */
+function pcUserManager(): User
+{
+    $role = pcCustomRole('admin', ['users.manage', ...Permissions::DEFAULTS['seller']]);
+
+    return User::factory()->admin()->create(['business_id' => 1, 'role_id' => $role->id]);
+}
+
+function pcNewUser(string $role, ?int $shop = null): array
+{
+    return [
+        'name' => 'Perm User', 'email' => 'perm.'.uniqid().'@example.com', 'password' => 'password123',
+        'role' => $role, 'location_id' => $shop,
+    ];
+}
+
+it('lets a user manager create a seller whose permissions they hold', function () {
+    $shop = pcShop();
+    Sanctum::actingAs(pcUserManager());
+
+    $this->postJson('/api/v1/users', pcNewUser('seller', $shop))
+        ->assertCreated()->assertJsonPath('data.role', 'seller');
+});
+
+it('refuses a user manager without roles.manage creating an admin or a store keeper', function () {
+    Sanctum::actingAs(pcUserManager());
+
+    $this->postJson('/api/v1/users', pcNewUser('admin'))
+        ->assertForbidden()->assertJsonPath('code', 'permission_denied');
+    $this->postJson('/api/v1/users', pcNewUser('store_keeper'))
+        ->assertForbidden()->assertJsonPath('code', 'permission_denied');
+});
+
+it('refuses a user manager promoting a seller to admin', function () {
+    $shop = pcShop();
+    $seller = pcSeller($shop);
+    Sanctum::actingAs(pcUserManager());
+
+    $this->patchJson("/api/v1/users/{$seller->id}", ['role' => 'admin'])
+        ->assertForbidden()->assertJsonPath('code', 'permission_denied');
+    expect($seller->fresh()->role)->toBe('seller');
+
+    // A change that keeps the seller within the manager's permissions is allowed.
+    $this->patchJson("/api/v1/users/{$seller->id}", ['name' => 'Renamed Seller'])->assertOk();
+});
+
+it('refuses a user manager changing an Administrator (password, email, active flag)', function () {
+    $admin = User::factory()->admin()->create(['business_id' => 1]);
+    $hash = $admin->fresh()->password;
+    Sanctum::actingAs(pcUserManager());
+
+    foreach ([['password' => 'newpassword123'], ['email' => 'taken.'.uniqid().'@example.com'], ['is_active' => false]] as $body) {
+        $this->patchJson("/api/v1/users/{$admin->id}", $body)
+            ->assertForbidden()->assertJsonPath('code', 'permission_denied');
+    }
+    expect($admin->fresh()->password)->toBe($hash)->and($admin->fresh()->is_active)->toBeTrue();
+});
+
+it('lets the built-in Administrator create an admin and change another Administrator', function () {
+    $other = User::factory()->admin()->create(['business_id' => 1]);
+    Sanctum::actingAs(User::factory()->admin()->create(['business_id' => 1]));
+
+    $this->postJson('/api/v1/users', pcNewUser('admin'))->assertCreated();
+    $this->patchJson("/api/v1/users/{$other->id}", ['name' => 'Other Admin'])->assertOk();
+});
+
+it('checks coverage with Permissions::covers and forBuiltinBase', function () {
+    $manager = pcUserManager();
+
+    expect(Permissions::covers($manager, Permissions::forBuiltinBase(1, 'seller')))->toBeTrue()
+        ->and(Permissions::covers($manager, Permissions::forBuiltinBase(1, 'admin')))->toBeFalse()
+        ->and(Permissions::forBuiltinBase(1, 'admin'))->toBe(Permissions::keys())
+        ->and(Permissions::missing($manager, ['users.manage', 'roles.manage']))->toBe(['roles.manage']);
+});

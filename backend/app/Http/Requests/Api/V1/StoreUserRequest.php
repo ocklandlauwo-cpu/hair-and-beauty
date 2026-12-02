@@ -2,15 +2,25 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Http\Requests\Api\V1\Concerns\PreventsPrivilegeEscalation;
 use App\Models\User;
 use App\Support\UserIdentity;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreUserRequest extends FormRequest
 {
+    use PreventsPrivilegeEscalation;
+
+    /** users.manage, and the actor holds every permission the new user's role would give. */
     public function authorize(): bool
     {
-        return $this->user()->hasPermission('users.manage');
+        if (! $this->user()->hasPermission('users.manage')) {
+            return false;
+        }
+
+        $this->assertCoversBase($this->input('role'));
+
+        return true;
     }
 
     /** Emails are canonical (trimmed, lowercase), like the User model stores them. */

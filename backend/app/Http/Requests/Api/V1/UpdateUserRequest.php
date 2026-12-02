@@ -2,15 +2,34 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Http\Requests\Api\V1\Concerns\PreventsPrivilegeEscalation;
 use App\Models\User;
 use App\Support\UserIdentity;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateUserRequest extends FormRequest
 {
+    use PreventsPrivilegeEscalation;
+
+    /**
+     * users.manage; any change (profile, password, active flag, role) needs every permission the
+     * user holds now, and a role change every permission of the new role.
+     */
     public function authorize(): bool
     {
-        return $this->user()->hasPermission('users.manage');
+        if (! $this->user()->hasPermission('users.manage')) {
+            return false;
+        }
+
+        $target = $this->route('user');
+        if ($target instanceof User) {
+            $this->assertCoversUser($target);
+        }
+        if ($this->has('role')) {
+            $this->assertCoversBase($this->input('role'));
+        }
+
+        return true;
     }
 
     /** Emails are canonical (trimmed, lowercase), like the User model stores them. */
