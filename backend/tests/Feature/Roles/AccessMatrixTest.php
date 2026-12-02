@@ -88,6 +88,7 @@ function matrixExpected(): array
         'GET purchases/{purchase}' => ['allowed', 'allowed', 'allowed'],
         'GET purchases/{purchase}/adjustments' => ['allowed', 'refused', 'refused'],
         'GET purchases/{purchase}/items/{item}/availability' => ['allowed', 'refused', 'refused'],
+        'GET payment-methods' => ['allowed', 'allowed', 'allowed'],
         'GET permissions' => ['allowed', 'refused', 'refused'],
         'GET reconciliations' => ['allowed', 'allowed', 'allowed'],
         'GET reports/monthly' => ['allowed', 'allowed', 'refused'],
@@ -133,6 +134,7 @@ function matrixExpected(): array
         'POST products' => ['allowed', 'refused', 'refused'],
         'POST products/{product}/batches' => ['allowed', 'allowed', 'refused'],
         'POST providers' => ['allowed', 'refused', 'refused'],
+        'POST payment-methods' => ['allowed', 'refused', 'refused'],
         'POST purchases' => ['allowed', 'allowed', 'refused'],
         'POST purchases/{purchase}/items' => ['allowed', 'refused', 'refused'],
         'POST reconciliations' => ['refused', 'refused', 'allowed'],
@@ -149,6 +151,7 @@ function matrixExpected(): array
         'PUT categories/{category}' => ['allowed', 'refused', 'refused'],
         'PUT clients/{client}' => ['allowed', 'refused', 'refused'],
         'PUT news/{news}' => ['allowed', 'refused', 'refused'],
+        'PUT payment-methods/{paymentMethod}' => ['allowed', 'refused', 'refused'],
         'PUT products/{product}' => ['allowed', 'refused', 'refused'],
         'PUT providers/{provider}' => ['allowed', 'refused', 'refused'],
         'PUT roles/{role}' => ['allowed', 'refused', 'refused'],
@@ -280,6 +283,8 @@ function matrixFixtures(): array
                 'location_id' => $shop, 'category' => 'rent', 'amount' => 10, 'expense_date' => $today, 'recorded_by' => $seller,
             ])),
             'news' => $news(true),
+            // Project 4 Task 5: one of business 1's seeded payment methods.
+            'paymentMethod' => (int) DB::table('payment_methods')->where('business_id', 1)->where('code', 'cash')->value('id'),
             'bankDeposit' => DB::table('bank_deposits')->insertGetId($row([
                 'location_id' => $shop, 'deposit_date' => $today, 'amount' => 10, 'verified_by' => $admin, 'verified_at' => $now, 'channel' => 'cash',
             ])),

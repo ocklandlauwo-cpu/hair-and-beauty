@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\V1\BusinessSettingsController;
 use App\Http\Controllers\Api\V1\BusinessSubscriptionController;
 use App\Http\Controllers\Api\V1\LocationController;
 use App\Http\Controllers\Api\V1\NewsController;
+use App\Http\Controllers\Api\V1\PaymentMethodController;
 use App\Http\Controllers\Api\V1\PnlController;
 use App\Http\Controllers\Api\V1\Platform\BusinessController;
 use App\Http\Controllers\Api\V1\Platform\BusinessLocationController;
@@ -157,6 +158,11 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('/roles', [RoleController::class, 'store'])->name('roles.store');
         Route::put('/roles/{role}', [RoleController::class, 'update'])->name('roles.update');
         Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->name('roles.destroy');
+
+        // Payment methods (Project 4): any business user lists the active ones; ?all=1 and writes need settings.manage
+        Route::get('/payment-methods', [PaymentMethodController::class, 'index'])->name('payment-methods.index');
+        Route::post('/payment-methods', [PaymentMethodController::class, 'store'])->name('payment-methods.store');
+        Route::put('/payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update'])->whereNumber('paymentMethod')->name('payment-methods.update');
 
         // Expenses
         Route::apiResource('/expenses', ExpenseController::class)->only(['index', 'show']);
