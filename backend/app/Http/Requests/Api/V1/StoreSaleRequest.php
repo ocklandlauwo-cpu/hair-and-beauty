@@ -9,7 +9,7 @@ class StoreSaleRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return in_array($this->user()->role, ['admin', 'seller']);
+        return $this->user()->hasPermission('sales.record');
     }
 
     public function rules(): array

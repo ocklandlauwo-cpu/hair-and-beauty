@@ -8,7 +8,7 @@ class RevertSaleRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->role === 'admin';
+        return $this->user()->hasPermission('sales.revert');
     }
 
     public function rules(): array

@@ -13,16 +13,16 @@ class ClientPolicy
 
     public function create(User $user): bool
     {
-        return in_array($user->role, ['admin', 'seller']);
+        return $user->hasPermission('clients.create');
     }
 
     public function update(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->hasPermission('clients.manage');
     }
 
     public function delete(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->hasPermission('clients.manage');
     }
 }

@@ -8,7 +8,7 @@ class UpdateClientRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->role === 'admin';
+        return $this->user()->hasPermission('clients.manage');
     }
 
     public function rules(): array
