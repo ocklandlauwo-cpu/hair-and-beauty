@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Http\Requests\Api\V1\Concerns\AssignsRole;
 use App\Http\Requests\Api\V1\Concerns\PreventsPrivilegeEscalation;
 use App\Models\User;
 use App\Support\UserIdentity;
@@ -9,16 +10,26 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreUserRequest extends FormRequest
 {
-    use PreventsPrivilegeEscalation;
+    use AssignsRole, PreventsPrivilegeEscalation;
 
-    /** users.manage, and the actor holds every permission the new user's role would give. */
+    /**
+     * users.manage, and the actor holds every permission the new user's role would give: the role
+     * named by role_id, else the built-in role of `role`.
+     */
     public function authorize(): bool
     {
         if (! $this->user()->hasPermission('users.manage')) {
             return false;
         }
 
-        $this->assertCoversBase($this->input('role'));
+        if ($this->has('role_id')) {
+            // An invisible or malformed role_id fails validation (422).
+            if ($role = $this->requestedRole()) {
+                $this->assertCoversRole($role);
+            }
+        } else {
+            $this->assertCoversBase($this->input('role'));
+        }
 
         return true;
     }
@@ -50,7 +61,7 @@ class StoreUserRequest extends FormRequest
                 },
             ],
             'password' => ['required', 'string', 'min:8'],
-            'role' => ['required', 'in:admin,store_keeper,seller'],
+            ...$this->roleRules(creating: true),
             'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'is_active' => ['nullable', 'boolean'],
         ];

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Http\Requests\Api\V1\Concerns\AssignsRole;
 use App\Http\Requests\Api\V1\Concerns\PreventsPrivilegeEscalation;
 use App\Models\User;
 use App\Support\UserIdentity;
@@ -9,11 +10,12 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateUserRequest extends FormRequest
 {
-    use PreventsPrivilegeEscalation;
+    use AssignsRole, PreventsPrivilegeEscalation;
 
     /**
      * users.manage; any change (profile, password, active flag, role) needs every permission the
-     * user holds now, and a role change every permission of the new role.
+     * user holds now, and a role change every permission of the new role (role_id, or the built-in
+     * role of `role`). Resending the user's current role or role_id is not a change.
      */
     public function authorize(): bool
     {
@@ -25,8 +27,14 @@ class UpdateUserRequest extends FormRequest
         if ($target instanceof User) {
             $this->assertCoversUser($target);
         }
-        // Only a real role change: resending the user's current role is not an escalation.
-        if ($this->has('role') && (! $target instanceof User || $this->input('role') !== $target->role)) {
+        if ($this->has('role_id')) {
+            // An invisible or malformed role_id fails validation (422).
+            $role = $this->requestedRole();
+            if ($role !== null && (! $target instanceof User || $role->id !== (int) $target->role_id)) {
+                $this->assertCoversRole($role);
+            }
+        } elseif ($this->has('role') && (! $target instanceof User || $this->input('role') !== $target->role)) {
+            // Only a real role change: resending the user's current role is not an escalation.
             $this->assertCoversBase($this->input('role'));
         }
 
@@ -62,7 +70,7 @@ class UpdateUserRequest extends FormRequest
                 },
             ],
             'password' => ['sometimes', 'string', 'min:8'],
-            'role' => ['sometimes', 'in:admin,store_keeper,seller'],
+            ...$this->roleRules(creating: false),
             'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'is_active' => ['sometimes', 'boolean'],
         ];
