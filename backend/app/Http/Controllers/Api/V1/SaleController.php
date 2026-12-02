@@ -8,6 +8,8 @@ use App\Models\Location;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\StockMovement;
+use App\Models\User;
+use App\Support\Permissions;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -109,6 +111,38 @@ class SaleController extends Controller
         )]);
     }
 
+    /**
+     * A discount needs sales.discount; a unit_price other than the price the POS would apply to
+     * that line (the same tier logic as store(): wholesale when the module is on and quantity
+     * reaches the threshold, else retail) needs sales.price_override. Returns the first missing key.
+     */
+    private function missingPricingPermission(User $user, array $validated, bool $wholesale): ?string
+    {
+        if ((float) ($validated['discount_amount'] ?? 0) > 0 && ! $user->hasPermission('sales.discount')) {
+            return 'sales.discount';
+        }
+
+        if ($user->hasPermission('sales.price_override')) {
+            return null;
+        }
+
+        foreach ($validated['items'] as $item) {
+            if (! isset($item['unit_price'])) {
+                continue;
+            }
+            $product = Product::find($item['product_id']);
+            if ($product === null) {
+                continue; // store() answers the missing product
+            }
+            $defaultPrice = $wholesale ? $product->priceFor($item['quantity']) : $product->retail_price;
+            if (bccomp((string) $item['unit_price'], (string) $defaultPrice, 2) !== 0) {
+                return 'sales.price_override';
+            }
+        }
+
+        return null;
+    }
+
     public function store(StoreSaleRequest $request): JsonResponse
     {
         $user = $request->user();
@@ -117,6 +151,9 @@ class SaleController extends Controller
         // Without the wholesale_tier module the POS always sells at the retail price.
         $wholesale = Entitlements::forUser($user)?->hasModule('wholesale_tier') ?? true;
 
+        if (($missing = $this->missingPricingPermission($user, $validated, $wholesale)) !== null) {
+            return Permissions::deniedResponse($missing);
+        }
         $sale = DB::transaction(function () use ($validated, $user, $wholesale) {
             // Admin can target any location; sellers are bound to their own location.
             $locationId = ($user->role === 'admin' && ! empty($validated['location_id']))
