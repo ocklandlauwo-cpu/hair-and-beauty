@@ -1,7 +1,7 @@
 # Biashara Kidigit — Project 4: Custom Roles & Permissions, Business Settings, Branded Login
 
 **Date:** 2026-12-02
-**Status:** Draft for approval
+**Status:** Approved 2026-12-02
 **Builds on:** Projects 1–3 (live). `businesses.settings` jsonb already exists, holding `direct_purchase_roles` from Project 3.
 
 ## Intent
