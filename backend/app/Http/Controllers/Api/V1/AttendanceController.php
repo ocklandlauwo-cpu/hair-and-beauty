@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ClockAttendanceRequest;
 use App\Models\Attendance;
 use App\Models\Location;
+use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -15,9 +16,11 @@ class AttendanceController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
+        // Without attendance.view_all, own records only. Permissions::has (not hasPermission) so a
+        // user without a business is not narrowed, as before (RLS scopes what they see).
         $paged = Attendance::with('user:id,name')
             ->when(
-                ! $user->hasPermission('attendance.view_all'),
+                ! Permissions::has($user, 'attendance.view_all'),
                 fn ($q) => $q->where('user_id', $user->id)
             )
             ->latest('recorded_at')

@@ -52,10 +52,15 @@ class User extends Authenticatable
         return $this->belongsTo(Role::class, 'role_id');
     }
 
-    /** Whether this user holds the permission key (see App\Support\Permissions). Not Laravel's can(). */
+    /**
+     * Whether this business user holds the permission key (see App\Support\Permissions). Not
+     * Laravel's can(). Business-side checks are for business users: a user without a business
+     * (the super admin outside an impersonation) holds none here, as the role checks refused them,
+     * although Permissions::for() lists every key for them (/auth/me).
+     */
     public function hasPermission(string $key): bool
     {
-        return Permissions::has($this, $key);
+        return Permissions::has($this, $key) && $this->business_id !== null;
     }
 
     /** business_id is deliberately not fillable: it comes from the DB default or trusted code. */

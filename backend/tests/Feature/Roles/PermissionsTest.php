@@ -110,10 +110,12 @@ it("grants a custom role's keys, dropping unknown keys and keys outside its base
     expect(Permissions::for(User::factory()->admin()->create(['role_id' => $adminish->id])))->toBe(['news.manage']);
 });
 
-it('gives the super admin every key', function () {
+it('gives the super admin every key, but no business-side permission check passes for them', function () {
     $super = User::factory()->superAdmin()->create();
     expect(Permissions::for($super))->toBe(array_keys(Permissions::ALL))
-        ->and($super->hasPermission('settings.manage'))->toBeTrue();
+        ->and(Permissions::has($super, 'settings.manage'))->toBeTrue()
+        // Task 3: in-code checks (hasPermission) refuse a user without a business, as the role checks did.
+        ->and($super->hasPermission('settings.manage'))->toBeFalse();
 });
 
 it('reads the role outside the business context (platform requests)', function () {
