@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +12,12 @@ class PnlController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        // Permissions::has, not hasPermission: the route had no check, so a user without a
+        // business (super admin) keeps reaching it as before.
+        if (! Permissions::has($request->user(), 'reports.pnl')) {
+            return Permissions::deniedResponse('reports.pnl');
+        }
+
         $request->validate([
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date'],
