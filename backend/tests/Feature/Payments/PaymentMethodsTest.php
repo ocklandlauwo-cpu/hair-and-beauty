@@ -259,38 +259,59 @@ it('records a sale with a new method and shows its current name on the sale', fu
     expect($row['payment_method_name'])->toBe('Vodacom M-Pesa');
 });
 
-it('takes only an active method code (or saloon) as a bank deposit channel', function () {
+it("takes saloon, mobile, or an active bank or cash method code as a deposit channel; never a network's code", function () {
     [$other] = pmNewBusiness();
     pmAddMethod('pm_foreign', 'PM Foreign', 'cash', true, $other->id);
+    pmAddMethod('pm_crdb', 'CRDB', 'bank');
+    pmAddMethod('pm_old_bank', 'PM Old Bank', 'bank', false);
     pmSale($this->shop, $this->seller->id, 'tigo', 3000, $this->day);
     pmSale($this->shop, $this->seller->id, 'airtel', 2000, $this->day);
+    pmSale($this->shop, $this->seller->id, 'pm_crdb', 4000, $this->day);
+    pmSale($this->shop, $this->seller->id, 'nmb', 6000, $this->day);
     pmSetMethod('tigo', ['is_active' => false]);
     pmAs($this->admin);
 
     $post = fn (string $channel) => $this->postJson('/api/v1/bank-deposits', ['location_id' => $this->shop, 'deposit_date' => $this->day, 'channel' => $channel]);
-    foreach (['tigo', 'pm_foreign', 'mobile', 'nope'] as $channel) {
+    foreach (['airtel', 'vodacom', 'tigo', 'pm_old_bank', 'pm_foreign', 'nope'] as $channel) {
         $post($channel)->assertUnprocessable()->assertJsonValidationErrors('channel');
     }
-    $post('airtel')->assertCreated()->assertJsonPath('data.amount', '2000.00');
+
+    // mobile = every mobile_money method together, a switched-off network's past sales included
+    $post('mobile')->assertCreated()->assertJsonPath('data.amount', '5000.00');
+    // a second bank deposits on its own, next to nmb
+    $post('pm_crdb')->assertCreated()->assertJsonPath('data.amount', '4000.00');
+    $post('nmb')->assertCreated()->assertJsonPath('data.amount', '6000.00');
+
+    $report = pmReport($this, $this->shop, $this->day)
+        ->assertJsonPath('data.0.deposits.mobile.amount', '5000.00')
+        ->assertJsonPath('data.0.deposits.pm_crdb.amount', '4000.00')
+        ->assertJsonPath('data.0.deposits.nmb.amount', '6000.00')
+        ->assertJsonPath('data.0.deposits.cash', null);
+    expect($report->json('meta.deposit_channels'))->toBe([
+        ['channel' => 'nmb', 'name' => 'NMB'],
+        ['channel' => 'cash', 'name' => 'Cash'],
+        ['channel' => 'pm_crdb', 'name' => 'CRDB'],
+        ['channel' => 'mobile', 'name' => 'Mobile money'],
+        ['channel' => 'saloon', 'name' => 'Saloon'],
+    ]);
+    expect(array_keys($report->json('data.0.deposits')))->toBe(['nmb', 'cash', 'pm_crdb', 'mobile', 'saloon']);
 });
 
-it("refuses a mobile money deposit on a day already verified as one legacy 'mobile' deposit", function () {
-    pmSale($this->shop, $this->seller->id, 'airtel', 2000, $this->day);
+it('keeps the pre-Project 4 report keys: cash and nmb by code, mobile as the mobile money total', function () {
+    pmAddMethod('pm_halo', 'HaloPesa', 'mobile_money');
+    pmAddMethod('pm_crdb', 'CRDB', 'bank');
     pmSale($this->shop, $this->seller->id, 'cash', 1000, $this->day);
-    BusinessContext::run(1, fn () => DB::table('bank_deposits')->insert([
-        'location_id' => $this->shop, 'deposit_date' => $this->day, 'channel' => 'mobile', 'amount' => 2000,
-        'verified_by' => $this->admin->id, 'verified_at' => now(), 'created_at' => now(), 'updated_at' => now(),
-    ]));
+    pmSale($this->shop, $this->seller->id, 'nmb', 2000, $this->day);
+    pmSale($this->shop, $this->seller->id, 'pm_crdb', 4000, $this->day);
+    pmSale($this->shop, $this->seller->id, 'airtel', 300, $this->day);
+    pmSale($this->shop, $this->seller->id, 'pm_halo', 700, $this->day);
     pmAs($this->admin);
 
-    $post = fn (string $channel) => $this->postJson('/api/v1/bank-deposits', ['location_id' => $this->shop, 'deposit_date' => $this->day, 'channel' => $channel]);
-    $post('airtel')->assertStatus(422);
-    $post('cash')->assertCreated();
-
-    $report = pmReport($this, $this->shop, $this->day);
-    expect(collect($report->json('meta.deposit_channels'))->firstWhere('channel', 'mobile'))
-        ->toBe(['channel' => 'mobile', 'name' => 'Mobile money (all networks)']);
-    $report->assertJsonPath('data.0.deposits.mobile.amount', '2000.00')->assertJsonPath('data.0.deposits.airtel', null);
+    pmReport($this, $this->shop, $this->day)
+        ->assertJsonPath('data.0.cash', '1000.00')
+        ->assertJsonPath('data.0.nmb', '2000.00')
+        ->assertJsonPath('data.0.mobile', '1000.00')
+        ->assertJsonPath('data.0.total', '8000.00');
 });
 
 // ── Sales Report (GET /reports/sales) ───────────────────────────────────────────
@@ -304,8 +325,11 @@ it('shows a renamed method with its new name on old sales', function () {
     expect(collect($report->json('meta.payment_methods'))->firstWhere('code', 'vodacom'))->toBe([
         'code' => 'vodacom', 'name' => 'Vodacom M-Pesa', 'type' => 'mobile_money', 'is_active' => true, 'sort_order' => 3,
     ]);
-    expect(collect($report->json('meta.deposit_channels'))->firstWhere('channel', 'vodacom')['name'])->toBe('Vodacom M-Pesa');
     $report->assertJsonPath('data.0.methods.vodacom', '4000.00');
+
+    // A renamed bank method's deposit channel carries the new name too
+    pmSetMethod('nmb', ['name' => 'NMB Bank']);
+    expect(collect(pmReport($this, $this->shop, $this->day)->json('meta.deposit_channels'))->firstWhere('channel', 'nmb')['name'])->toBe('NMB Bank');
 });
 
 it('still shows and totals a switched-off method on past sales (Review Focus 5)', function () {
@@ -321,7 +345,7 @@ it('still shows and totals a switched-off method on past sales (Review Focus 5)'
         ->assertJsonPath('data.0.total', '6000.00')
         ->assertJsonPath('meta.totals.methods.tigo', '5000.00')
         ->assertJsonPath('meta.totals.total', '6000.00')
-        ->assertJsonPath('data.0.deposits.tigo', null);
+        ->assertJsonPath('data.0.mobile', '5000.00');
     expect(collect($report->json('meta.payment_methods'))->firstWhere('code', 'tigo'))
         ->toMatchArray(['name' => 'Tigo (old)', 'is_active' => false]);
 

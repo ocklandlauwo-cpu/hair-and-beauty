@@ -9,11 +9,10 @@ use Illuminate\Support\Facades\DB;
  *
  * - payment_methods: a method name is unique per business ignoring case (unique index on
  *   (business_id, lower(name))), and a code is lowercase letters, digits and underscores.
- * - bank_deposits.channel: a deposit is now verified per payment method code (or 'saloon'), so the
- *   fixed CHECK (cash, nmb, mobile, saloon) is dropped and the column widens to varchar(30) like
- *   payment_methods.code. Validation (an active method code of the business) takes over. Existing
- *   'cash' and 'nmb' rows already are method codes; a pre-existing 'mobile' row (all mobile money
- *   methods of that shop-day) stays as it is and is shown as a legacy channel.
+ * - bank_deposits.channel: a deposit is verified per bank or cash method code, as 'mobile' (all
+ *   mobile money methods together) or as 'saloon', so the fixed CHECK (cash, nmb, mobile, saloon)
+ *   is dropped and the column widens to varchar(30) like payment_methods.code. Validation takes
+ *   over. Existing rows are unchanged: 'cash' and 'nmb' are method codes, 'mobile' keeps its meaning.
  *
  * Preflight-before-change: up() and down() check everything they depend on before the first
  * statement, and run in one transaction.

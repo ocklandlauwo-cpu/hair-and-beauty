@@ -32,11 +32,14 @@ it('sales report splits a shop day by payment method and excludes reverted sales
     $this->getJson("/api/v1/reports/sales?from={$f['day']}&to={$f['day']}&location_id={$f['shopId']}")
         ->assertOk()
         ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.cash', '15000.00')
+        ->assertJsonPath('data.0.nmb', '7000.00')
+        ->assertJsonPath('data.0.mobile', '3000.00')
         ->assertJsonPath('data.0.methods', ['nmb' => '7000.00', 'airtel' => '3000.00', 'vodacom' => '0.00', 'tigo' => '0.00', 'cash' => '15000.00'])
         ->assertJsonPath('data.0.by_type', ['mobile_money' => '3000.00', 'bank' => '7000.00', 'cash' => '15000.00', 'other' => '0.00'])
         ->assertJsonPath('data.0.total', '25000.00')
         ->assertJsonPath('data.0.saloon', '0.00')
-        ->assertJsonPath('data.0.deposits', ['nmb' => null, 'airtel' => null, 'vodacom' => null, 'tigo' => null, 'cash' => null, 'saloon' => null]);
+        ->assertJsonPath('data.0.deposits', ['nmb' => null, 'cash' => null, 'mobile' => null, 'saloon' => null]);
 });
 
 it('verifying a deposit snapshots the cash total, shows on the report, and counts as money in', function () {
@@ -101,12 +104,12 @@ it('non-admins cannot see the sales report or touch the bank', function () {
     $this->postJson('/api/v1/bank-withdrawals', ['amount' => 1, 'withdrawal_date' => $f['day'], 'reason' => 'x'])->assertForbidden();
 });
 
-it('each payment method is verified separately and all add up in money in', function () {
+it('cash, NMB and mobile money are verified separately and all add up in money in', function () {
     $f = bankFixtures();
     Sanctum::actingAs($f['admin']);
     $before = (float) $this->getJson('/api/v1/bank/summary')->json('data.money_in');
 
-    foreach (['cash' => '15000.00', 'nmb' => '7000.00', 'airtel' => '3000.00'] as $channel => $expected) {
+    foreach (['cash' => '15000.00', 'nmb' => '7000.00', 'mobile' => '3000.00'] as $channel => $expected) {
         $this->postJson('/api/v1/bank-deposits', ['location_id' => $f['shopId'], 'deposit_date' => $f['day'], 'channel' => $channel])
             ->assertCreated()
             ->assertJsonPath('data.amount', $expected);
@@ -114,7 +117,7 @@ it('each payment method is verified separately and all add up in money in', func
 
     $this->getJson("/api/v1/reports/sales?from={$f['day']}&to={$f['day']}&location_id={$f['shopId']}")
         ->assertJsonPath('data.0.deposits.nmb.amount', '7000.00')
-        ->assertJsonPath('data.0.deposits.airtel.amount', '3000.00');
+        ->assertJsonPath('data.0.deposits.mobile.amount', '3000.00');
 
     expect((float) $this->getJson('/api/v1/bank/summary')->json('data.money_in'))->toBe($before + 25000);
 });
@@ -155,7 +158,7 @@ it('shows a row for a day with only saloon sales', function () {
         ->assertOk()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.sales_count', 0)
-        ->assertJsonPath('data.0.methods.cash', '0.00')
+        ->assertJsonPath('data.0.cash', '0.00')
         ->assertJsonPath('data.0.saloon', '8000.00')
         ->assertJsonPath('data.0.total', '8000.00');
 });

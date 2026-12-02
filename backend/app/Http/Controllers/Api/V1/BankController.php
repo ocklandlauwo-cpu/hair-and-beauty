@@ -137,6 +137,10 @@ class BankController extends Controller
                 'location_name' => $r->location_name,
                 'sales_count'   => (int) $r->sales_count,
                 'saloon_count'  => (int) $r->saloon_count,
+                // Pre-Project 4 keys, kept until the UI moves to methods/by_type: code cash, code nmb, mobile money type.
+                'cash'          => $fmt($byCode['cash'] ?? 0),
+                'nmb'           => $fmt($byCode['nmb'] ?? 0),
+                'mobile'        => $fmt($byType['mobile_money']),
                 'methods'       => $rowMethods,
                 'by_type'       => array_map($fmt, $byType),
                 'saloon'        => $fmt($r->saloon),
@@ -188,8 +192,9 @@ class BankController extends Controller
     }
 
     /**
-     * The deposit channels of the report: one per method column, saloon, and any other channel a
-     * deposit in the range uses (a legacy 'mobile' deposit, or a method with no sales left).
+     * The deposit channels of the report: one per bank or cash method column, then 'mobile' (all
+     * mobile money methods together), 'saloon', and any other channel a deposit in the range uses
+     * (e.g. a method that has no sales left in the range).
      *
      * @param  Collection<string, PaymentMethod>  $methods
      * @param  list<string>  $usedChannels
@@ -197,22 +202,24 @@ class BankController extends Controller
      */
     private function depositChannels(array $columns, Collection $methods, array $usedChannels): array
     {
-        $channels = array_map(fn ($c) => ['channel' => $c['code'], 'name' => $c['name']], $columns);
+        $perMethod = array_filter($columns, fn ($c) => in_array($c['type'], BankDeposit::PER_METHOD_TYPES, true));
+        $channels = array_values(array_map(fn ($c) => ['channel' => $c['code'], 'name' => $c['name']], $perMethod));
+        $channels[] = ['channel' => BankDeposit::MOBILE_CHANNEL, 'name' => BankDeposit::MOBILE_LABEL];
         $channels[] = ['channel' => BankDeposit::SALOON_CHANNEL, 'name' => 'Saloon'];
 
         $extra = array_values(array_diff($usedChannels, array_column($channels, 'channel')));
         sort($extra);
         foreach ($extra as $channel) {
-            $channels[] = ['channel' => $channel, 'name' => $methods->get($channel)?->name
-                ?? ($channel === BankDeposit::LEGACY_MOBILE_CHANNEL ? BankDeposit::LEGACY_MOBILE_LABEL : $channel)];
+            $channels[] = ['channel' => $channel, 'name' => $methods->get($channel)?->name ?? $channel];
         }
 
         return $channels;
     }
 
     /**
-     * Verify that a shop's sales for one channel (an active payment method code, or saloon) on a
-     * day reached the bank; the amount is snapshotted now.
+     * Verify that a shop's sales for one channel on a day reached the bank; the amount is
+     * snapshotted now. A bank/cash channel takes that method's sales, 'mobile' the sales of every
+     * mobile_money method of the business (on or off), 'saloon' the Saloon Center sales.
      */
     public function storeDeposit(StoreBankDepositRequest $request): JsonResponse
     {
@@ -226,12 +233,9 @@ class BankController extends Controller
             return response()->json(['message' => 'This deposit has already been verified.'], 422);
         }
 
-        // A day verified before Project 4 as one 'mobile' deposit already covers its mobile money methods.
-        if ($channel !== BankDeposit::SALOON_CHANNEL
-            && PaymentMethod::where('code', $channel)->value('type') === 'mobile_money'
-            && $sameDay()->where('channel', BankDeposit::LEGACY_MOBILE_CHANNEL)->exists()) {
-            return response()->json(['message' => "This day's mobile money was already verified as one deposit."], 422);
-        }
+        $codes = $channel === BankDeposit::MOBILE_CHANNEL
+            ? PaymentMethod::where('type', 'mobile_money')->pluck('code')->all()
+            : [$channel];
 
         $amount = $channel === BankDeposit::SALOON_CHANNEL
             ? (float) DB::table('saloon_sales')
@@ -241,7 +245,7 @@ class BankController extends Controller
             : (float) DB::table('sales')
                 ->where('location_id', $validated['location_id'])
                 ->whereDate('sale_date', $validated['deposit_date'])
-                ->where('payment_method', $channel)
+                ->whereIn('payment_method', $codes)
                 ->where('is_reverted', false)
                 ->sum('total_amount');
         if ($amount <= 0) {
