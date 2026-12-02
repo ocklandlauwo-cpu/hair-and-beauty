@@ -7,6 +7,7 @@ use App\Support\PhoneNumber;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -40,7 +41,14 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'location_id' => 'integer',
             'business_id' => 'integer',
+            'role_id' => 'integer',
         ];
+    }
+
+    /** The business's own role (role_id). The `role` attribute is the base role string RLS reads. */
+    public function customRole(): BelongsTo
+    {
+        return $this->belongsTo(Role::class, 'role_id');
     }
 
     /** business_id is deliberately not fillable: it comes from the DB default or trusted code. */

@@ -11,7 +11,7 @@ function nonTenantTables(): array
     return [
         'businesses', 'users', 'migrations', 'jobs', 'job_batches', 'failed_jobs',
         'cache', 'cache_locks', 'sessions', 'password_reset_tokens', 'personal_access_tokens',
-        'permissions', 'roles', 'model_has_permissions', 'model_has_roles', 'role_has_permissions',
+        'permissions', 'spatie_roles', 'model_has_permissions', 'model_has_roles', 'role_has_permissions',
         'plans', 'subscription_entries', 'impersonation_logs',
     ];
 }
