@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Business;
+use App\Support\BusinessContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
@@ -68,7 +70,12 @@ class ReportService
         $totalExpenses = $expenses->sum('total');
         $netProfit = $totalGrossProfit - $totalExpenses;
 
+        // The current business's display name and logo (data URI: dompdf does not fetch URLs).
+        $business = BusinessContext::id() === null ? null : Business::find(BusinessContext::id());
+
         return [
+            'brandName' => $business?->displayName() ?? 'Biashara Kidigit',
+            'brandLogo' => BusinessLogo::pdfDataUri($business),
             'from' => $from,
             'to' => $to,
             'generatedAt' => now()->setTimezone('Africa/Dar_es_Salaam')->format('Y-m-d H:i T'),

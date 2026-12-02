@@ -14,10 +14,14 @@
         .total td { font-weight: bold; background: #eef4fb; border-top: 2px solid #2E75B6; }
         .right { text-align: right; }
         .footer { margin-top: 30px; font-size: 10px; color: #999; text-align: center; }
+        .logo  { max-height: 60px; max-width: 200px; margin-bottom: 8px; }
     </style>
 </head>
 <body>
-    <h1>Weekly Sales Report — Hair & Beauty</h1>
+    @if (!empty($brandLogo))
+        <img class="logo" src="{{ $brandLogo }}" alt="">
+    @endif
+    <h1>Weekly Sales Report — {{ $brandName ?? 'Biashara Kidigit' }}</h1>
     <p class="meta">Period: {{ $from }} to {{ $to }} &nbsp;|&nbsp; Generated: {{ $generatedAt }}</p>
 
     <h2>Sales Summary by Location</h2>
@@ -74,6 +78,6 @@
         </tbody>
     </table>
 
-    <p class="footer">Hair & Beauty Intelligence Platform &mdash; Confidential</p>
+    <p class="footer">{{ $brandName ?? 'Biashara Kidigit' }} &mdash; Powered by Biashara Kidigit &mdash; Confidential</p>
 </body>
 </html>

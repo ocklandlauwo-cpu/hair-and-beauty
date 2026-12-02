@@ -52,6 +52,9 @@ class SendMonthlyReportCommand extends Command
                     dateTo: $to,
                     pdfContent: $content,
                     filename: $filename,
+                    businessName: $business->displayName(),
+                    // Email clients rarely show SVG: raster logos only.
+                    logoUrl: str_ends_with(strtolower((string) $business->logoPath()), '.svg') ? null : $business->logoUrl(),
                 ));
             }
 

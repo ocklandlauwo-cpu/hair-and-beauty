@@ -19,6 +19,8 @@ class WeeklyReportMail extends Mailable
         public string $dateTo,
         public string $pdfContent,
         public string $filename,
+        public ?string $businessName = null,
+        public ?string $logoUrl = null,
     ) {}
 
     public function envelope(): Envelope
@@ -36,6 +38,8 @@ class WeeklyReportMail extends Mailable
                 'reportType' => 'Weekly Sales Report',
                 'from' => $this->dateFrom,
                 'to' => $this->dateTo,
+                'businessName' => $this->businessName,
+                'logoUrl' => $this->logoUrl,
             ],
         );
     }

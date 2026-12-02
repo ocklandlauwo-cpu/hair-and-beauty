@@ -19,6 +19,8 @@ class MonthlyReportMail extends Mailable
         public string $dateTo,
         public string $pdfContent,
         public string $filename,
+        public ?string $businessName = null,
+        public ?string $logoUrl = null,
     ) {}
 
     public function envelope(): Envelope
@@ -36,6 +38,8 @@ class MonthlyReportMail extends Mailable
                 'reportType' => 'Monthly P&L Report',
                 'from' => $this->dateFrom,
                 'to' => $this->dateTo,
+                'businessName' => $this->businessName,
+                'logoUrl' => $this->logoUrl,
             ],
         );
     }
