@@ -42,6 +42,7 @@ use App\Http\Controllers\Api\V1\SaleController;
 use App\Http\Controllers\Api\V1\SaloonSaleController;
 use App\Http\Controllers\Api\V1\SaloonServiceController;
 use App\Http\Controllers\Api\V1\SaloonToolController;
+use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\StockController;
 use App\Http\Controllers\Api\V1\TopClientsController;
 use App\Http\Controllers\Api\V1\UserController;
@@ -149,6 +150,13 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::apiResource('/reconciliations', ReconciliationController::class)->only(['index']);
         Route::post('/reconciliations/{reconciliation}/verify', VerifyReconciliationController::class)->name('reconciliations.verify');
         Route::apiResource('/users', UserController::class)->only(['index', 'store', 'update']);
+
+        // Roles (Project 4): writes need roles.manage; the reads also serve users.manage holders
+        Route::get('/permissions', [RoleController::class, 'permissions'])->name('permissions.index');
+        Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');
+        Route::post('/roles', [RoleController::class, 'store'])->name('roles.store');
+        Route::put('/roles/{role}', [RoleController::class, 'update'])->name('roles.update');
+        Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->name('roles.destroy');
 
         // Expenses
         Route::apiResource('/expenses', ExpenseController::class)->only(['index', 'show']);

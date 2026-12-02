@@ -56,6 +56,7 @@ function matrixExpected(): array
         'DELETE providers/{provider}' => ['allowed', 'refused', 'refused'],
         'DELETE purchases/{purchase}' => ['allowed', 'refused', 'refused'],
         'DELETE purchases/{purchase}/items/{item}' => ['allowed', 'refused', 'refused'],
+        'DELETE roles/{role}' => ['allowed', 'refused', 'refused'],
         'DELETE saloon-services/{saloon_service}' => ['allowed', 'refused', 'refused'],
         'GET ai-reports/fastest-products' => ['allowed', 'refused', 'refused'],
         'GET ai-reports/top-clients' => ['allowed', 'refused', 'refused'],
@@ -87,11 +88,13 @@ function matrixExpected(): array
         'GET purchases/{purchase}' => ['allowed', 'allowed', 'allowed'],
         'GET purchases/{purchase}/adjustments' => ['allowed', 'refused', 'refused'],
         'GET purchases/{purchase}/items/{item}/availability' => ['allowed', 'refused', 'refused'],
+        'GET permissions' => ['allowed', 'refused', 'refused'],
         'GET reconciliations' => ['allowed', 'allowed', 'allowed'],
         'GET reports/monthly' => ['allowed', 'allowed', 'refused'],
         'GET reports/pnl' => ['allowed', 'allowed', 'allowed'],
         'GET reports/sales' => ['allowed', 'refused', 'refused'],
         'GET reports/weekly' => ['allowed', 'allowed', 'refused'],
+        'GET roles' => ['allowed', 'refused', 'refused'],
         'GET sales' => ['allowed', 'allowed', 'allowed'],
         'GET sales/analysis' => ['allowed', 'allowed', 'allowed'],
         'GET sales/{sale}' => ['allowed', 'allowed', 'allowed'],
@@ -134,6 +137,7 @@ function matrixExpected(): array
         'POST purchases/{purchase}/items' => ['allowed', 'refused', 'refused'],
         'POST reconciliations' => ['refused', 'refused', 'allowed'],
         'POST reconciliations/{reconciliation}/verify' => ['allowed', 'refused', 'refused'],
+        'POST roles' => ['allowed', 'refused', 'refused'],
         'POST sales' => ['allowed', 'refused', 'allowed'],
         'POST sales/{sale}/revert' => ['allowed', 'refused', 'refused'],
         'POST saloon-sales' => ['allowed', 'refused', 'allowed'],
@@ -147,6 +151,7 @@ function matrixExpected(): array
         'PUT news/{news}' => ['allowed', 'refused', 'refused'],
         'PUT products/{product}' => ['allowed', 'refused', 'refused'],
         'PUT providers/{provider}' => ['allowed', 'refused', 'refused'],
+        'PUT roles/{role}' => ['allowed', 'refused', 'refused'],
         'PUT saloon-services/{saloon_service}' => ['allowed', 'refused', 'refused'],
         'PUT users/{user}' => ['allowed', 'refused', 'refused'],
     ];
@@ -267,6 +272,10 @@ function matrixFixtures(): array
                 'location_id' => $shop, 'seller_id' => $seller, 'reconciliation_date' => $today, 'total_sold_amount' => 150,
             ])),
             'user' => $target->id,
+            // A custom role with no users (Project 4 Task 4 roles routes).
+            'role' => DB::table('roles')->insertGetId($row([
+                'name' => 'Matrix Role '.uniqid(), 'base_role' => 'seller', 'permissions' => '[]', 'is_builtin' => false,
+            ])),
             'expense' => DB::table('expenses')->insertGetId($row([
                 'location_id' => $shop, 'category' => 'rent', 'amount' => 10, 'expense_date' => $today, 'recorded_by' => $seller,
             ])),

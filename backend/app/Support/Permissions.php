@@ -37,19 +37,25 @@ final class Permissions
 
     private const ANY_BASE = ['admin', 'store_keeper', 'seller'];
 
-    /** @var array<string, array{label: string, group: string, allowed_bases: list<string>}> */
+    /**
+     * fixed_by_base: the key is decided by the base role (pure data scope: RLS and the base role
+     * decide), not by the role. It can't be granted or removed in a role: role writes ignore it and
+     * store it iff it is in DEFAULTS[base]; role payloads show it the same way.
+     *
+     * @var array<string, array{label: string, group: string, allowed_bases: list<string>, fixed_by_base?: true}>
+     */
     public const ALL = [
         'sales.record' => ['label' => 'Record sales', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_SELLER],
         'sales.discount' => ['label' => 'Give a discount on a sale', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_SELLER],
         'sales.price_override' => ['label' => 'Change the price on a sale', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_SELLER],
         'sales.revert' => ['label' => 'Revert sales', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_SELLER],
-        'sales.view_all' => ['label' => 'View the sales of every shop', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_KEEPER],
+        'sales.view_all' => ['label' => 'View the sales of every shop', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_KEEPER, 'fixed_by_base' => true],
 
         'purchases.view' => ['label' => 'View purchases', 'group' => 'Purchases', 'allowed_bases' => self::ADMIN_KEEPER],
         'purchases.record' => ['label' => 'Record purchases', 'group' => 'Purchases', 'allowed_bases' => self::ADMIN_KEEPER],
         'purchases.correct' => ['label' => 'Correct or delete purchases', 'group' => 'Purchases', 'allowed_bases' => self::ADMIN_ONLY],
 
-        'stock.view' => ['label' => 'View stock', 'group' => 'Stock', 'allowed_bases' => self::ANY_BASE],
+        'stock.view' => ['label' => 'View stock', 'group' => 'Stock', 'allowed_bases' => self::ANY_BASE, 'fixed_by_base' => true],
         'stock.adjust' => ['label' => 'Adjust stock counts', 'group' => 'Stock', 'allowed_bases' => self::ADMIN_ONLY],
         'distributions.create' => ['label' => 'Send stock to shops', 'group' => 'Stock', 'allowed_bases' => self::ADMIN_KEEPER],
         'distributions.confirm' => ['label' => 'Confirm stock received at the shop', 'group' => 'Stock', 'allowed_bases' => self::ADMIN_SELLER],
@@ -65,7 +71,7 @@ final class Permissions
         'clients.manage' => ['label' => 'Edit and delete clients', 'group' => 'Customers', 'allowed_bases' => self::ADMIN_ONLY],
 
         'expenses.record' => ['label' => 'Record expenses', 'group' => 'Money', 'allowed_bases' => self::ANY_BASE],
-        'expenses.view_all' => ['label' => 'View the expenses of every shop', 'group' => 'Money', 'allowed_bases' => self::ADMIN_KEEPER],
+        'expenses.view_all' => ['label' => 'View the expenses of every shop', 'group' => 'Money', 'allowed_bases' => self::ADMIN_KEEPER, 'fixed_by_base' => true],
         'reconciliations.submit' => ['label' => 'Submit the daily reconciliation', 'group' => 'Money', 'allowed_bases' => self::ADMIN_SELLER],
         'reconciliations.verify' => ['label' => 'Verify reconciliations', 'group' => 'Money', 'allowed_bases' => self::ADMIN_ONLY],
         'bank.manage' => ['label' => 'Bank deposits and withdrawals', 'group' => 'Money', 'allowed_bases' => self::ADMIN_ONLY],
@@ -74,7 +80,7 @@ final class Permissions
         'reports.sales' => ['label' => 'View the sales report', 'group' => 'Reports', 'allowed_bases' => self::ADMIN_ONLY],
         'reports.download' => ['label' => 'Download weekly and monthly reports', 'group' => 'Reports', 'allowed_bases' => self::ADMIN_KEEPER],
         'reports.insights' => ['label' => 'View AI reports and charts', 'group' => 'Reports', 'allowed_bases' => self::ADMIN_ONLY],
-        'dashboard.business' => ['label' => 'View the business dashboard', 'group' => 'Reports', 'allowed_bases' => self::ADMIN_ONLY],
+        'dashboard.business' => ['label' => 'View the business dashboard', 'group' => 'Reports', 'allowed_bases' => self::ADMIN_ONLY, 'fixed_by_base' => true],
 
         'users.manage' => ['label' => 'Manage users', 'group' => 'People', 'allowed_bases' => self::ADMIN_ONLY],
         'roles.manage' => ['label' => 'Manage roles', 'group' => 'People', 'allowed_bases' => self::ADMIN_ONLY],
@@ -132,6 +138,76 @@ final class Permissions
     public static function allowedFor(string $base): array
     {
         return array_keys(array_filter(self::ALL, fn (array $def) => in_array($base, $def['allowed_bases'], true)));
+    }
+
+    public static function isFixedByBase(string $key): bool
+    {
+        return (self::ALL[$key]['fixed_by_base'] ?? false) === true;
+    }
+
+    /** @return list<string> the fixed_by_base keys a role on $base holds (those in DEFAULTS[$base]) */
+    public static function fixedFor(string $base): array
+    {
+        return array_values(array_filter(self::DEFAULTS[$base] ?? [], fn (string $key) => self::isFixedByBase($key)));
+    }
+
+    /** @return list<string> the keys a role on $base may be given or refused (allowed and not fixed_by_base) */
+    public static function grantableFor(string $base): array
+    {
+        return array_values(array_filter(self::allowedFor($base), fn (string $key) => ! self::isFixedByBase($key)));
+    }
+
+    /**
+     * What a role on $base stores for the requested $keys: the grantable ones plus the base's
+     * fixed keys, unique and sorted. Keys outside allowedFor($base) must be refused before this.
+     *
+     * @param  list<string>  $keys
+     * @return list<string>
+     */
+    public static function toStore(string $base, array $keys): array
+    {
+        $stored = array_values(array_unique(array_merge(
+            array_values(array_intersect($keys, self::grantableFor($base))),
+            self::fixedFor($base),
+        )));
+        sort($stored);
+
+        return $stored;
+    }
+
+    /**
+     * The keys a role shows in role payloads: the built-in Administrator every key; otherwise its
+     * stored grantable keys plus its base's fixed keys, in catalogue order.
+     *
+     * @return list<string>
+     */
+    public static function shownFor(Role $role): array
+    {
+        if ($role->is_builtin && $role->base_role === 'admin') {
+            return self::allowedFor('admin');
+        }
+
+        $stored = is_array($role->permissions) ? $role->permissions : [];
+        $keys = array_merge(array_intersect($stored, self::grantableFor($role->base_role)), self::fixedFor($role->base_role));
+
+        return array_values(array_intersect(self::keys(), $keys));
+    }
+
+    /** @return list<array{key: string, label: string, group: string, allowed_bases: list<string>, fixed_by_base: bool}> */
+    public static function catalogue(): array
+    {
+        $out = [];
+        foreach (self::ALL as $key => $def) {
+            $out[] = [
+                'key' => $key,
+                'label' => $def['label'],
+                'group' => $def['group'],
+                'allowed_bases' => $def['allowed_bases'],
+                'fixed_by_base' => self::isFixedByBase($key),
+            ];
+        }
+
+        return $out;
     }
 
     /** @return list<string> the keys $user holds, in catalogue order */

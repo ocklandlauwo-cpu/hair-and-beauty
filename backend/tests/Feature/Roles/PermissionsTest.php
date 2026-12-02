@@ -38,7 +38,9 @@ it('describes every key with a label, a group and allowed base roles', function 
     expect(Permissions::ALL)->not->toBeEmpty();
     foreach (Permissions::ALL as $key => $def) {
         expect($key)->toMatch('/^[a-z_]+\.[a-z_]+$/')
-            ->and(array_keys($def))->toBe(['label', 'group', 'allowed_bases'], $key)
+            // fixed_by_base (Task 4) only where it is true.
+            ->and(array_keys($def))->toBe(isset($def['fixed_by_base']) ? ['label', 'group', 'allowed_bases', 'fixed_by_base'] : ['label', 'group', 'allowed_bases'], $key)
+            ->and($def['fixed_by_base'] ?? true)->toBeTrue()
             ->and($def['label'])->toBeString()->not->toBe('')
             ->and(Permissions::GROUPS)->toContain($def['group'])
             ->and($def['allowed_bases'])->not->toBeEmpty()

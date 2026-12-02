@@ -11,6 +11,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
  * No escalation through user management: the actor must hold every permission of the user they
  * change (as it is now) and of the role the user would get. Refused with 403 permission_denied,
  * naming the first key the actor lacks. The built-in Administrator holds every key and always passes.
+ * Roles management uses it too: an actor may not create, edit or delete a role holding keys they lack.
  */
 trait PreventsPrivilegeEscalation
 {
@@ -31,8 +32,14 @@ trait PreventsPrivilegeEscalation
         $this->assertCoversKeys(Permissions::forBuiltinBase((int) $this->user()->business_id, $base));
     }
 
+    /** The actor must hold every key a user on $role would get. */
+    protected function assertCoversRole(Role $role): void
+    {
+        $this->assertCoversKeys(Permissions::forRole($role, $role->base_role));
+    }
+
     /** @param  list<string>  $keys */
-    private function assertCoversKeys(array $keys): void
+    protected function assertCoversKeys(array $keys): void
     {
         $missing = Permissions::missing($this->user(), $keys);
 
