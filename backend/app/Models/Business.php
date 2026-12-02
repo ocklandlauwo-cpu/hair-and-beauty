@@ -5,10 +5,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 
 class Business extends Model
 {
     public const MODULES = ['customers', 'saloon_center', 'attendance', 'distribution', 'expiry_tracking', 'wholesale_tier'];
+
+    /** New products' wholesale threshold when the business has not set its own (Project 4). */
+    public const DEFAULT_WHOLESALE_THRESHOLD = 12;
 
     protected $fillable = [
         'name', 'slug', 'industry', 'contact_phone', 'contact_email', 'is_active',
@@ -38,5 +42,36 @@ class Business extends Model
     public function subscriptionEntries(): HasMany
     {
         return $this->hasMany(SubscriptionEntry::class);
+    }
+
+    /** The name shown on the branded login, the app header and reports: settings.display_name, else the legal name. */
+    public function displayName(): string
+    {
+        $display = trim((string) ($this->settings['display_name'] ?? ''));
+
+        return $display !== '' ? $display : $this->name;
+    }
+
+    public function defaultWholesaleThreshold(): int
+    {
+        $value = $this->settings['default_wholesale_threshold'] ?? null;
+
+        return is_int($value) && $value >= 1 ? $value : self::DEFAULT_WHOLESALE_THRESHOLD;
+    }
+
+    /** Path of the logo on the public disk (settings.logo_path), or null. */
+    public function logoPath(): ?string
+    {
+        $path = $this->settings['logo_path'] ?? null;
+
+        return is_string($path) && $path !== '' ? $path : null;
+    }
+
+    /** Absolute URL of the logo (public disk, APP_URL based), or null. */
+    public function logoUrl(): ?string
+    {
+        $path = $this->logoPath();
+
+        return $path === null ? null : Storage::disk('public')->url($path);
     }
 }
