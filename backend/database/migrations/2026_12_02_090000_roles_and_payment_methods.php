@@ -33,10 +33,10 @@ return new class extends Migration
 
     /** [code, name, type] in display order. */
     private const PAYMENT_METHODS = [
-        ['nmb', 'NMB Bank', 'bank'],
-        ['airtel', 'Airtel Money', 'mobile_money'],
-        ['vodacom', 'Vodacom M-Pesa', 'mobile_money'],
-        ['tigo', 'Tigo Pesa', 'mobile_money'],
+        ['nmb', 'NMB', 'bank'],
+        ['airtel', 'Airtel', 'mobile_money'],
+        ['vodacom', 'Vodacom', 'mobile_money'],
+        ['tigo', 'Tigo', 'mobile_money'],
         ['cash', 'Cash', 'cash'],
     ];
 
@@ -136,7 +136,7 @@ return new class extends Migration
                     ELSE
                         SELECT base_role INTO v_base FROM roles WHERE id = NEW.role_id AND business_id = NEW.business_id;
                         IF FOUND AND v_base <> NEW.role THEN
-                            RAISE EXCEPTION 'users.role (%) must match the base role (%) of its role_id', NEW.role, v_base
+                            RAISE EXCEPTION 'users.role (%) must match the base role of its role_id', NEW.role
                                 USING ERRCODE = 'check_violation';
                         END IF;
                     END IF;

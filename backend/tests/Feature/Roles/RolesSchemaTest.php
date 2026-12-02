@@ -129,3 +129,16 @@ test('the spatie roles table was renamed so roles is the tenant table', function
     expect($owner->selectOne("SELECT to_regclass('public.spatie_roles') AS r")->r)->not->toBeNull()
         ->and(config('permission.table_names.roles'))->toBe('spatie_roles');
 });
+
+test('the five payment methods are seeded with exact code, name, type and order', function () {
+    $rows = DB::connection('pgsql_owner')->table('payment_methods')->where('business_id', 1)->orderBy('sort_order')
+        ->get(['code', 'name', 'type'])->map(fn ($r) => [$r->code, $r->name, $r->type])->all();
+
+    expect($rows)->toBe([
+        ['nmb', 'NMB', 'bank'],
+        ['airtel', 'Airtel', 'mobile_money'],
+        ['vodacom', 'Vodacom', 'mobile_money'],
+        ['tigo', 'Tigo', 'mobile_money'],
+        ['cash', 'Cash', 'cash'],
+    ]);
+});
