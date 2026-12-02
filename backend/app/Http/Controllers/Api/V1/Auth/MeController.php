@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Platform\EndImpersonation;
+use App\Support\Permissions;
 use App\Support\Subscription\AccessStatus;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
@@ -31,9 +32,15 @@ class MeController extends Controller
             ? null
             : $user->business()->withoutGlobalScopes()->first();
 
+        // `role` stays the base role string the app reads today; the business's own role is custom_role.
+        $role = Permissions::roleOf($user);
+
         return $user->only([
             'id', 'name', 'email', 'phone', 'role', 'location_id', 'is_active',
-        ]) + ['business' => $business ? [
+        ]) + [
+            'custom_role' => $role ? ['id' => $role->id, 'name' => $role->name, 'base_role' => $role->base_role] : null,
+            'permissions' => Permissions::for($user),
+        ] + ['business' => $business ? [
             'id' => $business->id,
             'name' => $business->name,
             'access' => AccessStatus::for($business)->toArray(),

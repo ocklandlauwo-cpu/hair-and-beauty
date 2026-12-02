@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToBusiness;
+use App\Support\Permissions;
 use App\Support\PhoneNumber;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -49,6 +50,12 @@ class User extends Authenticatable
     public function customRole(): BelongsTo
     {
         return $this->belongsTo(Role::class, 'role_id');
+    }
+
+    /** Whether this user holds the permission key (see App\Support\Permissions). Not Laravel's can(). */
+    public function hasPermission(string $key): bool
+    {
+        return Permissions::has($this, $key);
     }
 
     /** business_id is deliberately not fillable: it comes from the DB default or trusted code. */
