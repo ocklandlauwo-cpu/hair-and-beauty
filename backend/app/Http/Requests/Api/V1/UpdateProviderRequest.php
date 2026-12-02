@@ -8,7 +8,7 @@ class UpdateProviderRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->role === 'admin';
+        return $this->user()->hasPermission('providers.manage');
     }
 
     public function rules(): array

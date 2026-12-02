@@ -8,11 +8,11 @@ class CategoryPolicy
 {
     public function create(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->hasPermission('categories.manage');
     }
 
     public function update(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->hasPermission('categories.manage');
     }
 }

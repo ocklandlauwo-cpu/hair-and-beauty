@@ -18,21 +18,21 @@ class ProductPolicy
 
     public function create(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->hasPermission('products.manage');
     }
 
     public function update(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->hasPermission('products.manage');
     }
 
     public function delete(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->hasPermission('products.manage');
     }
 
     public function manageBatches(User $user): bool
     {
-        return in_array($user->role, ['admin', 'store_keeper']);
+        return $user->hasPermission('batches.manage');
     }
 }

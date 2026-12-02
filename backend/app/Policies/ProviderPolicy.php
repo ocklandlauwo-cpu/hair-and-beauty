@@ -13,16 +13,16 @@ class ProviderPolicy
 
     public function create(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->hasPermission('providers.manage');
     }
 
     public function update(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->hasPermission('providers.manage');
     }
 
     public function delete(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->hasPermission('providers.manage');
     }
 }

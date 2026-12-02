@@ -25,6 +25,6 @@ class AskedProductPolicy
 
     public function delete(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->hasPermission('products.manage');
     }
 }
