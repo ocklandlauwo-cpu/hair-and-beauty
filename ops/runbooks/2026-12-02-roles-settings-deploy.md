@@ -20,11 +20,14 @@ What users get:
 - **Roles** (admin menu, People): the admin can create roles such as "Senior Seller" on top of a base role (Administrator, Store Keeper or Seller) and tick permissions. Users are assigned a role on the Users page. Everyone keeps exactly what they can do today (their built-in role).
 - **Payment methods** (Business Settings): add, rename, reorder or switch off methods, for example M-Pesa. The sale form, the sales report columns and the bank deposit verify card follow the business's methods.
 - **Branding** (Business Settings, and Super Admin → Businesses): display name, logo, default wholesale threshold. The logo shows in the header/sidebar and on the business's own login page `/biashara-kidigit/<slug>`. On that page only that business's staff can sign in.
-- **Unchanged:** sales, purchases, stock, distributions, reports, the dashboard (including "Top Shops This Month"), plan features and modules.
+- **Visible changes to existing screens:** the **Sales Report** gains one column per payment method plus a **Mobile money total** column (verified as one deposit); the **sale form** groups the methods (Mobile money, Bank, Cash) under their new names, for example "AIRTEL (LIPA)" becomes "Airtel"; the **sales list** shows the method names.
+- **Unchanged:** purchases, stock, distributions, the other reports, the dashboard (including "Top Shops This Month"), plan features and modules.
 
 ## Rules for this deploy
 
 - **Deploy backend and frontend together** (one push; wait for both services). The new frontend reads roles, permissions and payment methods from the new backend.
+- **Order after the push:** the frontend usually finishes before the backend is Active. That is expected and harmless: until the new backend answers, the sale form falls back to the five old methods (NMB, Airtel, Vodacom, Tigo, Cash), the Sales Report shows the old Cash / NMB / Mobile money columns, and the Roles page shows "Roles could not be loaded". Everything switches over once the backend is Active (users may need to reload).
+- **If the backend does not go live** (build failure, Step 3a; deploy or migration failure, Step 3b / "If the deploy fails"), **immediately redeploy the previous FRONTEND deployment too** (Railway → frontend service → Deployments → previous successful → ⋮ → Redeploy), so both services run the old code.
 - Pick a quiet time. The migrations lock `users`, `sales` and `bank_deposits` for a moment while they run; users may see one failed request while the backend restarts.
 - Never run `migrate:fresh`, `migrate:refresh`, `migrate:reset`, `migrate:rollback` or `db:seed` on production.
 
@@ -181,7 +184,7 @@ This deploy changes the Dockerfile: the image now builds PHP's GD extension (JPE
 2. `docker-php-ext-configure gd --with-jpeg --with-webp --with-freetype` printing `checking for JPEG support in GD... yes` / `checking for WebP support in GD... yes` / `checking for FreeType 2... yes` (wording may vary), no `configure: error`.
 3. `docker-php-ext-install ... gd` compiling and finishing; the next steps (OPcache, Composer) run.
 
-**What failure looks like:** the build stops red with `configure: error: ...` (for example `Package requirements (freetype2) were not met`), `E: Unable to locate package ...`, or `ERROR: failed to solve: process "/bin/sh -c docker-php-ext-configure gd ..." did not complete successfully`. **A failed build does not replace the running deployment**: production keeps running the previous image and no migration has run. Do not push fixes blindly; send the build log to the developer. If a broken build somehow became active, Railway: backend service → Deployments → the last good deployment → **⋮ → Redeploy** (do the same on the frontend so both match).
+**What failure looks like:** the build stops red with `configure: error: ...` (for example `Package requirements (freetype2) were not met`), `E: Unable to locate package ...`, or `ERROR: failed to solve: process "/bin/sh -c docker-php-ext-configure gd ..." did not complete successfully`. **A failed build does not replace the running deployment**: production keeps running the previous image and no migration has run. Do not push fixes blindly; send the build log to the developer. **Immediately redeploy the previous FRONTEND deployment too** (Railway → frontend service → Deployments → previous successful → ⋮ → Redeploy): the frontend built from the same push is already live and must go back to match the old backend. If a broken build somehow became active, Railway: backend service → Deployments → the last good deployment → **⋮ → Redeploy** (and the frontend as above).
 
 ### 3b. Watch the backend **deploy** log
 
@@ -191,6 +194,8 @@ Success looks like:
 - `[start] launching on port ...`.
 
 Wait until the frontend service also shows the new deploy as Active.
+
+**If the deploy or a migration fails** (the backend deploy turns red, or Railway keeps the previous backend): follow "If the deploy fails" below, and **immediately redeploy the previous FRONTEND deployment too** (Railway → frontend service → Deployments → previous successful → ⋮ → Redeploy), so the frontend matches the backend that is actually running.
 
 ## Step 4. Verify (owner connection)
 
@@ -276,7 +281,7 @@ Use the frontend's public address. Business 1's slug is `hair-beauty` (Step 2f).
 
 ### 5.1 Hair & Beauty is unchanged, for each role
 
-1. **Admin.** Open `https://<frontend>/biashara-kidigit` and log in as a Hair & Beauty admin. The menu is the same as before plus **Roles** (People) and the Business Settings page now has Logo, Display name, Default wholesale threshold and Payment methods. The dashboard still shows **"Top Shops This Month"** and the top sellers. Record a small test sale (any method); it saves.
+1. **Admin.** Open `https://<frontend>/biashara-kidigit` and log in as a Hair & Beauty admin. The menu is the same as before plus **Roles** (People) and the Business Settings page now has Logo, Display name, Default wholesale threshold and Payment methods. The dashboard still shows **"Top Shops This Month"**. Record a small test sale (any method); it saves.
 2. **Sales report.** Open Sales Report for the day noted in Step 2f: the columns NMB, Airtel, Vodacom, Tigo, Cash and the totals are **the same as before the deploy**, and the bank verify card shows the same deposits.
 3. **Store keeper.** Log in as a Hair & Beauty store keeper: same menu as before. Record a small purchase into the store (or start a distribution to a shop): it saves.
 4. **Seller.** Log in as a Hair & Beauty seller: same menu as before. Confirm the distribution from step 3 (or record a sale in the seller's shop; the payment choices are the five as before): it saves.
