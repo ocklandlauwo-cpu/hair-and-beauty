@@ -125,6 +125,17 @@ export interface PurchaseAdjustment {
   created_at: string
 }
 
+/**
+ * A recorded purchase. When an admin or store keeper receives into a shop (with the
+ * distribution module) it lands in the store and is sent on as a pending distribution.
+ */
+export interface CreatedPurchase extends Purchase {
+  location_id: number
+  shop_location_id?: number | null
+  pending_distribution?: boolean
+  distribution_id?: number | null
+}
+
 export const purchasesApi = {
   list: (page = 1, includeDeleted = false) =>
     api.get<PaginatedResponse<Purchase>>('/purchases', {
@@ -133,7 +144,7 @@ export const purchasesApi = {
   show: (id: number) =>
     api.get<ApiResponse<PurchaseDetail>>(`/purchases/${id}`),
   create: (data: CreatePurchasePayload) =>
-    api.post<ApiResponse<Purchase>>('/purchases', data),
+    api.post<ApiResponse<CreatedPurchase>>('/purchases', data),
   forecast: (locationId: number, months: number) =>
     api.get<{ data: ForecastRow[] }>('/purchases/forecast', { params: { location_id: locationId, months } }),
 

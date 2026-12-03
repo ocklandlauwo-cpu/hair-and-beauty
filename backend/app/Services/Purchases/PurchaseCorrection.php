@@ -3,6 +3,7 @@
 namespace App\Services\Purchases;
 
 use App\Models\Batch;
+use App\Models\Distribution;
 use App\Models\Location;
 use App\Models\Product;
 use App\Models\Purchase;
@@ -215,6 +216,13 @@ class PurchaseCorrection
         }
         if (! self::withinWindow($purchase)) {
             throw PurchaseCorrectionException::windowClosed();
+        }
+
+        // A purchase received into a shop waits in a pending distribution; its stock is in
+        // neither the store nor the shop until the seller confirms (or someone cancels it).
+        $pending = Distribution::where('purchase_id', $purchase->id)->where('status', 'pending')->lockForUpdate()->value('id');
+        if ($pending !== null) {
+            throw PurchaseCorrectionException::distributionPending((int) $pending);
         }
 
         return $purchase;

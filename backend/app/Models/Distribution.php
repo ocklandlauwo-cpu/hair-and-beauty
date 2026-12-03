@@ -13,7 +13,7 @@ class Distribution extends Model
 
     protected $fillable = [
         'from_location_id', 'to_location_id', 'distributed_by',
-        'confirmed_by', 'status', 'distributed_at', 'confirmed_at', 'notes',
+        'confirmed_by', 'status', 'distributed_at', 'confirmed_at', 'notes', 'purchase_id',
     ];
 
     protected function casts(): array

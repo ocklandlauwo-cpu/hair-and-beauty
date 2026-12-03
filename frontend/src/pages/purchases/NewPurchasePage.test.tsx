@@ -90,6 +90,28 @@ describe('NewPurchasePage "Receive into"', () => {
     expect(screen.queryByLabelText(/expiry/i)).toBeNull()
   })
 
+  it('tells an admin a shop purchase goes as a distribution the seller confirms', async () => {
+    renderPage('admin', makeEntitlements())
+    await optionNames('Mbezi')
+    expect(screen.queryByText(/as a distribution/i)).toBeNull() // the store is the default
+
+    const user = userEvent.setup()
+    await user.selectOptions(screen.getByLabelText(/receive into/i), '4')
+    expect(screen.getByText(/goes to Kariakoo as a distribution/i)).toBeInTheDocument()
+  })
+
+  it('gives no distribution note to a seller buying into their own shop, or without the module', async () => {
+    renderPage('seller', makeEntitlements({ direct_purchase_roles: ['admin', 'seller'] }), 5)
+    await optionNames('Mbezi')
+    expect(screen.queryByText(/as a distribution/i)).toBeNull()
+  })
+
+  it('gives no distribution note without the distribution module', async () => {
+    renderPage('store_keeper', makeEntitlements({ modules: ['customers'] }))
+    await optionNames('Mbezi')
+    expect(screen.queryByText(/as a distribution/i)).toBeNull()
+  })
+
   it('shows the expiry field with expiry_tracking', async () => {
     renderPage('admin', makeEntitlements())
     const user = userEvent.setup()

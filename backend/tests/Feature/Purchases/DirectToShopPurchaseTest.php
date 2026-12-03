@@ -52,20 +52,22 @@ function dtsSetRoles(?array $roles): void
 
 // ── Receiving into a shop ───────────────────────────────────────────────────
 
-test('an admin receives a purchase into a shop: the movement lands at the shop', function () {
+test('an admin purchase into a shop goes through the store as a pending distribution', function () {
     $f = dtsFixtures();
     Sanctum::actingAs($f['admin']);
     $storeBefore = dtsStock($f['prod'], $f['store']);
 
     $id = $this->postJson('/api/v1/purchases', dtsBody($f, ['location_id' => $f['shopA']]))
-        ->assertCreated()->assertJsonPath('data.location_id', $f['shopA'])->json('data.id');
+        ->assertCreated()->assertJsonPath('data.location_id', $f['store'])
+        ->assertJsonPath('data.shop_location_id', $f['shopA'])->json('data.id');
 
     $moves = DB::table('stock_movements')->where('reference_type', 'purchase')->where('reference_id', $id)->get();
     expect($moves)->toHaveCount(1)
-        ->and((int) $moves[0]->location_id)->toBe($f['shopA'])
+        ->and((int) $moves[0]->location_id)->toBe($f['store'])
         ->and($moves[0]->movement_type)->toBe('purchase')
-        ->and(dtsStock($f['prod'], $f['shopA']))->toBe(10)
+        ->and(dtsStock($f['prod'], $f['shopA']))->toBe(0)
         ->and(dtsStock($f['prod'], $f['store']))->toBe($storeBefore)
+        ->and(DB::table('distributions')->where('purchase_id', $id)->value('status'))->toBe('pending')
         ->and((float) DB::table('products')->where('id', $f['prod'])->value('latest_cost'))->toBe(50.0);
 });
 
@@ -96,8 +98,10 @@ test('a store keeper receives into a shop with the default setting', function ()
     dtsSetRoles(null);
     Sanctum::actingAs(User::factory()->storeKeeper()->create());
 
-    $this->postJson('/api/v1/purchases', dtsBody($f, ['location_id' => $f['shopB']]))->assertCreated();
-    expect(dtsStock($f['prod'], $f['shopB']))->toBe(10);
+    $id = $this->postJson('/api/v1/purchases', dtsBody($f, ['location_id' => $f['shopB']]))->assertCreated()->json('data.id');
+    // Sent on as a pending distribution: the shop gets it when its seller confirms.
+    expect(dtsStock($f['prod'], $f['shopB']))->toBe(0)
+        ->and((int) DB::table('distributions')->where('purchase_id', $id)->value('to_location_id'))->toBe($f['shopB']);
 });
 
 test('a store keeper not in the setting may still receive into the store but not a shop', function () {
@@ -189,10 +193,21 @@ test('without distribution the store is refused and location_id is required', fu
 
 // ── Corrections of a direct-to-shop purchase ────────────────────────────────
 
+/** A purchase straight into shop A (a seller's own shop purchase), then acting as the admin again. */
+function dtsDirectShopPurchase($test, array $f): int
+{
+    dtsSetRoles(['admin', 'seller']);
+    Sanctum::actingAs(User::factory()->seller()->create(['location_id' => $f['shopA']]));
+    $id = $test->postJson('/api/v1/purchases', dtsBody($f, ['location_id' => $f['shopA']]))
+        ->assertCreated()->assertJsonPath('data.location_id', $f['shopA'])->json('data.id');
+    Sanctum::actingAs($f['admin']);
+
+    return $id;
+}
+
 test('a correction of a shop purchase reduces from that shop first', function () {
     $f = dtsFixtures();
-    Sanctum::actingAs($f['admin']);
-    $p = $this->postJson('/api/v1/purchases', dtsBody($f, ['location_id' => $f['shopA']]))->assertCreated()->json('data.id');
+    $p = dtsDirectShopPurchase($this, $f);
     // shop A 10, shop B 3 (moved by an adjustment), store untouched
     DB::table('stock_movements')->insert(['product_id' => $f['prod'], 'location_id' => $f['shopA'], 'movement_type' => 'adjustment', 'quantity' => -3, 'reference_type' => 'test', 'reference_id' => 0, 'unit_cost' => 0, 'performed_by' => $f['admin']->id, 'created_at' => now()]);
     DB::table('stock_movements')->insert(['product_id' => $f['prod'], 'location_id' => $f['shopB'], 'movement_type' => 'adjustment', 'quantity' => 3, 'reference_type' => 'test', 'reference_id' => 0, 'unit_cost' => 0, 'performed_by' => $f['admin']->id, 'created_at' => now()]);
@@ -220,9 +235,8 @@ test('a correction of a shop purchase reduces from that shop first', function ()
 
 test('increasing and adding a line on a shop purchase write to that shop', function () {
     $f = dtsFixtures();
-    Sanctum::actingAs($f['admin']);
     $storeBefore = dtsStock($f['prod'], $f['store']);
-    $p = $this->postJson('/api/v1/purchases', dtsBody($f, ['location_id' => $f['shopA']]))->assertCreated()->json('data.id');
+    $p = dtsDirectShopPurchase($this, $f);
     $item = DB::table('purchase_items')->where('purchase_id', $p)->value('id');
 
     $this->patchJson("/api/v1/purchases/{$p}/items/{$item}", ['quantity' => 12, 'reason' => 'Recount'])->assertOk();
@@ -316,11 +330,13 @@ test('a batch_id of another product is refused on that item', function () {
     ]))->assertStatus(422)->assertJsonValidationErrors('items.1.batch_id')->assertJsonMissingValidationErrors('items.0.batch_id');
     expect(dtsStock($f['prod'], $f['shopA']))->toBe(0);
 
-    $this->postJson('/api/v1/purchases', dtsBody($f, [
+    $id = $this->postJson('/api/v1/purchases', dtsBody($f, [
         'location_id' => $f['shopA'],
         'items' => [['product_id' => $f['prod'], 'quantity' => 2, 'unit_cost' => 50, 'batch_id' => $ownBatch]],
-    ]))->assertCreated();
-    expect(dtsStock($f['prod'], $f['shopA']))->toBe(2);
+    ]))->assertCreated()->json('data.id');
+    // The admin's shop purchase is sent on as a pending distribution carrying the batch.
+    $distribution = DB::table('distributions')->where('purchase_id', $id)->value('id');
+    expect(DB::table('distribution_items')->where('distribution_id', $distribution)->where('batch_id', $ownBatch)->sum('quantity_sent'))->toBe(2);
 });
 
 /**

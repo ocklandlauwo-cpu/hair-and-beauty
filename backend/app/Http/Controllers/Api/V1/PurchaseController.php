@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StorePurchaseRequest;
 use App\Models\Batch;
+use App\Models\Distribution;
+use App\Models\DistributionItem;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\StockMovement;
@@ -124,14 +126,20 @@ class PurchaseController extends Controller
      * which, and who may). A seller has no INSERT/SELECT rights on purchases, purchase_items or
      * batches under RLS, so once the request has allowed them into their own shop the rows are
      * written in their business's context as admin; the request context is restored afterwards.
+     *
+     * With the distribution module, an admin's or store keeper's purchase into a shop is received
+     * into the store and sent straight on as a pending distribution (linked by purchase_id) that
+     * the shop's seller confirms; the stock reaches the shop only on confirmation.
      */
     public function store(StorePurchaseRequest $request): JsonResponse
     {
         $user = $request->user();
         $location = $request->receivingLocation();
         $validated = $request->validated();
+        $shop = $request->deliveryShop();
+        $stockLocation = $shop !== null ? $request->storeLocation() : $location;
 
-        $write = fn () => DB::transaction(function () use ($validated, $user, $location) {
+        $write = fn () => DB::transaction(function () use ($validated, $user, $stockLocation, $shop) {
             $purchase = Purchase::create([
                 'purchased_by' => $user->id,
                 'supplier_name' => $validated['supplier_name'] ?? null,
@@ -140,6 +148,7 @@ class PurchaseController extends Controller
                 'notes' => $validated['notes'] ?? null,
             ]);
 
+            $lines = [];
             foreach ($validated['items'] as $item) {
                 $batchId = $item['batch_id'] ?? null;
 
@@ -163,7 +172,7 @@ class PurchaseController extends Controller
 
                 StockMovement::create([
                     'product_id' => $item['product_id'],
-                    'location_id' => $location->id,
+                    'location_id' => $stockLocation->id,
                     'movement_type' => 'purchase',
                     'quantity' => $item['quantity'],
                     'reference_type' => 'purchase',
@@ -172,20 +181,73 @@ class PurchaseController extends Controller
                     'unit_cost' => $item['unit_cost'],
                     'performed_by' => $user->id,
                 ]);
+
+                $lines[] = ['product_id' => $item['product_id'], 'batch_id' => $batchId, 'quantity' => $item['quantity']];
             }
 
-            return $purchase;
+            $distribution = $shop !== null
+                ? $this->sendToShop($purchase, $stockLocation->id, $shop->id, $lines, $user->id, $validated['supplier_name'] ?? null)
+                : null;
+
+            return [$purchase, $distribution];
         });
 
-        $purchase = $user->role === 'seller'
+        [$purchase, $distribution] = $user->role === 'seller'
             ? BusinessContext::run((int) $user->business_id, $write)
             : $write();
 
         return response()->json([
             'data' => array_merge(
                 $purchase->only(['id', 'purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes']),
-                ['location_id' => $location->id],
+                [
+                    'location_id' => $stockLocation->id,
+                    'shop_location_id' => $shop?->id,
+                    'pending_distribution' => $distribution !== null,
+                    'distribution_id' => $distribution?->id,
+                ],
             ),
         ], 201);
+    }
+
+    /**
+     * The pending store → shop distribution for a purchase received into a shop, written as
+     * DistributionController@store writes one (the store's distribution_out leaves at once).
+     *
+     * @param  list<array{product_id:int, batch_id:?int, quantity:int}>  $lines
+     */
+    private function sendToShop(Purchase $purchase, int $storeId, int $shopId, array $lines, int $userId, ?string $supplier): Distribution
+    {
+        $distribution = Distribution::create([
+            'from_location_id' => $storeId,
+            'to_location_id' => $shopId,
+            'distributed_by' => $userId,
+            'status' => 'pending',
+            'distributed_at' => now(),
+            'purchase_id' => $purchase->id,
+            'notes' => 'Purchase #'.$purchase->id.($supplier !== null && $supplier !== '' ? ' from '.$supplier : ''),
+        ]);
+
+        foreach ($lines as $line) {
+            DistributionItem::create([
+                'distribution_id' => $distribution->id,
+                'product_id' => $line['product_id'],
+                'batch_id' => $line['batch_id'],
+                'quantity_sent' => $line['quantity'],
+            ]);
+
+            StockMovement::create([
+                'product_id' => $line['product_id'],
+                'location_id' => $storeId,
+                'movement_type' => 'distribution_out',
+                'quantity' => -$line['quantity'],
+                'reference_type' => 'distribution',
+                'reference_id' => $distribution->id,
+                'batch_id' => $line['batch_id'],
+                'unit_cost' => 0,
+                'performed_by' => $userId,
+            ]);
+        }
+
+        return $distribution;
     }
 }

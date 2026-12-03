@@ -33,6 +33,15 @@ class PurchaseCorrectionException extends RuntimeException
         return new self('allocation_mismatch', $message, ['details' => $details]);
     }
 
+    public static function distributionPending(int $distributionId): self
+    {
+        return new self(
+            'purchase_distribution_pending',
+            'This purchase is still waiting for the shop to confirm its distribution. Correct it after the seller confirms, or cancel the distribution first.',
+            ['distribution_id' => $distributionId],
+        );
+    }
+
     public function render(): JsonResponse
     {
         return response()->json(['code' => $this->errorCode, 'message' => $this->getMessage(), ...$this->extra], 422);

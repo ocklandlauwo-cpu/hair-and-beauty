@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { purchasesApi, type CreatePurchasePayload } from '@/api/purchases'
 import { productsApi, type Product } from '@/api/products'
 import { locationsApi, type Location } from '@/api/locations'
@@ -70,10 +71,21 @@ export default function NewPurchasePage() {
   const effectiveLocationId = locationId !== '' && options.some(o => o.id === locationId)
     ? locationId
     : (options[0]?.id ?? '')
+  const selected = options.find(o => o.id === effectiveLocationId)
+  // Mirrors StorePurchaseRequest::deliveryShop: an admin's or store keeper's shop purchase (with
+  // the distribution module) goes through the store as a pending distribution the seller confirms.
+  const viaDistribution = canStore && selected?.type === 'shop'
 
   const mutation = useMutation({
     mutationFn: (data: CreatePurchasePayload) => purchasesApi.create(data),
-    onSuccess: () => {
+    onSuccess: res => {
+      const created = res.data.data
+      if (created?.pending_distribution) {
+        toast.success(`Purchase recorded. Sent to ${selected?.name ?? 'the shop'} for the seller to confirm under Distributions.`)
+        qc.invalidateQueries({ queryKey: ['distributions'] })
+      } else {
+        toast.success('Purchase recorded.')
+      }
       qc.invalidateQueries({ queryKey: ['purchases'] })
       qc.invalidateQueries({ queryKey: ['stock'] })
       qc.invalidateQueries({ queryKey: ['stock-expiry'] })
@@ -144,6 +156,11 @@ export default function NewPurchasePage() {
             <option key={l.id} value={l.id}>{l.type === 'store' ? `${l.name} (central store)` : l.name}</option>
           ))}
         </select>
+        {viaDistribution && (
+          <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            This purchase goes to {selected?.name} as a distribution. The stock reaches the shop when its seller confirms it.
+          </p>
+        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
