@@ -218,6 +218,14 @@ export const platformApi = {
   businesses: (filters: BusinessFilters = {}) =>
     api.get<ApiResponse<PlatformBusiness[]>>('/platform/businesses', { params: filters }),
   business: (id: number) => api.get<ApiResponse<PlatformBusinessDetail>>(`/platform/businesses/${id}`),
+  /** Same rules as the business's own logo upload (PNG/JPG/WebP/SVG, 1 MB); returns the business's brand block. */
+  uploadBusinessLogo: (id: number, file: File) => {
+    const form = new FormData()
+    form.append('logo', file)
+    return api.post<{ data: { name: string; display_name: string | null; logo_url: string | null } }>(`/platform/businesses/${id}/logo`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
+  removeBusinessLogo: (id: number) =>
+    api.delete<{ data: { name: string; display_name: string | null; logo_url: string | null } }>(`/platform/businesses/${id}/logo`),
   createBusiness: (payload: CreateBusinessPayload) =>
     api.post<ApiResponse<{ id: number }> & { warning?: string }>('/platform/businesses', payload),
   updateBusiness: (id: number, payload: UpdateBusinessPayload) =>

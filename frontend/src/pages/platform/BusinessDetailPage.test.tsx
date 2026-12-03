@@ -8,6 +8,12 @@ import { toast } from 'sonner'
 import { platformApi } from '@/api/platform'
 import BusinessDetailPage from './BusinessDetailPage'
 
+vi.mock('@/api/auth', () => ({
+  authApi: {
+    publicBusiness: vi.fn(() => Promise.resolve({ data: { data: { name: 'Salon One', logo_url: null } } })),
+    login: vi.fn(), me: vi.fn(), logoutAs: vi.fn(), endImpersonationAs: vi.fn(),
+  },
+}))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 vi.mock('@/api/platform', async (importOriginal) => {
@@ -25,6 +31,8 @@ vi.mock('@/api/platform', async (importOriginal) => {
       createEntry: vi.fn(),
       voidEntry: vi.fn(),
       impersonate: vi.fn(),
+      uploadBusinessLogo: vi.fn(),
+      removeBusinessLogo: vi.fn(),
     },
   }
 })
@@ -263,5 +271,28 @@ describe('BusinessDetailPage', () => {
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Switch off Kariakoo' }))
     await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith('Over plan limit: 4/3 shops'))
+  })
+
+  it('shows the business login link and copies it', async () => {
+    setup()
+    const link = await screen.findByTestId('login-link')
+    expect(link).toHaveTextContent(`${window.location.origin}/biashara-kidigit/salon-one`)
+    const user = userEvent.setup()
+    // After setup(): user-event installs its own clipboard stub.
+    const writeText = vi.fn(() => Promise.resolve())
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    await user.click(screen.getByRole('button', { name: /Copy/ }))
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/biashara-kidigit/salon-one`))
+    expect(toast.success).toHaveBeenCalledWith('Login link copied.')
+  })
+
+  it('uploads the business logo through the platform route', async () => {
+    vi.mocked(platformApi.uploadBusinessLogo).mockResolvedValue({ data: { data: { name: 'Salon One', display_name: null, logo_url: 'http://x/storage/logos/7-a.png' } } } as never)
+    setup()
+    await screen.findByTestId('login-link')
+    const file = new File(['png'], 'logo.png', { type: 'image/png' })
+    await userEvent.setup().upload(screen.getByLabelText('Logo file'), file)
+    expect(platformApi.uploadBusinessLogo).toHaveBeenCalledWith(7, file)
+    expect(await screen.findByRole('img', { name: 'Business logo' })).toHaveAttribute('src', 'http://x/storage/logos/7-a.png')
   })
 })

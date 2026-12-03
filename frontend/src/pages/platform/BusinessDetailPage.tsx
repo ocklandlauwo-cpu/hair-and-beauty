@@ -7,6 +7,7 @@ import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
 import { StatusBadge, primaryButton, secondaryButton } from '@/components/platform/platformUi'
 import BusinessDetailsCard from '@/components/platform/BusinessDetailsCard'
+import LoginLinkCard from '@/components/platform/LoginLinkCard'
 import ModulesUsageCard from '@/components/platform/ModulesUsageCard'
 import LocationsCard from '@/components/platform/LocationsCard'
 import EntriesTable from '@/components/platform/EntriesTable'
@@ -75,6 +76,8 @@ export default function BusinessDetailPage() {
       </section>
 
       <BusinessDetailsCard business={b} />
+
+      <LoginLinkCard businessId={b.id} slug={b.slug} />
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Users</h2>
