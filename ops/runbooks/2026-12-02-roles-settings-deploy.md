@@ -63,7 +63,7 @@ Quick check from your computer (any existing route works; this one needs no logi
 curl -s https://<backend>/api/v1/public/businesses/hair-beauty
 ```
 
-It should return JSON with `"name"` (and `"logo_url": null` before the deploy, or a 404 before the deploy because the route is new). After the deploy, `logo_url` must start with the same `https://<backend>` origin.
+**Before the deploy this always returns a 404** (the route is new in this deploy); that is expected and only shows the address answers. After the deploy it returns JSON with `"name"` and `"logo_url"` (`null` until a logo is uploaded); once a logo is uploaded, `logo_url` must start with the same `https://<backend>` origin.
 
 ## Step 1. Back up production
 
@@ -74,11 +74,14 @@ export PGURL='<paste DATABASE_PUBLIC_URL here>'
 pg_dump -Fc -d "$PGURL" -f "hairbeauty_prod_$(date +%Y-%m-%d_%H%M).dump"
 ```
 
-Keep ownership in the dump (no `--no-owner`). The tables are owned by the owner role (`DB_OWNER_USERNAME`), and `migrate --database=pgsql_owner` can only alter tables that role owns. Note the owner now, to compare after a restore:
+Keep ownership in the dump (no `--no-owner`). The tables are owned by the owner role (`DB_OWNER_USERNAME`), and `migrate --database=pgsql_owner` can only alter tables that role owns. **Write down** the table owner, the production database name and its server address now; a restore uses them to make sure it is talking to production and not to some other database:
 
 ```bash
 psql "$PGURL" -c "SELECT tableowner FROM pg_tables WHERE tablename = 'businesses'"
+psql "$PGURL" -c "SELECT current_database(), inet_server_addr(), inet_server_port()"
 ```
+
+(On Railway the database name is usually `railway`.)
 
 Check the file is not empty and can be read:
 
@@ -124,7 +127,7 @@ SELECT payment_method, count(*) FROM sales GROUP BY 1 ORDER BY 1;
 SELECT count(*) AS bad_methods FROM sales WHERE payment_method NOT IN ('nmb', 'airtel', 'vodacom', 'tigo', 'cash');
 ```
 
-**2d. Every bank deposit channel is one of the four.** Only `cash`, `mobile`, `nmb`, `saloon` may appear; the second must be `0`:
+**2d. Every bank deposit channel is one of the four.** Only `cash`, `mobile`, `nmb`, `saloon` may appear; the second must be `0`. (The migration does not check this itself: the old fixed-list check guarantees it today. This query just confirms the existing channel list before that check is removed.)
 
 ```sql
 SELECT channel, count(*) FROM bank_deposits GROUP BY 1 ORDER BY 1;
@@ -144,18 +147,21 @@ SELECT
 SELECT id, name, guard_name FROM roles ORDER BY id;
 ```
 
-If any of 2b to 2e differs, **stop** and send the output to the developer: the migration would refuse to run anyway (with the same reason), but it is better to know before the push.
+2b, 2c and 2e mirror the checks the migrations themselves make before changing anything; 2d confirms the existing channel list. If any of 2b to 2e differs, **stop** and send the output to the developer: the migration would refuse to run anyway (with the same reason), but it is better to know before the push.
 
-**2f. Note the numbers that must not change.** Pick a past day with sales (for example yesterday) and note, for Hair & Beauty:
+**2f. Note the numbers that must not change.** Run these as the **superuser** (`psql "$PGURL"`, from Step 1), so row security cannot hide any rows. Pick **one fixed past day** with sales (for example yesterday) and use that same date in every query below, now and again in Step 4h. Note, for Hair & Beauty on that day:
 
 ```sql
 SELECT payment_method, count(*) AS sales, sum(total_amount) AS total
 FROM sales WHERE business_id = 1 AND sale_date = '<YYYY-MM-DD>' AND NOT is_reverted
 GROUP BY 1 ORDER BY 1;
 SELECT channel, count(*), sum(amount) FROM bank_deposits WHERE business_id = 1 AND deposit_date = '<YYYY-MM-DD>' GROUP BY 1 ORDER BY 1;
-SELECT count(*) AS movements, sum(quantity) AS net_units FROM stock_movements;
+SELECT count(*) AS movements, sum(quantity) AS net_units
+FROM stock_movements WHERE business_id = 1 AND created_at::date = '<YYYY-MM-DD>';
 SELECT slug FROM businesses WHERE id = 1;   -- expected: hair-beauty
 ```
+
+Only that past day is compared: sales and stock moves made today, between this step and the deploy, are normal and do not matter.
 
 Also, in the app as a Hair & Beauty admin, open **Sales Report** for that same day and write down (or screenshot) the totals per column (NMB, Airtel, Vodacom, Tigo, Cash, total) and the bank verify card.
 
@@ -260,7 +266,7 @@ FROM pg_class c WHERE relname IN ('roles', 'payment_methods') AND relkind = 'r' 
 SELECT tgname FROM pg_trigger WHERE tgname = 'users_resolve_role';
 ```
 
-**4h. Nothing moved.** Re-run the Step 2f queries: same numbers.
+**4h. Nothing moved.** Re-run the Step 2f queries as the superuser (`psql "$PGURL"`), with **the same past date** as in Step 2f. The numbers for that day must be exactly the same as you noted. (Totals for today will differ; that is normal and not checked.)
 
 If any check fails, do not carry on. See "If the deploy fails".
 
@@ -324,18 +330,38 @@ Do not run `migrate:rollback` on production. The `down()` steps refuse to run on
 
 ### Restore the backup (last resort)
 
-Only if the database itself is damaged. Data entered after the backup is lost.
+Only if the database itself is damaged. Data entered after the backup is lost. Do every step in **one** terminal window, in order, and do not skip the checks: the commands below delete tables in whatever database they are pointed at.
 
-1. **Stop the backend first.** Railway, backend service, Settings, scale to 0 replicas (or remove the active deployment). A running backend holds connections and keeps writing.
-2. **Drop the new objects first.** A plain `pg_restore --clean` fails here (tested): the new `roles` and `payment_methods` tables point at `businesses`, so it cannot drop and recreate `businesses`. With the superuser URL, run this (it checks that `roles` is the new business table before dropping anything):
+1. **Stop the backend first.** Railway → backend service → **Deployments** → the deployment marked **Active** → **⋮** (three dots) → **Remove**. The service then shows no active deployment. A running backend holds connections and keeps writing (and a restart would run the migrations).
+2. **Stop automatic deploys of this branch until the restore is finished and checked.** Do not push to `feature/multi-tenant-foundation`, and do not click Redeploy on the new code: every start of the new code runs the migrations again. (If unsure, Railway → backend service → Settings → Source → disconnect the branch, and reconnect it afterwards.)
+3. **Set the production address again in this terminal.** A new terminal does not remember `PGURL` from Step 1. Copy `DATABASE_PUBLIC_URL` from Railway (Postgres service → Variables) again:
+
+   ```bash
+   export PGURL='<paste DATABASE_PUBLIC_URL here>'
+   ```
+4. **Check that `PGURL` points at production.** Run:
+
+   ```bash
+   if [ -z "$PGURL" ]; then echo "PGURL is empty - STOP"; else psql "$PGURL" -c "SELECT current_database(), inet_server_addr(), (SELECT slug FROM businesses WHERE id = 1)"; fi
+   ```
+
+   It must print the **same database name and server address you wrote down in Step 1**, and `hair-beauty`. If it prints `PGURL is empty - STOP`, a different database name or address, or connects to `localhost`/`127.0.0.1`: **stop**, go back to step 3.
+5. **Drop the new objects first.** A plain `pg_restore --clean` fails here (tested): the new `roles` and `payment_methods` tables point at `businesses`, so it cannot drop and recreate `businesses`.
+
+   Save the SQL below as a file named `predrop.sql` **in the folder where you run psql** (the same folder as the `.dump` file). Copy only the lines between the ```` ``` ```` fences, not the fences themselves, and remove the three spaces of indentation at the start of each line (every line must start at the left edge).
 
    ```sql
    \set ON_ERROR_STOP on
+   SELECT set_config('restore.prod_db', :'prod_db', false);
    BEGIN;
    DO $$ BEGIN
+     IF current_database() <> current_setting('restore.prod_db') THEN
+       RAISE EXCEPTION 'connected to %, not to the production database %: stop, nothing dropped',
+         current_database(), current_setting('restore.prod_db');
+     END IF;
      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
                     WHERE table_schema = 'public' AND table_name = 'roles' AND column_name = 'business_id') THEN
-       RAISE EXCEPTION 'roles is not the new tenant table: stop, do not drop';
+       RAISE EXCEPTION 'roles is not the new tenant table: stop, nothing dropped';
      END IF;
    END $$;
    DROP TRIGGER IF EXISTS users_resolve_role ON users;
@@ -347,18 +373,27 @@ Only if the database itself is damaged. Data entered after the backup is lost.
    COMMIT;
    ```
 
-   (`psql "$PGURL" -f predrop.sql` with the above saved as `predrop.sql`.)
-3. Restore as the superuser, keeping the original owners (no `--no-owner`), all-or-nothing:
+   Run it, replacing `<production database name>` with the name you wrote down in Step 1 (for example `railway`):
 
    ```bash
-   pg_restore --clean --if-exists --single-transaction --exit-on-error -d "$PGURL" hairbeauty_prod_<date>.dump
+   if [ -z "$PGURL" ]; then echo "PGURL is empty - STOP"; else psql "$PGURL" -v prod_db='<production database name>' -f predrop.sql; fi
    ```
-4. Check the owner is the same as before the backup (the `DB_OWNER_USERNAME` role, not `postgres`):
+
+   Success ends with `DROP TABLE` (three times) and `COMMIT`. If it prints `ERROR` anywhere (for example `not to the production database` or `syntax error at or near ":"` because `-v prod_db=...` was left out), **nothing was dropped**: stop and send the output to the developer.
+6. Restore as the superuser, keeping the original owners (no `--no-owner`), all-or-nothing:
+
+   ```bash
+   if [ -z "$PGURL" ]; then echo "PGURL is empty - STOP"; else pg_restore --clean --if-exists --single-transaction --exit-on-error -d "$PGURL" hairbeauty_prod_<date>.dump; echo "pg_restore exit code: $?"; fi
+   ```
+
+   Success prints nothing from `pg_restore` and then `pg_restore exit code: 0`. **If it prints an error or a non-zero exit code, do NOT start the backend.** The new tables are already dropped, so the database is in a half state. Leave everything as it is and send the full output to the developer.
+7. Check the owner is the same as before the backup (the `DB_OWNER_USERNAME` role, not `postgres`):
 
    ```bash
    psql "$PGURL" -c "SELECT tableowner FROM pg_tables WHERE tablename = 'businesses'"
    ```
-5. Re-run the Step 2a and 2e queries: expected `1 | 0 | t | 0` and `1 | 1 | 1 | 0 | t | t`. Then start the backend again **with the previous commit deployed on both services** (otherwise the next start runs the migrations again).
+8. Re-run the Step 2a and 2e queries: expected `1 | 0 | t | 0` and `1 | 1 | 1 | 0 | t | t`.
+9. Only then deploy the **previous** commit on both services (Railway → Deployments → the last good deployment from before this deploy → ⋮ → Redeploy) and reconnect the branch if you disconnected it. Do **not** push or redeploy this branch's new code until the developer has found the cause: it would run the migrations again.
 
 Logo files on the volume are not part of the database backup; after a restore they are simply unused.
 
@@ -374,10 +409,11 @@ Run on a throwaway local PostgreSQL 18 database (production runs PostgreSQL 17; 
 - A second `migrate` printed `Nothing to migrate.`
 - `migrate:rollback --step=3`: three `DONE`; pre-checks back to `1 | 0 | t | 0` and `1 | 1 | 1 | 0 | t | t`, Spatie table back to `roles` with indexes `roles_pkey`, `roles_name_guard_name_unique` and no comment, channel back to varchar(10), trigger function gone. `migrate` again: three `DONE`, all checks as above.
 - Restore rehearsal: a `pg_dump -Fc` taken before the deploy chain, restored over the migrated database. A plain `pg_restore --clean --if-exists --single-transaction --exit-on-error` failed (`cannot drop constraint businesses_pkey ... roles_business_id_foreign ... payment_methods_business_id_foreign depend on it`) and changed nothing (still 3 `2026_12_02` rows). With the drop-first script above, the restore exited 0: pre-check `1 | 0 | t | 0`, owner `hairbeauty_owner`, 3 businesses, 8 users, Spatie `roles` with its 3 rows and both Spatie foreign keys, the two fixed-list checks back, no `spatie_roles`, no `payment_methods`, no trigger function, app role DML intact. `migrate` afterwards ran the three migrations again (9 built-in roles, 15 methods).
+- Restore steps re-tested on a second throwaway database, `hairbeauty_scratch_20261203114158_r1` (same production-state build, deploy chain, then dropped; only `hairbeauty` remains), with `predrop.sql` copied out of this runbook exactly as instructed (fences and indentation removed) and the exact commands above: an empty `PGURL` printed `PGURL is empty - STOP` and ran nothing; the identity check printed the database name, address and `hair-beauty`; without `-v prod_db` psql stopped at `syntax error at or near ":"` (exit 3) and with `-v prod_db='hairbeauty'` (the wrong name) it stopped with `connected to ..., not to the production database hairbeauty: stop, nothing dropped` (exit 3), both times with `payment_methods` and `spatie_roles` still present; with the right name it dropped them (exit 0); `pg_restore` then printed `pg_restore exit code: 0`, owner `hairbeauty_owner`, pre-checks `1 | 0 | t | 0` and `1 | 1 | 1 | 0 | t | t`.
 
 ## Test results before writing this runbook (local, dev DB)
 
 See `.superpowers/sdd/2026-12-02-roles-settings/task-8-report.md` for the full list.
-- Backend `artisan test`: 10 failed, 661 passed. Nine are the known baseline caused by real data in the dev database (DashboardSaloon, Purchasing, SaloonCenterRls x2, SendReportCommand x2, ReferenceTables LocationSeeder, UatSeeder, UserModel token). The tenth, `Platform\SuperAdminTest > super admin lists businesses with user counts`, is a stale test: commit `51f2de6` added `logo_url` to the platform business list and the test's exact key list was not updated. The feature works; the test needs `'logo_url'` added to that list (reported to the developer; fix before pushing).
+- Backend `artisan test`: 9 failed, 662 passed. The 9 failures are exactly the known baseline caused by real data in the dev database (DashboardSaloon, Purchasing, SaloonCenterRls x2, SendReportCommand x2, ReferenceTables LocationSeeder, UatSeeder, UserModel token), not regressions.
 - Frontend `npx vitest run`: 223 passed (57 files). `npx tsc -b`: no errors.
 - Docker: the image (with GD) was not built locally: the Docker daemon is not running on the development machine. Hence Step 3a.
