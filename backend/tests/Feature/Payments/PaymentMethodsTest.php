@@ -283,7 +283,7 @@ it('records a sale with a new method and shows its current name on the sale', fu
     expect($row['payment_method_name'])->toBe('Vodacom M-Pesa');
 });
 
-it("takes saloon, mobile, or an active bank or cash method code as a deposit channel; never a network's code", function () {
+it("takes saloon, mobile, or a bank or cash method code as a deposit channel; never a network's code", function () {
     [$other] = pmNewBusiness();
     pmAddMethod('pm_foreign', 'PM Foreign', 'cash', true, $other->id);
     pmAddMethod('pm_crdb', 'CRDB', 'bank');
@@ -296,9 +296,12 @@ it("takes saloon, mobile, or an active bank or cash method code as a deposit cha
     pmAs($this->admin);
 
     $post = fn (string $channel) => $this->postJson('/api/v1/bank-deposits', ['location_id' => $this->shop, 'deposit_date' => $this->day, 'channel' => $channel]);
-    foreach (['airtel', 'vodacom', 'tigo', 'pm_old_bank', 'pm_foreign', 'nope'] as $channel) {
+    foreach (['airtel', 'vodacom', 'tigo', 'pm_foreign', 'nope'] as $channel) {
         $post($channel)->assertUnprocessable()->assertJsonValidationErrors('channel');
     }
+    // A switched-off bank is a valid channel; with no sales that day there is nothing to verify.
+    $post('pm_old_bank')->assertUnprocessable()->assertJsonMissingValidationErrors('channel')
+        ->assertJsonPath('message', 'There are no sales to verify for this payment method on this day.');
 
     // mobile = every mobile_money method together, a switched-off network's past sales included
     $post('mobile')->assertCreated()->assertJsonPath('data.amount', '5000.00');
@@ -319,6 +322,17 @@ it("takes saloon, mobile, or an active bank or cash method code as a deposit cha
         ['channel' => 'saloon', 'name' => 'Saloon'],
     ]);
     expect(array_keys($report->json('data.0.deposits')))->toBe(['nmb', 'cash', 'pm_crdb', 'mobile', 'saloon']);
+});
+
+it("verifies a switched-off bank method's past sales by its code", function () {
+    pmAddMethod('pm_off_bank', 'PM Off Bank', 'bank');
+    pmSale($this->shop, $this->seller->id, 'pm_off_bank', 4500, $this->day);
+    pmSetMethod('pm_off_bank', ['is_active' => false]);
+    pmAs($this->admin);
+
+    $this->postJson('/api/v1/bank-deposits', ['location_id' => $this->shop, 'deposit_date' => $this->day, 'channel' => 'pm_off_bank'])
+        ->assertCreated()->assertJsonPath('data.amount', '4500.00');
+    pmReport($this, $this->shop, $this->day)->assertJsonPath('data.0.deposits.pm_off_bank.amount', '4500.00');
 });
 
 it('keeps the pre-Project 4 report keys: cash and nmb by code, mobile as the mobile money total', function () {
