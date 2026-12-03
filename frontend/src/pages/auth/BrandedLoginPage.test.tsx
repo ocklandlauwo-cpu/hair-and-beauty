@@ -7,6 +7,8 @@ import { AuthProvider } from '@/contexts/AuthContext'
 import { authApi } from '@/api/auth'
 import BrandedLoginPage from './BrandedLoginPage'
 import Header from '@/components/layout/Header'
+import LoginPage from './LoginPage'
+import { loginPath } from '@/lib/brandedLogin'
 
 vi.mock('@/api/auth', () => ({
   authApi: { login: vi.fn(), logoutAs: vi.fn(), me: vi.fn(), publicBusiness: vi.fn(), endImpersonationAs: vi.fn() },
@@ -15,8 +17,9 @@ vi.mock('@/api/auth', () => ({
 function renderAt(path: string) {
   const router = createMemoryRouter(
     [
-      { path: '/biashara-kidigit', element: <div>general login</div> },
+      { path: '/biashara-kidigit', element: <LoginPage /> },
       { path: '/biashara-kidigit/:slug', element: <BrandedLoginPage /> },
+      { path: '/platform/businesses', element: <div>platform</div> },
       { path: '/', element: <div>home</div> },
     ],
     { initialEntries: [path] },
@@ -108,5 +111,57 @@ describe('sign-out with a remembered business', () => {
     const router = renderHeader()
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/biashara-kidigit'))
+  })
+})
+
+describe('branded login edge cases', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+  })
+
+  it('shows the inactive message (not "Business not found") when sent there as inactive', async () => {
+    vi.mocked(authApi.publicBusiness).mockRejectedValue({ isAxiosError: true, response: { status: 404, data: { message: 'Business not found.' } } })
+    renderAt('/biashara-kidigit/zuri?reason=inactive')
+    expect(await screen.findByText('This business account is not active.')).toBeInTheDocument()
+    expect(screen.queryByText('Business not found')).toBeNull()
+  })
+
+  it('shows a retry message for a non-404 failure such as 429', async () => {
+    vi.mocked(authApi.publicBusiness).mockRejectedValue({ isAxiosError: true, response: { status: 429, data: { message: 'Too Many Attempts.' } } })
+    renderAt('/biashara-kidigit/zuri')
+    expect(await screen.findByText("Couldn't load this business's login page")).toBeInTheDocument()
+    expect(screen.queryByText('Business not found')).toBeNull()
+    vi.mocked(authApi.publicBusiness).mockResolvedValue({ data: { data: { name: 'Zuri Salon', logo_url: null } } } as never)
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'Zuri Salon' })).toBeInTheDocument()
+  })
+
+  async function generalLogin(role: string) {
+    vi.mocked(authApi.login).mockResolvedValue({
+      data: { data: { token: 't', user: { id: 2, name: 'B', email: 'b@x', role, location_id: null, is_active: true, created_at: '', updated_at: '' } } },
+    } as never)
+    const router = renderAt('/biashara-kidigit')
+    await userEvent.type(screen.getByLabelText('Email or phone number'), 'b@x')
+    await userEvent.type(screen.getByLabelText('Password'), 'secret')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(authApi.login).toHaveBeenCalledWith({ login: 'b@x', password: 'secret' }))
+    return router
+  }
+
+  it('a general login clears a slug remembered by a previous user', async () => {
+    localStorage.setItem('login_business_slug', 'zuri')
+    const router = await generalLogin('admin')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    expect(localStorage.getItem('login_business_slug')).toBeNull()
+    expect(loginPath()).toBe('/biashara-kidigit')
+  })
+
+  it('a super admin is never sent to a branded page', async () => {
+    localStorage.setItem('login_business_slug', 'zuri')
+    const router = await generalLogin('super_admin')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/platform/businesses'))
+    expect(localStorage.getItem('login_business_slug')).toBeNull()
+    expect(loginPath()).toBe('/biashara-kidigit')
   })
 })

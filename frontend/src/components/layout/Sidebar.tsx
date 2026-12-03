@@ -10,6 +10,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext'
 import { useEntitlements, type EntitlementsAccess } from '@/hooks/useEntitlements'
 import { usePermissions } from '@/hooks/usePermissions'
+import { useBusinessBrand } from '@/hooks/useBusinessBrand'
 import type { PermissionKey } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import type { BusinessModule, PlanFeature, Role } from '@/types'
@@ -270,6 +271,8 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   const access = useEntitlements()
   const { can } = usePermissions()
+  const brand = useBusinessBrand()
+  const brandName = brand?.displayName ?? 'Biashara Kidigit'
   // The base role picks the menu layout (data scope); each item's permission decides whether it shows.
   const entries = visibleChildren(
     allEntries.filter(e => (e.roles as readonly Role[]).includes(role)),
@@ -320,12 +323,16 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       >
         {/* Brand */}
         <div className="flex h-16 items-center gap-2 px-6 border-b border-warm-100">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary-600">
-            <span className="text-xs font-bold text-white">H&amp;B</span>
-          </div>
-          <div>
-            <p className="text-sm font-bold text-gray-900 leading-tight">Hair &amp; Beauty</p>
-            <p className="text-xs font-medium text-primary-600 leading-tight">Intelligence</p>
+          {brand?.logoUrl ? (
+            <img src={brand.logoUrl} alt="" className="h-8 w-8 shrink-0 rounded-xl object-contain" />
+          ) : (
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary-600">
+              <span className="text-xs font-bold text-white">{brand ? brandName.charAt(0).toUpperCase() : 'BK'}</span>
+            </div>
+          )}
+          <div className="min-w-0">
+            <p data-testid="sidebar-brand" className="truncate text-sm font-bold text-gray-900 leading-tight">{brandName}</p>
+            {brand && <p className="text-xs font-medium text-primary-600 leading-tight">Biashara Kidigit</p>}
           </div>
         </div>
 

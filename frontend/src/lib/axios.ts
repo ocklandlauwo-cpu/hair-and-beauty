@@ -73,7 +73,8 @@ api.interceptors.response.use(
           } else {
             localStorage.removeItem('auth_token')
             localStorage.removeItem('auth_user')
-            window.location.href = `${loginPath()}?reason=inactive`
+            // The general page: a branded page cannot load an inactive business (the public lookup 404s).
+            window.location.href = '/biashara-kidigit?reason=inactive'
           }
         } else if (body?.code === 'subscription_read_only') {
           toast.error(body.message ?? 'Your subscription has expired.')

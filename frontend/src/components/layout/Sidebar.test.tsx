@@ -93,4 +93,20 @@ describe('Sidebar entitlements', () => {
     await openAll()
     expect(screen.getByRole('link', { name: 'Roles' })).toHaveAttribute('href', '/roles')
   })
+
+  it('shows the business display name and logo instead of a fixed brand', () => {
+    localStorage.setItem('auth_token', 't')
+    localStorage.setItem('auth_user', JSON.stringify({
+      id: 1, name: 'U', email: 'u@x', role: 'seller', location_id: 2, is_active: true,
+      business: { id: 3, name: 'Zuri Ltd', display_name: 'Zuri Salon', logo_url: 'http://x/storage/logos/3-a.png', entitlements: makeEntitlements() },
+      created_at: '', updated_at: '',
+    }))
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { container } = render(
+      <QueryClientProvider client={qc}><AuthProvider><MemoryRouter><Sidebar isOpen onClose={() => {}} /></MemoryRouter></AuthProvider></QueryClientProvider>,
+    )
+    expect(screen.getByTestId('sidebar-brand')).toHaveTextContent('Zuri Salon')
+    expect(screen.queryByText(/Hair & Beauty/)).toBeNull()
+    expect(container.querySelector('img')).toHaveAttribute('src', 'http://x/storage/logos/3-a.png')
+  })
 })

@@ -7,6 +7,10 @@ export function rememberSlug(slug: string): void {
   try { localStorage.setItem(SLUG_KEY, slug) } catch { /* storage blocked: fall back to the general login */ }
 }
 
+export function forgetSlug(): void {
+  try { localStorage.removeItem(SLUG_KEY) } catch { /* storage blocked: nothing remembered */ }
+}
+
 export function rememberedSlug(): string | null {
   try { return localStorage.getItem(SLUG_KEY) || null } catch { return null }
 }

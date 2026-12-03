@@ -33,7 +33,8 @@ describe('AppLayout', () => {
     setup()
     expect(screen.getByRole('complementary')).toBeInTheDocument()
     expect(screen.getByRole('main')).toBeInTheDocument()
-    expect(screen.getByText('Hair & Beauty')).toBeInTheDocument()
+    // No business signed in: the platform name.
+    expect(screen.getByTestId('sidebar-brand')).toHaveTextContent('Biashara Kidigit')
     expect(screen.getByText('content')).toBeInTheDocument()
   })
 

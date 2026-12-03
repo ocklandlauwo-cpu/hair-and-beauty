@@ -6,7 +6,7 @@ import { z } from 'zod/v4'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { authApi } from '@/api/auth'
 import { useAuth } from '@/contexts/AuthContext'
-import { rememberSlug } from '@/lib/brandedLogin'
+import { forgetSlug, rememberSlug } from '@/lib/brandedLogin'
 
 const schema = z.object({
   login: z.string().trim().min(1, 'Email or phone number is required'),
@@ -32,7 +32,10 @@ export default function LoginForm({ businessSlug }: { businessSlug?: string }) {
       const res = await authApi.login(businessSlug ? { ...values, business_slug: businessSlug } : values)
       const { token, user } = res.data.data
       login(token, user)
-      if (businessSlug) rememberSlug(businessSlug)
+      // Sign-out returns to the page this user signed in on: their business's branded page,
+      // else the general login (a shared device must not keep a previous user's business).
+      if (businessSlug && user.role !== 'super_admin') rememberSlug(businessSlug)
+      else forgetSlug()
       navigate(user.role === 'super_admin' ? '/platform/businesses' : '/', { replace: true })
     } catch (err) {
       let message = 'Invalid login or password.'
