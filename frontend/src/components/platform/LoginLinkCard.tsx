@@ -1,27 +1,19 @@
 import { useRef, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Copy, ImageUp, Trash2 } from 'lucide-react'
-import { authApi } from '@/api/auth'
 import { platformApi } from '@/api/platform'
 import { LOGO_ACCEPT, LOGO_MAX_BYTES } from '@/api/business'
 import { brandedLoginPath } from '@/lib/brandedLogin'
 import { apiErrorMessage, secondaryButton } from './platformUi'
+import { useInvalidateBusiness } from './useEntryMutation'
 
 /** The business's own sign-in link (with Copy) and its logo, managed by the Super Admin. */
-export default function LoginLinkCard({ businessId, slug }: { businessId: number; slug: string }) {
+export default function LoginLinkCard({ businessId, slug, logoUrl }: { businessId: number; slug: string; logoUrl: string | null }) {
   const link = `${window.location.origin}${brandedLoginPath(slug)}`
   const fileRef = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string | null>(null)
-  // The platform detail has no logo_url, so the current logo comes from the public endpoint
-  // (404 for an inactive business: shown as no logo). Upload/remove answers replace it.
-  const [logoOverride, setLogoOverride] = useState<string | null | undefined>(undefined)
-  const { data: publicInfo } = useQuery({
-    queryKey: ['public-business', slug],
-    queryFn: () => authApi.publicBusiness(slug).then((r) => r.data.data),
-    retry: false,
-  })
-  const logoUrl = logoOverride !== undefined ? logoOverride : publicInfo?.logo_url ?? null
+  const invalidate = useInvalidateBusiness(businessId)
 
   const copy = async () => {
     try {
@@ -34,12 +26,12 @@ export default function LoginLinkCard({ businessId, slug }: { businessId: number
 
   const upload = useMutation({
     mutationFn: (file: File) => platformApi.uploadBusinessLogo(businessId, file),
-    onSuccess: (res) => { setLogoOverride(res.data.data.logo_url); toast.success('Logo updated.') },
+    onSuccess: () => { invalidate(); toast.success('Logo updated.') },
     onError: (err) => setError(apiErrorMessage(err, 'Could not upload the logo.')),
   })
   const remove = useMutation({
     mutationFn: () => platformApi.removeBusinessLogo(businessId),
-    onSuccess: () => { setLogoOverride(null); toast.success('Logo removed.') },
+    onSuccess: () => { invalidate(); toast.success('Logo removed.') },
     onError: (err) => setError(apiErrorMessage(err, 'Could not remove the logo.')),
   })
 

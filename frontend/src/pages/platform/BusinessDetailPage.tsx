@@ -77,7 +77,7 @@ export default function BusinessDetailPage() {
 
       <BusinessDetailsCard business={b} />
 
-      <LoginLinkCard businessId={b.id} slug={b.slug} />
+      <LoginLinkCard businessId={b.id} slug={b.slug} logoUrl={b.logo_url ?? null} />
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Users</h2>

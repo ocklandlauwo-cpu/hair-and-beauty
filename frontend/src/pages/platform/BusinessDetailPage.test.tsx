@@ -290,6 +290,9 @@ describe('BusinessDetailPage', () => {
     vi.mocked(platformApi.uploadBusinessLogo).mockResolvedValue({ data: { data: { name: 'Salon One', display_name: null, logo_url: 'http://x/storage/logos/7-a.png' } } } as never)
     setup()
     await screen.findByTestId('login-link')
+    expect(screen.getByText('No logo')).toBeInTheDocument()
+    // The refreshed detail carries the new logo_url.
+    vi.mocked(platformApi.business).mockResolvedValue({ data: { data: { ...detail, logo_url: 'http://x/storage/logos/7-a.png' } } } as never)
     const file = new File(['png'], 'logo.png', { type: 'image/png' })
     await userEvent.setup().upload(screen.getByLabelText('Logo file'), file)
     expect(platformApi.uploadBusinessLogo).toHaveBeenCalledWith(7, file)

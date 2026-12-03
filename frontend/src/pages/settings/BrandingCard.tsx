@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ImageUp, Trash2 } from 'lucide-react'
@@ -23,6 +23,15 @@ export default function BrandingCard() {
     brand && brand.displayName !== brand.name ? brand.displayName : '')
   const [threshold, setThreshold] = useState(() => String(brand?.defaultWholesaleThreshold ?? 12))
   const [logoError, setLogoError] = useState<string | null>(null)
+  // Follow fresh /auth/me data (e.g. it loads after mount) until the user edits a field.
+  const [dirty, setDirty] = useState(false)
+  const serverName = brand && brand.displayName !== brand.name ? brand.displayName : ''
+  const serverThreshold = String(brand?.defaultWholesaleThreshold ?? 12)
+  useEffect(() => {
+    if (dirty) return
+    setDisplayName(serverName)
+    setThreshold(serverThreshold)
+  }, [serverName, serverThreshold, dirty])
   const fileRef = useRef<HTMLInputElement>(null)
 
   const onBrand = (b: BusinessBrand) => { setSaved(b); applyBrand(qc, b) }
@@ -45,6 +54,7 @@ export default function BrandingCard() {
     }),
     onSuccess: (res) => {
       if (res.data.data.business) onBrand(res.data.data.business)
+      setDirty(false)
       toast.success('Settings saved.')
     },
     onError: (err) => toast.error(apiErrorMessage(err, 'Failed to save settings.')),
@@ -111,13 +121,13 @@ export default function BrandingCard() {
         <div>
           <label htmlFor="bs-display-name" className="block text-sm font-medium text-gray-700">Display name</label>
           <input id="bs-display-name" value={displayName} maxLength={100} placeholder={legalName}
-            onChange={(e) => setDisplayName(e.target.value)} className={input} />
+            onChange={(e) => { setDirty(true); setDisplayName(e.target.value) }} className={input} />
           <p className="mt-1 text-xs text-gray-400">Leave blank to use the registered name.</p>
         </div>
         <div>
           <label htmlFor="bs-threshold" className="block text-sm font-medium text-gray-700">Default wholesale threshold</label>
           <input id="bs-threshold" type="number" min={1} max={10000} value={threshold}
-            onChange={(e) => setThreshold(e.target.value)} className={input} />
+            onChange={(e) => { setDirty(true); setThreshold(e.target.value) }} className={input} />
           <p className="mt-1 text-xs text-gray-400">Quantity from which new products sell at the wholesale price.</p>
         </div>
         <div className="sm:col-span-2">

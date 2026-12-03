@@ -23,6 +23,8 @@ export interface PlatformBusiness {
   name: string
   slug: string
   industry: string
+  /** The business logo, or null (Project 4). */
+  logo_url?: string | null
   owner_name: string | null
   phone: string | null
   plan: PlatformPlanRef | null

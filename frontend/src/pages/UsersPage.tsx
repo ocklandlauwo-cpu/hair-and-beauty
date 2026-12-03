@@ -16,7 +16,7 @@ import { apiErrorMessage } from '@/components/platform/platformUi'
 import type { User } from '@/types'
 
 // ── Schema factory — password required on create, optional on edit ──────────
-function makeSchema(mode: 'create' | 'edit', roles: BusinessRole[]) {
+function makeSchema(mode: 'create' | 'edit', roles: BusinessRole[], currentBase?: string) {
   return z.object({
     name:        z.string().min(2, 'Name must be at least 2 characters'),
     email:       z.email('Valid email required'),
@@ -27,11 +27,12 @@ function makeSchema(mode: 'create' | 'edit', roles: BusinessRole[]) {
     password:    mode === 'create'
       ? z.string().min(8, 'Password must be at least 8 characters')
       : z.union([z.string().min(8, 'Password must be at least 8 characters'), z.literal('')]),
-    role_id:     z.number({ message: 'Choose a role' }).nullable().refine(v => v !== null, 'Choose a role'),
+    // Edit: null keeps the current role (an older payload without role_id); create needs one.
+    role_id:     z.number({ message: 'Choose a role' }).nullable().refine(v => mode === 'edit' || v !== null, 'Choose a role'),
     location_id: z.number().nullable().optional(),
     is_active:   z.boolean().optional(),
   }).superRefine((data, ctx) => {
-    const base = roles.find(r => r.id === data.role_id)?.base_role
+    const base = roles.find(r => r.id === data.role_id)?.base_role ?? (data.role_id === null ? currentBase : undefined)
     if (base === 'seller' && !data.location_id) {
       ctx.addIssue({
         code: 'custom',
@@ -65,7 +66,7 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
   })
   const roleList = useMemo(() => roles ?? [], [roles])
 
-  const schema = useMemo(() => makeSchema(mode, roleList), [mode, roleList])
+  const schema = useMemo(() => makeSchema(mode, roleList, user?.role), [mode, roleList, user?.role])
 
   const { register, handleSubmit, watch, control, setValue, getValues, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -91,16 +92,17 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
   })
 
   const { field: locationField } = useController({ name: 'location_id', control })
-  // Until the roles load: a new user starts on the built-in Seller; an older payload without role_id maps to its base's built-in.
+  // A new user starts on the built-in Seller once the roles load. An edit never fills it in:
+  // the role only changes when the select is changed.
   useEffect(() => {
-    if (roleList.length === 0 || getValues('role_id') !== null) return
-    const base = mode === 'edit' && user ? user.role : 'seller'
-    const builtin = roleList.find(r => r.is_builtin && r.base_role === base)
+    if (mode !== 'create' || roleList.length === 0 || getValues('role_id') !== null) return
+    const builtin = roleList.find(r => r.is_builtin && r.base_role === 'seller')
     if (builtin) setValue('role_id', builtin.id)
-  }, [roleList, mode, user, getValues, setValue])
+  }, [roleList, mode, getValues, setValue])
 
   const selectedRoleId = watch('role_id')
   const selectedRole = roleList.find(r => r.id === selectedRoleId)?.base_role
+    ?? (selectedRoleId === null && mode === 'edit' ? user?.role : undefined)
 
   const mutation = useMutation({
     mutationFn: (values: FormValues) => {
@@ -122,8 +124,8 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
         is_active:   values.is_active,
       }
       if (values.password) payload.password = values.password
-      // Resending the current role is not a change; only send role_id when it changed (or was unknown).
-      if (values.role_id !== user.role_id) payload.role_id = values.role_id as number
+      // Only a role the admin picked is sent; resending the current one is not a change.
+      if (values.role_id !== null && values.role_id !== user.role_id) payload.role_id = values.role_id
       return usersApi.update(user.id, payload)
     },
     onSuccess: () => {
@@ -209,6 +211,9 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
             <select id="u-role" {...register('role_id', { setValueAs: v => (v === '' || v === null ? null : Number(v)) })}
               className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600">
               {roleList.length === 0 && <option value="">Loading roles…</option>}
+              {mode === 'edit' && roleList.length > 0 && user?.role_id == null && (
+                <option value="">Current role ({user?.role.replace(/_/g, ' ')})</option>
+              )}
               {roleList.map(r => (
                 <option key={r.id} value={r.id}>{r.name}</option>
               ))}

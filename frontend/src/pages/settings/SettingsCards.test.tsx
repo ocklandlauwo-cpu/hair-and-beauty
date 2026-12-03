@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/contexts/AuthContext'
@@ -28,8 +28,7 @@ function signInWith(business: Record<string, unknown>) {
   }))
 }
 
-function renderCard(card: React.ReactNode) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderCard(card: React.ReactNode, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(<QueryClientProvider client={qc}><AuthProvider>{card}</AuthProvider></QueryClientProvider>)
 }
 
@@ -82,6 +81,22 @@ describe('BrandingCard', () => {
     await userEvent.type(screen.getByLabelText('Display name'), 'Zuri Salon')
     await userEvent.click(screen.getByRole('button', { name: 'Save identity' }))
     await waitFor(() => expect(businessApi.updateSettings).toHaveBeenCalledWith({ display_name: 'Zuri Salon', default_wholesale_threshold: 24 }))
+  })
+})
+
+describe('BrandingCard fresh data', () => {
+  beforeEach(() => { localStorage.clear(); vi.clearAllMocks() })
+
+  it('follows /auth/me when it arrives after mount, until a field is edited', async () => {
+    signInWith({})
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    renderCard(<BrandingCard />, qc)
+    expect(screen.getByLabelText('Display name')).toHaveValue('')
+    act(() => {
+      qc.setQueryData(['me'], { id: 1, role: 'admin', business: { id: 1, name: 'Legal Ltd', display_name: 'Zuri', logo_url: null, default_wholesale_threshold: 30 } })
+    })
+    await waitFor(() => expect(screen.getByLabelText('Display name')).toHaveValue('Zuri'))
+    expect(screen.getByLabelText('Default wholesale threshold')).toHaveValue(30)
   })
 })
 

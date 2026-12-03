@@ -40,5 +40,4 @@ export function groupByType<T extends { type: PaymentMethodType | null }>(method
 
 /** The bank deposit channel for every mobile money method together. */
 export const MOBILE_CHANNEL = 'mobile'
-export const MOBILE_CHANNEL_LABEL = 'Mobile money (all networks)'
 export const SALOON_CHANNEL = 'saloon'

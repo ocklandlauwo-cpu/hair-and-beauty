@@ -25,6 +25,11 @@ export default function ProductFormPage() {
   const [sku, setSku] = useState('')
   const [unit, setUnit] = useState('')
   const [wholesaleThreshold, setWholesaleThreshold] = useState(() => String(defaultThreshold))
+  // A new product follows the business default (it may load after mount) until the field is edited.
+  const [thresholdTouched, setThresholdTouched] = useState(false)
+  useEffect(() => {
+    if (!isEdit && !thresholdTouched) setWholesaleThreshold(String(defaultThreshold))
+  }, [isEdit, thresholdTouched, defaultThreshold])
   const [wholesalePrice, setWholesalePrice] = useState('')
   const [retailPrice, setRetailPrice] = useState('')
   const [isActive, setIsActive] = useState(true)
@@ -202,7 +207,7 @@ export default function ProductFormPage() {
             type="number"
             min="1"
             value={wholesaleThreshold}
-            onChange={e => setWholesaleThreshold(e.target.value)}
+            onChange={e => { setThresholdTouched(true); setWholesaleThreshold(e.target.value) }}
             className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
           />
         </div>}

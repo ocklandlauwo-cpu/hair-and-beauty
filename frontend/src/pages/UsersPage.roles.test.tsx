@@ -78,4 +78,18 @@ describe('Users page role select', () => {
     await waitFor(() => expect(usersApi.update).toHaveBeenCalledWith(5, expect.objectContaining({ role_id: 2 })))
     expect(await screen.findByText('The business needs at least one active Administrator.')).toBeInTheDocument()
   })
+
+  it('does not send role_id when an edit leaves the role alone', async () => {
+    vi.mocked(usersApi.update).mockResolvedValue({ data: { data: {} } } as never)
+    renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Edit Ann Admin' }))
+    await waitFor(() => expect(screen.getByLabelText('Role')).toHaveValue('1'))
+    await user.clear(screen.getByLabelText('Name'))
+    await user.type(screen.getByLabelText('Name'), 'Ann B')
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(usersApi.update).toHaveBeenCalled())
+    expect(vi.mocked(usersApi.update).mock.calls[0][1]).not.toHaveProperty('role_id')
+    expect(vi.mocked(usersApi.update).mock.calls[0][1]).toMatchObject({ name: 'Ann B' })
+  })
 })
