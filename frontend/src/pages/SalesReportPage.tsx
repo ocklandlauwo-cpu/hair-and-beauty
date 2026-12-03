@@ -25,14 +25,36 @@ export interface ReportColumn {
   channel: DepositChannel | null
 }
 
+/** A row from the pre-Project-4 backend: fixed cash / nmb / mobile amounts and no `meta`. */
+type LegacyRow = Partial<Record<'cash' | 'nmb' | 'mobile', string>>
+
+/**
+ * The fixed columns of the pre-Project-4 report, read from each row's legacy `cash` / `nmb` /
+ * `mobile` keys. Used when the report has no `meta.payment_methods` (older backend), so the
+ * report still shows (and verifies on the old channels) during a deploy window or rollback.
+ */
+function legacyColumns(rows: DailySalesRow[]): ReportColumn[] {
+  const legacy = (key: 'cash' | 'nmb' | 'mobile') => (r: DailySalesRow) => Number((r as unknown as LegacyRow)[key] ?? 0)
+  const col = (key: 'cash' | 'nmb' | 'mobile' | 'saloon', label: string, typeLabel?: string): ReportColumn => {
+    const amount = key === 'saloon' ? (r: DailySalesRow) => Number(r.saloon ?? 0) : legacy(key)
+    return { key: `legacy:${key}`, label, typeLabel, amount, total: rows.reduce((s, r) => s + amount(r), 0), channel: key }
+  }
+  return [
+    col('mobile', 'Mobile money total'),
+    col('nmb', 'NMB', PAYMENT_TYPE_LABEL.bank),
+    col('cash', 'Cash', PAYMENT_TYPE_LABEL.cash),
+    col('saloon', 'Saloon'),
+  ]
+}
+
 /**
  * The columns from the report's own metadata (current method names): each mobile money
  * network (sales only), the mobile money total (verified as one deposit), each bank and cash
  * method (verified per method), unknown codes, the saloon, then any other deposit channel.
  */
-export function reportColumns(meta: SalesReportMeta | undefined): ReportColumn[] {
-  if (!meta) return []
-  const channels = new Map(meta.deposit_channels.map(c => [c.channel, c.name]))
+export function reportColumns(meta: SalesReportMeta | undefined, rows: DailySalesRow[] = []): ReportColumn[] {
+  if (!meta?.payment_methods || !meta.totals?.methods) return rows.length > 0 ? legacyColumns(rows) : []
+  const channels = new Map((meta.deposit_channels ?? []).map(c => [c.channel, c.name]))
   const t = meta.totals
   const methodCol = (code: string, name: string, type: MethodType): ReportColumn => ({
     key: `m:${code}`,
@@ -65,7 +87,7 @@ export function reportColumns(meta: SalesReportMeta | undefined): ReportColumn[]
   })
   // Channels with no column of their own, e.g. a switched-off bank with no sales in the range.
   const covered = new Set(cols.map(c => c.channel).filter(Boolean))
-  for (const c of meta.deposit_channels) {
+  for (const c of meta.deposit_channels ?? []) {
     if (!covered.has(c.channel)) {
       cols.push({
         key: `d:${c.channel}`,
@@ -115,7 +137,7 @@ export default function SalesReportPage() {
     enabled: !!from && !!to && from <= to,
   })
   const rows = useMemo(() => report?.data ?? [], [report])
-  const columns = useMemo(() => reportColumns(report?.meta), [report])
+  const columns = useMemo(() => reportColumns(report?.meta, rows), [report, rows])
 
   const totals = useMemo(() => ({
     total: rows.reduce((s, r) => s + Number(r.total), 0),

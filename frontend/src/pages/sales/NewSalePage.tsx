@@ -10,7 +10,7 @@ import { stockApi } from '@/api/stock'
 import { useAuth } from '@/contexts/AuthContext'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import { usePermissions } from '@/hooks/usePermissions'
-import { groupByType, paymentMethodsApi } from '@/api/paymentMethods'
+import { groupByType, LEGACY_PAYMENT_METHODS, paymentMethodsApi } from '@/api/paymentMethods'
 
 
 interface LineItem {
@@ -41,12 +41,14 @@ export default function NewSalePage() {
   const { can } = usePermissions()
   const canDiscount = can('sales.discount')
   const canOverridePrice = can('sales.price_override')
-  // The business's active payment methods; the first one is the default.
-  const { data: paymentMethods } = useQuery({
+  // The business's active payment methods; the first one is the default. If the list cannot
+  // load (e.g. an older backend without /payment-methods), fall back to the legacy five.
+  const { data: loadedMethods, isError: methodsFailed } = useQuery({
     queryKey: ['payment-methods'],
     queryFn: () => paymentMethodsApi.list().then(r => r.data.data),
     staleTime: 5 * 60_000,
   })
+  const paymentMethods = loadedMethods ?? (methodsFailed ? LEGACY_PAYMENT_METHODS : undefined)
   const [pickedMethod, setPaymentMethod] = useState('')
   const paymentMethod = pickedMethod || paymentMethods?.[0]?.code || ''
   const [discount, setDiscount] = useState(0)

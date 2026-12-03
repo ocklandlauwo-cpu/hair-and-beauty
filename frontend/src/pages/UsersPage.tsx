@@ -60,7 +60,7 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
   })
 
   // The business's roles (built-in and custom); the user is assigned one by role_id.
-  const { data: roles } = useQuery({
+  const { data: roles, isError: rolesFailed } = useQuery({
     queryKey: ['roles'],
     queryFn: () => rolesApi.list().then(r => r.data.data),
   })
@@ -210,7 +210,7 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
             <label htmlFor="u-role" className="block text-sm font-medium text-gray-700">Role</label>
             <select id="u-role" {...register('role_id', { setValueAs: v => (v === '' || v === null ? null : Number(v)) })}
               className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600">
-              {roleList.length === 0 && <option value="">Loading roles…</option>}
+              {roleList.length === 0 && <option value="">{rolesFailed ? 'Roles could not be loaded' : 'Loading roles…'}</option>}
               {mode === 'edit' && roleList.length > 0 && user?.role_id == null && (
                 <option value="">Current role ({user?.role.replace(/_/g, ' ')})</option>
               )}
@@ -218,6 +218,9 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
                 <option key={r.id} value={r.id}>{r.name}</option>
               ))}
             </select>
+            {rolesFailed && roleList.length === 0 && (
+              <p role="alert" className="mt-1 text-xs text-red-600">Roles could not be loaded. Close this form and refresh the page to try again.</p>
+            )}
             {errors.role_id && <p className="mt-1 text-xs text-red-600">{errors.role_id.message}</p>}
           </div>
 

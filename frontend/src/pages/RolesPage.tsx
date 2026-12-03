@@ -12,7 +12,7 @@ export default function RolesPage() {
   const qc = useQueryClient()
   const [editing, setEditing] = useState<BusinessRole | null | undefined>(undefined)
 
-  const { data: roles, isLoading } = useQuery({
+  const { data: roles, isLoading, isError } = useQuery({
     queryKey: ['roles'],
     queryFn: () => rolesApi.list().then((r) => r.data.data),
   })
@@ -92,7 +92,13 @@ export default function RolesPage() {
         </button>
       </div>
 
-      <DataTable columns={columns} data={roles ?? []} isLoading={isLoading} emptyMessage="No roles found." />
+      {isError ? (
+        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          Roles could not be loaded. Refresh the page to try again.
+        </p>
+      ) : (
+        <DataTable columns={columns} data={roles ?? []} isLoading={isLoading} emptyMessage="No roles found." />
+      )}
 
       {editing !== undefined && catalogue && (
         <RoleFormModal catalogue={catalogue} role={editing} onClose={() => setEditing(undefined)} />

@@ -138,3 +138,14 @@ describe('RolesPage', () => {
     expect(rolesApi.remove).toHaveBeenCalledWith(4)
   })
 })
+
+describe('RolesPage load failure', () => {
+  it('shows an error instead of loading forever when the roles cannot load', async () => {
+    vi.clearAllMocks()
+    vi.mocked(rolesApi.list).mockRejectedValue(new Error('Not found'))
+    vi.mocked(rolesApi.catalogue).mockRejectedValue(new Error('Not found'))
+    renderPage()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Roles could not be loaded')
+    expect(screen.queryByText(/Loading/)).toBeNull()
+  })
+})
