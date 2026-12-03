@@ -19,6 +19,7 @@ vi.mock('@/api/users', () => ({
     update: vi.fn(),
   },
 }))
+vi.mock('@/api/roles', () => ({ rolesApi: { list: vi.fn(() => Promise.resolve({ data: { data: [] } })) } }))
 vi.mock('@/api/locations', () => ({
   locationsApi: { list: vi.fn(() => Promise.resolve({ data: { data: [] } })) },
 }))

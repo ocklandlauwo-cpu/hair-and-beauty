@@ -1,10 +1,11 @@
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useForm, useController } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod/v4'
 import { MapPin, Pencil, Plus, X } from 'lucide-react'
 import { usersApi } from '@/api/users'
+import { rolesApi, type BusinessRole } from '@/api/roles'
 import { locationsApi, type Location } from '@/api/locations'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
@@ -15,7 +16,7 @@ import { apiErrorMessage } from '@/components/platform/platformUi'
 import type { User } from '@/types'
 
 // ── Schema factory — password required on create, optional on edit ──────────
-function makeSchema(mode: 'create' | 'edit') {
+function makeSchema(mode: 'create' | 'edit', roles: BusinessRole[]) {
   return z.object({
     name:        z.string().min(2, 'Name must be at least 2 characters'),
     email:       z.email('Valid email required'),
@@ -26,11 +27,12 @@ function makeSchema(mode: 'create' | 'edit') {
     password:    mode === 'create'
       ? z.string().min(8, 'Password must be at least 8 characters')
       : z.union([z.string().min(8, 'Password must be at least 8 characters'), z.literal('')]),
-    role:        z.enum(['admin', 'store_keeper', 'seller']),
+    role_id:     z.number({ message: 'Choose a role' }).nullable().refine(v => v !== null, 'Choose a role'),
     location_id: z.number().nullable().optional(),
     is_active:   z.boolean().optional(),
   }).superRefine((data, ctx) => {
-    if (data.role === 'seller' && !data.location_id) {
+    const base = roles.find(r => r.id === data.role_id)?.base_role
+    if (base === 'seller' && !data.location_id) {
       ctx.addIssue({
         code: 'custom',
         path: ['location_id'],
@@ -56,9 +58,16 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
     queryFn: () => locationsApi.list().then(r => r.data.data),
   })
 
-  const schema = useMemo(() => makeSchema(mode), [mode])
+  // The business's roles (built-in and custom); the user is assigned one by role_id.
+  const { data: roles } = useQuery({
+    queryKey: ['roles'],
+    queryFn: () => rolesApi.list().then(r => r.data.data),
+  })
+  const roleList = useMemo(() => roles ?? [], [roles])
 
-  const { register, handleSubmit, watch, control, formState: { errors } } = useForm<FormValues>({
+  const schema = useMemo(() => makeSchema(mode, roleList), [mode, roleList])
+
+  const { register, handleSubmit, watch, control, setValue, getValues, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: mode === 'edit' && user
       ? {
@@ -66,7 +75,7 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
           email:       user.email,
           phone:       user.phone ?? '',
           password:    '',
-          role:        user.role as FormValues['role'],
+          role_id:     user.role_id ?? null,
           location_id: user.location_id,
           is_active:   user.is_active,
         }
@@ -75,14 +84,23 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
           email:       '',
           phone:       '',
           password:    '',
-          role:        'seller',
+          role_id:     null,
           location_id: null,
           is_active:   true,
         },
   })
 
   const { field: locationField } = useController({ name: 'location_id', control })
-  const selectedRole = watch('role')
+  // Until the roles load: a new user starts on the built-in Seller; an older payload without role_id maps to its base's built-in.
+  useEffect(() => {
+    if (roleList.length === 0 || getValues('role_id') !== null) return
+    const base = mode === 'edit' && user ? user.role : 'seller'
+    const builtin = roleList.find(r => r.is_builtin && r.base_role === base)
+    if (builtin) setValue('role_id', builtin.id)
+  }, [roleList, mode, user, getValues, setValue])
+
+  const selectedRoleId = watch('role_id')
+  const selectedRole = roleList.find(r => r.id === selectedRoleId)?.base_role
 
   const mutation = useMutation({
     mutationFn: (values: FormValues) => {
@@ -92,7 +110,7 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
           email:       values.email,
           phone:       values.phone || null,
           password:    values.password as string,
-          role:        values.role,
+          role_id:     values.role_id as number,
           location_id: values.location_id ?? undefined,
         })
       }
@@ -100,11 +118,12 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
         name:        values.name,
         email:       values.email,
         phone:       values.phone || null,
-        role:        values.role,
         location_id: values.location_id ?? null,
         is_active:   values.is_active,
       }
       if (values.password) payload.password = values.password
+      // Resending the current role is not a change; only send role_id when it changed (or was unknown).
+      if (values.role_id !== user.role_id) payload.role_id = values.role_id as number
       return usersApi.update(user.id, payload)
     },
     onSuccess: () => {
@@ -187,13 +206,14 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
           {/* Role */}
           <div>
             <label htmlFor="u-role" className="block text-sm font-medium text-gray-700">Role</label>
-            <select id="u-role" {...register('role')}
+            <select id="u-role" {...register('role_id', { setValueAs: v => (v === '' || v === null ? null : Number(v)) })}
               className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600">
-              <option value="admin">Admin</option>
-              <option value="store_keeper">Store Keeper</option>
-              <option value="seller">Seller</option>
+              {roleList.length === 0 && <option value="">Loading roles…</option>}
+              {roleList.map(r => (
+                <option key={r.id} value={r.id}>{r.name}</option>
+              ))}
             </select>
-            {errors.role && <p className="mt-1 text-xs text-red-600">{errors.role.message}</p>}
+            {errors.role_id && <p className="mt-1 text-xs text-red-600">{errors.role_id.message}</p>}
           </div>
 
           {/* Location */}
@@ -389,11 +409,6 @@ const BASE_COLUMNS = [
     render: (u: User) => u.phone ?? <span className="text-gray-400">—</span>,
   },
   {
-    key: 'role',
-    header: 'Role',
-    render: (u: User) => <Badge>{u.role.replace(/_/g, ' ')}</Badge>,
-  },
-  {
     key: 'is_active',
     header: 'Status',
     render: (u: User) => (
@@ -426,6 +441,16 @@ export default function UsersPage() {
     queryFn: () => locationsApi.list().then(r => r.data.data),
   })
 
+  const { data: roles } = useQuery({
+    queryKey: ['roles'],
+    queryFn: () => rolesApi.list().then(r => r.data.data),
+  })
+  const roleName = useMemo(() => {
+    const m = new Map<number, string>()
+    for (const r of roles ?? []) m.set(r.id, r.name)
+    return m
+  }, [roles])
+
   const locationMap = useMemo(() => {
     const m = new Map<number, string>()
     for (const l of locationsList ?? []) m.set(l.id, l.name)
@@ -451,7 +476,15 @@ export default function UsersPage() {
   const closeModal = () => { setModalMode(null); setEditingUser(null) }
 
   const columns = useMemo(() => [
-    ...BASE_COLUMNS,
+    ...BASE_COLUMNS.slice(0, 3),
+    {
+      key: 'role',
+      header: 'Role',
+      render: (u: User) => (
+        <Badge>{(u.role_id != null && roleName.get(u.role_id)) || u.role.replace(/_/g, ' ')}</Badge>
+      ),
+    },
+    ...BASE_COLUMNS.slice(3),
     {
       key: 'location',
       header: 'Location',
@@ -495,7 +528,7 @@ export default function UsersPage() {
         </div>
       ),
     },
-  ], [openEdit, locationMap, locationsList, pendingToggleId, toggleMutation.mutate, setCoordLocation])
+  ], [openEdit, roleName, locationMap, locationsList, pendingToggleId, toggleMutation.mutate, setCoordLocation])
 
   return (
     <div className="space-y-4">
