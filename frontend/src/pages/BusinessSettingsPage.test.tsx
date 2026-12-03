@@ -9,11 +9,18 @@ import { makeEntitlements, signIn } from '@/test/entitlements'
 import type { DirectPurchaseRole } from '@/types'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-vi.mock('@/api/business', () => ({
+vi.mock('@/api/paymentMethods', async (orig) => ({
+  ...(await orig<typeof import('@/api/paymentMethods')>()),
+  paymentMethodsApi: { list: vi.fn(() => Promise.resolve({ data: { data: [] } })), create: vi.fn(), update: vi.fn() },
+}))
+vi.mock('@/api/business', async (orig) => ({
+  ...(await orig<typeof import('@/api/business')>()),
   businessApi: {
     updateSettings: vi.fn((data: { direct_purchase_roles: string[] }) => Promise.resolve({
       data: { data: { settings: data, entitlements: { direct_purchase_roles: data.direct_purchase_roles } } },
     })),
+    uploadLogo: vi.fn(),
+    removeLogo: vi.fn(),
   },
 }))
 
@@ -41,7 +48,7 @@ describe('BusinessSettingsPage', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('checkbox', { name: /store keeper/i }))
     await user.click(screen.getByRole('checkbox', { name: /seller/i }))
-    await user.click(screen.getByRole('button', { name: /save/i }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
     await vi.waitFor(() => expect(businessApi.updateSettings).toHaveBeenCalledWith({ direct_purchase_roles: ['admin', 'seller'] }))
   })
 })

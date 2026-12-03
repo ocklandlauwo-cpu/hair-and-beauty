@@ -5,6 +5,7 @@ import PendingDistributionsBell from './PendingDistributionsBell'
 import LowStockBell from './LowStockBell'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import { loginPath } from '@/lib/brandedLogin'
+import { useBusinessBrand } from '@/hooks/useBusinessBrand'
 
 interface HeaderProps {
   onMenuClick: () => void
@@ -14,6 +15,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
   const { user, logout } = useAuth()
   const hasDistribution = useEntitlements().hasModule('distribution')
   const navigate = useNavigate()
+  const brand = useBusinessBrand()
 
   const handleLogout = () => {
     // Read before logout: a branded sign-in returns to that business's page.
@@ -37,14 +39,12 @@ export default function Header({ onMenuClick }: HeaderProps) {
         {user && hasDistribution && <PendingDistributionsBell />}
         {user && (
           <div className="flex items-center gap-2 min-w-0">
-            {user.business && (
+            {brand && (
               <span className="hidden md:flex items-center gap-2 min-w-0">
-                {user.business.logo_url && (
-                  <img src={user.business.logo_url} alt="" className="h-7 w-7 shrink-0 rounded-md object-contain" />
+                {brand.logoUrl && (
+                  <img src={brand.logoUrl} alt="" className="h-7 w-7 shrink-0 rounded-md object-contain" />
                 )}
-                <span className="text-sm font-semibold text-primary-900 truncate">
-                  {user.business.display_name || user.business.name}
-                </span>
+                <span className="text-sm font-semibold text-primary-900 truncate">{brand.displayName}</span>
               </span>
             )}
             <span className="hidden sm:block text-sm font-medium text-gray-700 truncate">{user.name}</span>

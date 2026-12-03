@@ -5,6 +5,8 @@ import { businessApi } from '@/api/business'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import { apiErrorMessage } from '@/lib/utils'
 import type { BusinessEntitlements, DirectPurchaseRole, User } from '@/types'
+import BrandingCard from './settings/BrandingCard'
+import PaymentMethodsCard from './settings/PaymentMethodsCard'
 
 const ROLES: { value: DirectPurchaseRole; label: string }[] = [
   { value: 'admin', label: 'Admin' },
@@ -49,6 +51,9 @@ export default function BusinessSettingsPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <h1 className="text-xl font-semibold text-gray-900">Business Settings</h1>
+
+      <BrandingCard />
+      <PaymentMethodsCard />
 
       <form
         onSubmit={(e) => { e.preventDefault(); save.mutate() }}

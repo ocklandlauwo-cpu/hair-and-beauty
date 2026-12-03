@@ -29,10 +29,36 @@ export interface BusinessSubscription {
   entries: SubscriptionHistoryEntry[]
 }
 
+/** The business block of the settings and logo responses (display_name is the raw setting, null when unset). */
+export interface BusinessBrand {
+  name: string
+  display_name: string | null
+  logo_url: string | null
+  default_wholesale_threshold: number
+}
+
+export interface BusinessSettingsUpdate {
+  display_name?: string | null
+  default_wholesale_threshold?: number
+  direct_purchase_roles?: DirectPurchaseRole[]
+}
+
 export const businessApi = {
   // This endpoint returns the payload unwrapped (no `data` envelope).
   subscription: () => api.get<BusinessSubscription>('/business/subscription'),
-  /** Admin only; admin must stay in direct_purchase_roles. */
-  updateSettings: (data: { direct_purchase_roles: DirectPurchaseRole[] }) =>
-    api.put<{ data: { settings: Record<string, unknown>; entitlements: BusinessEntitlements } }>('/business/settings', data),
+  /** settings.manage; only the keys sent change. Admin must stay in direct_purchase_roles. */
+  updateSettings: (data: BusinessSettingsUpdate) =>
+    api.put<{ data: { settings: Record<string, unknown>; business?: BusinessBrand; entitlements: BusinessEntitlements } }>('/business/settings', data),
+  /** PNG, JPG, WebP or SVG, at most 1 MB (settings.manage). */
+  uploadLogo: (file: File) => {
+    const form = new FormData()
+    form.append('logo', file)
+    // multipart: the instance default (JSON) would serialise the FormData.
+    return api.post<{ data: BusinessBrand }>('/business/logo', form, { headers: { 'Content-Type': 'multipart/form-data' } })
+  },
+  removeLogo: () => api.delete<{ data: BusinessBrand }>('/business/logo'),
 }
+
+/** The logo upload limits the server applies (BusinessLogo rules). */
+export const LOGO_MAX_BYTES = 1024 * 1024
+export const LOGO_ACCEPT = 'image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg'
