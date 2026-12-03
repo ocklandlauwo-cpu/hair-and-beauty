@@ -267,7 +267,7 @@ class DashboardController extends Controller
                 'today_by_shop'      => collect($salesTodayByShop)->map($fmtShop)->values(),
                 'this_month'         => $fmt($salesMonth),
                 'this_month_by_shop' => collect($salesMonthByShop)->map($fmtShop)->values(),
-                'top_sellers_month'  => $this->topSellersThisMonth(),
+                'top_shops_month'    => $this->topShopsThisMonth(),
             ],
             'expenses' => [
                 'this_month'         => $fmt($expensesMonth),
@@ -355,17 +355,17 @@ class DashboardController extends Controller
     }
 
     /**
-     * Top 4 sellers of the current month in the caller's business, ranked by
-     * the value of their non-reverted shop sales. Shown to admins and sellers.
+     * Top 4 shops of the current month in the caller's business, ranked by
+     * the accumulated value of their non-reverted sales. Shown to admins and sellers.
      *
      * Sellers can only read their own shop's sales under RLS, so the ranking
      * is computed as admin inside the same business (BusinessContext::run
-     * restores the caller's role afterwards). Only names and totals leave
+     * restores the caller's role afterwards). Only shop names and totals leave
      * this method.
      *
-     * @return list<array{rank: int, user_id: int, name: string, total: string}>
+     * @return list<array{rank: int, location_id: int, name: string, total: string}>
      */
-    private function topSellersThisMonth(): array
+    private function topShopsThisMonth(): array
     {
         $businessId = BusinessContext::id();
         if ($businessId === null) {
@@ -373,24 +373,24 @@ class DashboardController extends Controller
         }
 
         $rows = BusinessContext::run($businessId, fn () => DB::select('
-            SELECT u.id AS user_id, u.name, SUM(s.total_amount) AS total
+            SELECT l.id AS location_id, l.name, SUM(s.total_amount) AS total
             FROM sales s
-            JOIN users u ON u.id = s.sold_by AND u.business_id = s.business_id
+            JOIN locations l ON l.id = s.location_id AND l.business_id = s.business_id
             WHERE s.business_id = ?
               AND s.is_reverted = false
               AND EXTRACT(YEAR FROM s.sale_date) = ?
               AND EXTRACT(MONTH FROM s.sale_date) = ?
-            GROUP BY u.id, u.name
+            GROUP BY l.id, l.name
             HAVING SUM(s.total_amount) > 0
-            ORDER BY total DESC, u.name ASC
+            ORDER BY total DESC, l.name ASC
             LIMIT 4
         ', [$businessId, now()->year, now()->month]));
 
         return collect($rows)->values()->map(fn ($row, $i) => [
-            'rank'    => $i + 1,
-            'user_id' => (int) $row->user_id,
-            'name'    => $row->name,
-            'total'   => number_format((float) $row->total, 2, '.', ''),
+            'rank'        => $i + 1,
+            'location_id' => (int) $row->location_id,
+            'name'        => $row->name,
+            'total'       => number_format((float) $row->total, 2, '.', ''),
         ])->all();
     }
 
@@ -424,7 +424,7 @@ class DashboardController extends Controller
             'reconciliation_pending' => $reconciliationPending,
             'low_stock_count' => (int) $lowStockCount,
             'attendance_today' => $lastAttendance,
-            'top_sellers_month' => $this->topSellersThisMonth(),
+            'top_shops_month' => $this->topShopsThisMonth(),
         ];
     }
 }

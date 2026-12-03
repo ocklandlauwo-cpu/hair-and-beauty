@@ -6,9 +6,9 @@ export interface ShopBreakdown {
   total: string
 }
 
-export interface TopSeller {
+export interface TopShop {
   rank: number
-  user_id: number
+  location_id: number
   name: string
   total: string
 }
@@ -20,7 +20,7 @@ export interface AdminDashboard {
     today_by_shop: ShopBreakdown[]
     this_month: string
     this_month_by_shop: ShopBreakdown[]
-    top_sellers_month: TopSeller[]
+    top_shops_month: TopShop[]
   }
   expenses: {
     this_month: string
@@ -85,7 +85,7 @@ export interface SellerDashboard {
   reconciliation_pending: boolean
   low_stock_count: number
   attendance_today: 'clock_in' | 'clock_out' | null
-  top_sellers_month: TopSeller[]
+  top_shops_month: TopShop[]
 }
 
 export type DashboardData = AdminDashboard | StoreKeeperDashboard | SellerDashboard

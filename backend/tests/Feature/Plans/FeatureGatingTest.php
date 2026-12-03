@@ -376,8 +376,8 @@ it('shows one shop at a time to an admin without consolidated_dashboard', functi
         ->and($data['shops'])->toBe([['id' => $f['alpha'], 'name' => 'Alpha Shop'], ['id' => $f['beta'], 'name' => 'Beta Shop']])
         ->and($data['sales']['this_month'])->toBe('0.00')
         ->and(array_column($data['sales']['this_month_by_shop'], 'location_id'))->toBe([$f['alpha']])
-        // Top sellers stays business-wide.
-        ->and(array_column($data['sales']['top_sellers_month'], 'name'))->toBe(['Gate Seller']);
+        // The top-shops ranking stays business-wide.
+        ->and(array_column($data['sales']['top_shops_month'], 'name'))->toBe(['Beta Shop']);
 
     $beta = $this->getJson("/api/v1/dashboard?location_id={$f['beta']}")->assertOk()->json('data');
     expect($beta['location_id'])->toBe($f['beta'])
