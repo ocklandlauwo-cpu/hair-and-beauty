@@ -7,10 +7,20 @@ echo "[env] $(env | grep -E 'PORT|HOST|RAILWAY' | tr '\n' ' ')"
 
 # Uploaded files (business logos) live on a Railway volume mounted at storage/app/public, which
 # the platform mounts as root. Make it writable for www-data on every start (idempotent).
+# This runs as root on a volume www-data can write: never follow a symlink planted there
+# (a link to /etc/passwd would otherwise be chowned to www-data), and never recurse.
 PUBLIC_STORAGE=/var/www/html/storage/app/public
-mkdir -p "${PUBLIC_STORAGE}/logos"
-chown www-data:www-data "${PUBLIC_STORAGE}" "${PUBLIC_STORAGE}/logos"
-chmod 775 "${PUBLIC_STORAGE}" "${PUBLIC_STORAGE}/logos"
+for dir in "${PUBLIC_STORAGE}" "${PUBLIC_STORAGE}/logos"; do
+    if [ -L "${dir}" ]; then
+        echo "[start] removing unexpected symlink ${dir}"
+        rm -f "${dir}"
+    fi
+    mkdir -p "${dir}"
+    if [ -d "${dir}" ] && [ ! -L "${dir}" ]; then
+        chown -h www-data:www-data "${dir}"
+        chmod 775 "${dir}"
+    fi
+done
 
 gosu www-data php artisan config:cache
 gosu www-data php artisan route:cache
