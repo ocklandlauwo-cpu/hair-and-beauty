@@ -8,6 +8,7 @@ import { clientsApi, type Client } from '@/api/clients'
 import { locationsApi } from '@/api/locations'
 import { categoriesApi } from '@/api/categories'
 import { useAuth } from '@/contexts/AuthContext'
+import { usePermissions } from '@/hooks/usePermissions'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
@@ -444,7 +445,9 @@ const BASE_COLUMNS = [
 export default function ClientsPage() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
-  const canWrite = user?.role === 'admin' || user?.role === 'seller'
+  const { can } = usePermissions()
+  const canWrite = can('clients.create')
+  const canManage = can('clients.manage')
   const canFilterByShop = user?.role === 'admin' || user?.role === 'store_keeper'
 
   const [page, setPage] = useState(1)
@@ -495,7 +498,7 @@ export default function ClientsPage() {
 
   const columns = useMemo(() => [
     ...BASE_COLUMNS,
-    ...(isAdmin ? [{
+    ...(canManage ? [{
       key: 'actions',
       header: '',
       render: (c: Client) => (

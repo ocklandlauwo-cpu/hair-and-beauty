@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowLeftRight, ChevronDown, ChevronRight, Clock, Packag
 import { stockApi, movementMeta, type StockRow, type ExpiryAlert, type LowStockAlert } from '@/api/stock'
 import { distributionsApi } from '@/api/distributions'
 import { locationsApi } from '@/api/locations'
-import { useAuth } from '@/contexts/AuthContext'
+import { usePermissions } from '@/hooks/usePermissions'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
@@ -487,11 +487,10 @@ const lowStockColumns = [
 
 // ── Page ──────────────────────────────────────────────────────────────────
 export default function StockPage() {
-  const { user } = useAuth()
-  const isAdmin = user?.role === 'admin'
   const entitlements = useEntitlements()
   // Moving stock is a distribution (module); out of a shop it is a branch transfer (plan feature).
-  const canTransfer = (user?.role === 'admin' || user?.role === 'store_keeper') && entitlements.hasModule('distribution')
+  const { can } = usePermissions()
+  const canTransfer = can('distributions.create') && entitlements.hasModule('distribution')
   const shopTransferLock = entitlements.lockFor('branch_transfers')
 
   // ?tab= lets links (e.g. the header low-stock bell) open a specific tab
@@ -602,7 +601,7 @@ export default function StockPage() {
         <CurrentStockTable rows={filteredCurrent} isLoading={l1} canTransfer={canTransfer} shopTransferLock={shopTransferLock} />
       )}
       {tab === 'inventory' && (
-        <InventoryTable rows={filteredInventory} isLoading={l1} isAdmin={isAdmin} />
+        <InventoryTable rows={filteredInventory} isLoading={l1} isAdmin={can('stock.adjust')} />
       )}
       {tab === 'expiry' && <DataTable columns={expiryColumns} data={filteredExpiry as ExpiryAlert[]} isLoading={l2} emptyMessage="No expiry alerts." />}
       {tab === 'low' && <DataTable columns={lowStockColumns} data={filteredLow as LowStockAlert[]} isLoading={l3} emptyMessage="No low stock alerts." />}

@@ -4,6 +4,7 @@ import { CheckCircle } from 'lucide-react'
 import { reconciliationsApi, type Reconciliation } from '@/api/reconciliations'
 import { locationsApi } from '@/api/locations'
 import { useAuth } from '@/contexts/AuthContext'
+import { usePermissions } from '@/hooks/usePermissions'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
 
@@ -13,6 +14,10 @@ export default function ReconciliationPage() {
   const { user } = useAuth()
   const qc = useQueryClient()
   const isAdmin = user?.role === 'admin'
+  const { can } = usePermissions()
+  const canVerify = can('reconciliations.verify')
+  // A reconciliation is for the seller's own shop: base seller (data scope) plus the key.
+  const canSubmit = user?.role === 'seller' && can('reconciliations.submit')
 
   const [amount, setAmount] = useState('')
   const [notes, setNotes] = useState('')
@@ -98,7 +103,7 @@ export default function ReconciliationPage() {
           ? <Badge variant="success">Verified</Badge>
           : <Badge variant="warning">Pending verification</Badge>,
     },
-    ...(isAdmin ? [{
+    ...(canVerify ? [{
       key: 'verify_action',
       header: '',
       render: (r: Reconciliation) => !r.verified_by ? (
@@ -119,7 +124,7 @@ export default function ReconciliationPage() {
       <h1 className="text-xl font-semibold text-gray-900">Daily Reconciliation</h1>
 
       {/* Submit form */}
-      {!alreadySubmittedToday ? (
+      {!canSubmit ? null : !alreadySubmittedToday ? (
         <div className="rounded-lg border border-gray-200 bg-white p-6 max-w-md">
           <h2 className="text-sm font-semibold text-gray-700 mb-4">Submit for {today}</h2>
           <form onSubmit={handleSubmit} className="space-y-4">

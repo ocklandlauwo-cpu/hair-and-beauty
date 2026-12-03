@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
 import { newsApi, type NewsItem, type NewsPayload } from '@/api/news'
-import { useAuth } from '@/contexts/AuthContext'
+import { usePermissions } from '@/hooks/usePermissions'
 import Badge from '@/components/ui/Badge'
 
 function formatDate(iso: string) {
@@ -10,9 +10,8 @@ function formatDate(iso: string) {
 }
 
 export default function NewsPage() {
-  const { user } = useAuth()
   const qc = useQueryClient()
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = usePermissions().can('news.manage')
 
   // form state
   const [formOpen, setFormOpen] = useState(false)

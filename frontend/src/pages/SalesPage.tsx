@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, Plus, History, BarChart3 } from 'lucide-react'
 import { salesApi, type Sale, type SaleDetail, type SalesAnalysisRow } from '@/api/sales'
 import { locationsApi } from '@/api/locations'
-import { useAuth } from '@/contexts/AuthContext'
+import { usePermissions } from '@/hooks/usePermissions'
 import Badge from '@/components/ui/Badge'
 
 const today = new Date()
@@ -186,7 +186,6 @@ function SalesAnalysisTab() {
 }
 
 export default function SalesPage() {
-  const { user } = useAuth()
   const qc = useQueryClient()
   const [tab, setTab] = useState<'history' | 'analysis'>('history')
   const [expandedId, setExpandedId] = useState<number | null>(null)
@@ -226,7 +225,8 @@ export default function SalesPage() {
     setRevertError(null)
   }
 
-  const isAdmin = user?.role === 'admin'
+  const { can } = usePermissions()
+  const canRevert = can('sales.revert')
   const sales: Sale[] = data?.data ?? []
 
   const toggle = (id: number) => setExpandedId(prev => prev === id ? null : id)
@@ -235,7 +235,7 @@ export default function SalesPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900">Sales</h1>
-        {tab === 'history' && (user?.role === 'seller' || user?.role === 'admin') && (
+        {tab === 'history' && can('sales.record') && (
           <Link
             to="/sales/new"
             className="flex items-center gap-2 rounded-md bg-primary-600 px-4 h-10 text-sm font-medium text-white hover:bg-primary-700"
@@ -318,7 +318,7 @@ export default function SalesPage() {
                 <th className="px-4 py-3 text-left font-medium">Payment</th>
                 <th className="px-4 py-3 text-right font-medium">Total (TZS)</th>
                 <th className="px-4 py-3 text-left font-medium">Status</th>
-                {isAdmin && <th className="px-4 py-3" />}
+                {canRevert && <th className="px-4 py-3" />}
               </tr>
             </thead>
             <tbody>
@@ -351,7 +351,7 @@ export default function SalesPage() {
                         ? <Badge variant="danger">Reverted</Badge>
                         : <Badge variant="success">Completed</Badge>}
                     </td>
-                    {isAdmin && (
+                    {canRevert && (
                       <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
                         {!s.is_reverted && (
                           <button
@@ -368,7 +368,7 @@ export default function SalesPage() {
 
                   {expandedId === s.id && (
                     <tr key={`${s.id}-items`} className="bg-gray-50/60">
-                      <td colSpan={isAdmin ? 9 : 8} className="border-t border-gray-100">
+                      <td colSpan={canRevert ? 9 : 8} className="border-t border-gray-100">
                         <SaleItems id={s.id} />
                       </td>
                     </tr>

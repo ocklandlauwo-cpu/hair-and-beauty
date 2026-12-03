@@ -8,6 +8,7 @@ import { productsApi, type Product } from '@/api/products'
 import { locationsApi, type Location } from '@/api/locations'
 import { useAuth } from '@/contexts/AuthContext'
 import { useEntitlements } from '@/hooks/useEntitlements'
+import { usePermissions } from '@/hooks/usePermissions'
 import { apiErrorMessage } from '@/lib/utils'
 
 interface LineItem {
@@ -43,8 +44,12 @@ export default function NewPurchasePage() {
   const { user } = useAuth()
   const access = useEntitlements()
   const role = user?.role
-  const canStore = access.hasModule('distribution') && (role === 'admin' || role === 'store_keeper')
+  const { can } = usePermissions()
+  // Store purchases need purchases.record; a shop purchase also needs the base in direct_purchase_roles
+  // (the seller base only that setting, as on the server).
+  const canStore = access.hasModule('distribution') && can('purchases.record')
   const canShop = !!role && (access.directPurchaseRoles as readonly string[]).includes(role)
+    && (role === 'seller' || can('purchases.record'))
   const tracksExpiry = access.hasModule('expiry_tracking')
   // A seller has no purchases list to return to.
   const doneTo = role === 'seller' ? '/' : '/purchases'

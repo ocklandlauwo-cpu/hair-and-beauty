@@ -7,6 +7,7 @@ import { saloonServicesApi } from '@/api/saloonServices'
 import { productsApi } from '@/api/products'
 import { locationsApi } from '@/api/locations'
 import { useAuth } from '@/contexts/AuthContext'
+import { usePermissions } from '@/hooks/usePermissions'
 import DataTable from '@/components/ui/DataTable'
 
 const today = new Date()
@@ -183,7 +184,7 @@ function LogSaleModal({ onClose, isAdmin }: { onClose: () => void; isAdmin: bool
 export default function SaloonCenterPage() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
-  const canLogSale = user?.role === 'admin' || user?.role === 'seller'
+  const canLogSale = usePermissions().can('saloon.record')
 
   const [locationId, setLocationId] = useState<number | ''>('')
   const [dateFrom, setDateFrom] = useState(defaultDateFrom)

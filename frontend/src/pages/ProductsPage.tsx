@@ -6,6 +6,7 @@ import { productsApi, type Product } from '@/api/products'
 import { askedProductsApi, type AskedProduct } from '@/api/askedProducts'
 import { locationsApi } from '@/api/locations'
 import { useAuth } from '@/contexts/AuthContext'
+import { usePermissions } from '@/hooks/usePermissions'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
 import UsageBadge from '@/components/UsageBadge'
@@ -321,7 +322,9 @@ export default function ProductsPage() {
     onError: () => setPendingToggleId(null),
   })
 
-  const isAdmin = user?.role === 'admin'
+  const { can } = usePermissions()
+  const isAdmin = can('products.manage')
+  const canCreate = isAdmin && can('products.set_prices')
 
   const columns = useMemo(() => [
     { key: 'name', header: 'Product' },
@@ -427,7 +430,7 @@ export default function ProductsPage() {
                 className="pl-9 pr-3 h-9 rounded-md border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
               />
             </div>
-            {isAdmin && !productsFull && (
+            {canCreate && !productsFull && (
               <Link
                 to="/products/new"
                 className="flex items-center gap-2 rounded-md bg-primary-600 px-4 h-9 text-sm font-medium text-white hover:bg-primary-700"
@@ -435,7 +438,7 @@ export default function ProductsPage() {
                 <Plus size={16} /> New Product
               </Link>
             )}
-            {isAdmin && productsFull && (
+            {canCreate && productsFull && (
               <button
                 type="button"
                 disabled

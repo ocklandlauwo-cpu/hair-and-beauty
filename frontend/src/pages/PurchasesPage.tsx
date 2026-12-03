@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Plus, History, TrendingUp, Pencil, Trash2, L
 import { purchasesApi, type Purchase, type PurchaseDetail, type PurchaseItem, type ForecastRow } from '@/api/purchases'
 import { locationsApi } from '@/api/locations'
 import { useAuth } from '@/contexts/AuthContext'
+import { usePermissions } from '@/hooks/usePermissions'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import UpgradePage from '@/pages/UpgradePage'
 import { isWithinCorrectionWindow } from '@/components/purchases/corrections'
@@ -220,12 +221,13 @@ export default function PurchasesPage() {
   const [tab, setTab] = useState<'history' | 'forecast'>('history')
   const [expandedId, setExpandedId] = useState<number | null>(null)
   const [showDeleted, setShowDeleted] = useState(false)
-  const isAdmin = user?.role === 'admin'
+  const { can } = usePermissions()
+  const isAdmin = can('purchases.correct')
   const includeDeleted = isAdmin && showDeleted
   const access = useEntitlements()
   const forecastLock = access.lockFor('purchase_forecast')
   // Into the store (distribution) or a shop (direct_purchase_roles), as in NewPurchasePage.
-  const canRecord = (user?.role === 'admin' || user?.role === 'store_keeper')
+  const canRecord = !!user && can('purchases.record')
     && (access.hasModule('distribution') || (access.directPurchaseRoles as readonly string[]).includes(user.role))
 
   const { data, isLoading } = useQuery({

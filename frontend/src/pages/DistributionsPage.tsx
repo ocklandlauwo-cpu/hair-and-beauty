@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, Plus, Search, History, ArrowLeftRight, Lock } from 'lucide-react'
 import { distributionsApi, type Distribution, type DistributionDetail, type SuggestedMovement } from '@/api/distributions'
 import { useAuth } from '@/contexts/AuthContext'
+import { usePermissions } from '@/hooks/usePermissions'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import UpgradePage from '@/pages/UpgradePage'
 import Badge from '@/components/ui/Badge'
@@ -166,8 +167,10 @@ export default function DistributionsPage() {
   const closeCancel = () => { setCancelId(null); setCancelError(null) }
 
   const distributions: Distribution[] = data?.data ?? []
-  const isAdminOrKeeper = user?.role === 'admin' || user?.role === 'store_keeper'
-  const isSeller = user?.role === 'seller'
+  const { can } = usePermissions()
+  const canCreate = can('distributions.create')
+  const canRevert = can('distributions.revert')
+  const canConfirm = user?.role === 'seller' && can('distributions.confirm')
 
   const filtered = useMemo(() => {
     const q = shopSearch.toLowerCase()
@@ -180,7 +183,7 @@ export default function DistributionsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-gray-900">Distributions</h1>
-        {tab === 'history' && isAdminOrKeeper && (
+        {tab === 'history' && canCreate && (
           <Link
             to="/distributions/new"
             className="flex items-center gap-2 rounded-md bg-primary-600 px-4 h-10 text-sm font-medium text-white hover:bg-primary-700"
@@ -278,7 +281,7 @@ export default function DistributionsPage() {
                       {d.confirmed_at ? new Date(d.confirmed_at).toLocaleDateString() : '—'}
                     </td>
                     <td className="px-4 py-3 flex items-center gap-3" onClick={e => e.stopPropagation()}>
-                      {isSeller && d.status === 'pending' && (
+                      {canConfirm && d.status === 'pending' && (
                         <Link
                           to={`/distributions/${d.id}/confirm`}
                           className="text-primary-600 hover:underline text-xs font-medium"
@@ -286,7 +289,7 @@ export default function DistributionsPage() {
                           Verify
                         </Link>
                       )}
-                      {isAdminOrKeeper && d.status === 'pending' && (
+                      {canRevert && d.status === 'pending' && (
                         <button
                           onClick={() => setCancelId(d.id)}
                           className="text-xs text-red-600 hover:underline"
@@ -295,7 +298,7 @@ export default function DistributionsPage() {
                           Cancel
                         </button>
                       )}
-                      {isAdminOrKeeper && (d.status === 'confirmed' || d.status === 'discrepancy') && (
+                      {canRevert && (d.status === 'confirmed' || d.status === 'discrepancy') && (
                         <button
                           onClick={() => setRevertId(d.id)}
                           className="text-xs text-amber-600 hover:underline"
