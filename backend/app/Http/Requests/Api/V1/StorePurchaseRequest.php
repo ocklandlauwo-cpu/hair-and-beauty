@@ -125,15 +125,16 @@ class StorePurchaseRequest extends FormRequest
 
     /**
      * The shop a purchase must be sent on to as a pending distribution, or null when it is
-     * received directly: only an admin's or store keeper's purchase into a shop, only with the
-     * distribution module, and only when the business has a store. A seller's purchase into
-     * their own shop, and every purchase without the module, go straight in.
+     * received directly: only a purchase into a shop by a user whose base role is not seller
+     * (admin- or store-keeper-based roles), only with the distribution module, and only when the
+     * business has a store. A seller's purchase into their own shop, and every purchase without
+     * the module, go straight in.
      */
     public function deliveryShop(): ?Location
     {
         $location = $this->receivingLocation();
 
-        if ($location->type !== 'shop' || ! in_array($this->user()->role, self::STORE_ROLES, true)) {
+        if ($location->type !== 'shop' || $this->user()->role === 'seller') {
             return null;
         }
         if (! (Entitlements::forUser($this->user())?->hasModule('distribution') ?? false)) {

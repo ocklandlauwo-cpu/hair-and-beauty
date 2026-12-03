@@ -421,7 +421,10 @@ it('refuses store and shop purchases to a custom admin-based role without purcha
     // With purchases.record the same custom role receives into the shop (admin is in direct_purchase_roles).
     app('auth')->forgetGuards();
     Sanctum::actingAs(User::factory()->admin()->create(['business_id' => 1, 'role_id' => permChkCustomRole('admin', ['purchases.record'])->id]));
-    $this->postJson('/api/v1/purchases', $body($shop))->assertCreated()->assertJsonPath('data.location_id', $shop);
+    // An admin-based shop purchase goes through the store as a pending distribution to that shop.
+    $this->postJson('/api/v1/purchases', $body($shop))->assertCreated()
+        ->assertJsonPath('data.shop_location_id', $shop)
+        ->assertJsonPath('data.pending_distribution', true);
 });
 
 it('refuses P&L to a custom role without reports.pnl', function () {
