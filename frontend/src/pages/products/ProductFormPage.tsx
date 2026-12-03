@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { productsApi, type ProductPayload } from '@/api/products'
 import { categoriesApi } from '@/api/categories'
 import { useEntitlements } from '@/hooks/useEntitlements'
+import { usePermissions } from '@/hooks/usePermissions'
+import { useBusinessBrand, DEFAULT_WHOLESALE_THRESHOLD } from '@/hooks/useBusinessBrand'
 import { apiErrorMessage } from '@/lib/utils'
 
 export default function ProductFormPage() {
@@ -13,12 +15,16 @@ export default function ProductFormPage() {
   const qc = useQueryClient()
   // Without the wholesale_tier module every sale is at retail: the wholesale fields are hidden.
   const wholesaleTier = useEntitlements().hasModule('wholesale_tier')
+  // Prices (and the threshold) need products.set_prices: a create without it is always refused,
+  // an edit without it leaves the price fields out.
+  const canSetPrices = usePermissions().can('products.set_prices')
+  const defaultThreshold = useBusinessBrand()?.defaultWholesaleThreshold ?? DEFAULT_WHOLESALE_THRESHOLD
 
   const [categoryId, setCategoryId] = useState<number | ''>('')
   const [name, setName] = useState('')
   const [sku, setSku] = useState('')
   const [unit, setUnit] = useState('')
-  const [wholesaleThreshold, setWholesaleThreshold] = useState('12')
+  const [wholesaleThreshold, setWholesaleThreshold] = useState(() => String(defaultThreshold))
   const [wholesalePrice, setWholesalePrice] = useState('')
   const [retailPrice, setRetailPrice] = useState('')
   const [isActive, setIsActive] = useState(true)
@@ -63,6 +69,12 @@ export default function ProductFormPage() {
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!categoryId) { setError('Select a category.'); return }
+    if (!canSetPrices) {
+      if (!isEdit) { setError('Your role cannot set product prices, so it cannot add products.'); return }
+      setError(null)
+      mutation.mutate({ category_id: Number(categoryId), name, sku: sku || undefined, unit: unit || undefined, is_active: isActive })
+      return
+    }
     const retail = Number(retailPrice)
     // Hidden wholesale fields keep the saved value (edit) or follow the retail price (new).
     const wholesale = wholesaleTier || wholesalePrice !== '' ? Number(wholesalePrice) : retail
@@ -74,7 +86,8 @@ export default function ProductFormPage() {
       name,
       sku: sku || undefined,
       unit: unit || undefined,
-      wholesale_threshold: Number(wholesaleThreshold) || 12,
+      // Without the wholesale module a new product takes the business default on the server.
+      wholesale_threshold: wholesaleTier || isEdit ? (Number(wholesaleThreshold) || defaultThreshold) : undefined,
       wholesale_price: wholesale,
       retail_price: retail,
       is_active: isActive,
@@ -143,6 +156,11 @@ export default function ProductFormPage() {
         </div>
       </div>
 
+      {!canSetPrices && (
+        <p className="rounded-md bg-warm-50 px-3 py-2 text-xs text-gray-600">
+          {isEdit ? 'Your role cannot change prices; they stay as they are.' : 'Your role cannot set prices, so it cannot add products.'}
+        </p>
+      )}
       <div className={wholesaleTier ? 'grid grid-cols-3 gap-4' : 'grid grid-cols-1 gap-4'}>
         {wholesaleTier && <div>
           <label htmlFor="pf-wholesale" className="block text-sm font-medium text-gray-700">
@@ -150,6 +168,7 @@ export default function ProductFormPage() {
           </label>
           <input
             id="pf-wholesale"
+            disabled={!canSetPrices}
             type="number"
             min="0"
             required
@@ -164,6 +183,7 @@ export default function ProductFormPage() {
           </label>
           <input
             id="pf-retail"
+            disabled={!canSetPrices}
             type="number"
             min="0"
             required
@@ -178,6 +198,7 @@ export default function ProductFormPage() {
           </label>
           <input
             id="pf-threshold"
+            disabled={!canSetPrices}
             type="number"
             min="1"
             value={wholesaleThreshold}
@@ -212,7 +233,7 @@ export default function ProductFormPage() {
         </button>
         <button
           type="submit"
-          disabled={mutation.isPending}
+          disabled={mutation.isPending || (!isEdit && !canSetPrices)}
           className="rounded-md bg-primary-600 px-6 h-10 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
         >
           {mutation.isPending ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Product'}

@@ -91,4 +91,24 @@ describe('ProductFormPage plan modules and limits', () => {
     await user.click(screen.getByRole('button', { name: /create product/i }))
     expect(await screen.findByText(message)).toBeInTheDocument()
   })
+
+  it('prefills the threshold from the business default', () => {
+    localStorage.setItem('auth_token', 't')
+    localStorage.setItem('auth_user', JSON.stringify({
+      id: 1, name: 'A', email: 'a@x', role: 'admin', location_id: null, is_active: true,
+      business: { id: 1, name: 'Biz', default_wholesale_threshold: 24, entitlements: makeEntitlements() },
+      created_at: '', updated_at: '',
+    }))
+    renderForm('/products/new')
+    expect(screen.getByLabelText(/wholesale qty threshold/i)).toHaveValue(24)
+  })
+
+  it('disables prices and creating for a role without products.set_prices', () => {
+    signIn('admin', makeEntitlements(), { permissions: ['products.manage', 'stock.view'] })
+    renderForm('/products/new')
+    expect(screen.getByLabelText(/retail price/i)).toBeDisabled()
+    expect(screen.getByLabelText(/wholesale price/i)).toBeDisabled()
+    expect(screen.getByRole('button', { name: /create product/i })).toBeDisabled()
+    expect(screen.getByText(/cannot set prices/)).toBeInTheDocument()
+  })
 })

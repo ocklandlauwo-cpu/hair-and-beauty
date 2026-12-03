@@ -21,8 +21,9 @@ export interface ProductPayload {
   sku?: string
   unit?: string
   wholesale_threshold?: number
-  wholesale_price: number
-  retail_price: number
+  /** Price fields need products.set_prices; an edit without that permission leaves them out. */
+  wholesale_price?: number
+  retail_price?: number
   is_active?: boolean
 }
 
