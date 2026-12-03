@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios'
 import { toast } from 'sonner'
 import api from './axios'
+import { apiErrorMessage } from './utils'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
@@ -153,5 +154,34 @@ describe('axios stale identity guard', () => {
     expect(localStorage.getItem('auth_token')).toBe('sa-token')
     expect(localStorage.getItem('platform_auth_token')).toBeNull()
     expect(window.location.href).toBe('/platform/businesses/7')
+  })
+})
+
+describe('axios permission_denied toast', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.setItem('auth_token', 't')
+    localStorage.setItem('auth_user', '{}')
+  })
+
+  it('toasts permission_denied once with the server message', async () => {
+    const message = 'Your role does not allow this (expenses.record).'
+    const deny = fail403({ code: 'permission_denied', permission: 'expenses.record', message })
+    await expect(api.post('/x', {}, { adapter: deny })).rejects.toBeDefined()
+    await expect(api.post('/x', {}, { adapter: deny })).rejects.toBeDefined()
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2))
+    // One fixed id: sonner shows repeats as a single toast.
+    expect(toast.error).toHaveBeenNthCalledWith(1, message, { id: 'permission_denied' })
+    expect(toast.error).toHaveBeenNthCalledWith(2, message, { id: 'permission_denied' })
+    expect(localStorage.getItem('auth_token')).toBe('t')
+  })
+
+  it('does not toast permission_denied when the caller shows the message itself', async () => {
+    const message = 'Your role does not allow this.'
+    const shown = await api.post('/x', {}, { adapter: fail403({ code: 'permission_denied', message }) })
+      .catch((err: unknown) => apiErrorMessage(err, 'fallback'))
+    expect(shown).toBe(message)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(toast.error).not.toHaveBeenCalled()
   })
 })

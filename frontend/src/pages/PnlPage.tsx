@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Download, Lock } from 'lucide-react'
 import { useEntitlements } from '@/hooks/useEntitlements'
+import { usePermissions } from '@/hooks/usePermissions'
 import { pnlApi } from '@/api/expenses'
 import { reportsApi, triggerBlobDownload } from '@/api/reports'
 
@@ -15,6 +16,8 @@ function formatTzs(value: string) {
 
 export default function PnlPage() {
   const exportLock = useEntitlements().lockFor('excel_pdf_reports')
+  // The PDF download needs reports.download (the server checks it too).
+  const canDownload = usePermissions().can('reports.download')
   const [from, setFrom] = useState(defaultFrom)
   const [to, setTo] = useState(defaultTo)
   const [downloading, setDownloading] = useState(false)
@@ -65,7 +68,7 @@ export default function PnlPage() {
         >
           {isLoading ? 'Loading…' : 'Generate Report'}
         </button>
-        <button
+        {canDownload && <button
           onClick={handleDownload}
           disabled={downloading || !!exportLock}
           title={exportLock ?? undefined}
@@ -73,7 +76,7 @@ export default function PnlPage() {
         >
           {exportLock ? <Lock size={14} aria-hidden="true" /> : <Download size={14} />}
           {downloading ? 'Downloading…' : 'Download Monthly PDF'}
-        </button>
+        </button>}
         {downloadError && (
           <p className="text-sm text-red-600">{downloadError}</p>
         )}

@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import type { ApiError } from '@/types'
 import { platformBusinessPath, restorePlatformSession } from '@/lib/impersonation'
 import { loginPath } from '@/lib/brandedLogin'
+import { wasErrorShown } from '@/lib/shownErrors'
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -81,6 +82,14 @@ api.interceptors.response.use(
         } else if (body?.code === 'plan_feature_locked' || body?.code === 'module_disabled') {
           // plan_limit_reached (422) is left to the form that submitted it.
           toast.error(body.message ?? 'This is not available on your plan.')
+        } else if (body?.code === 'permission_denied') {
+          // The role lacks this permission. Toasted one tick later, so a caller that shows the
+          // server message itself (apiErrorMessage marks the error) is not shown it twice; the
+          // fixed id collapses repeats (e.g. a query retry) into one toast.
+          const message = body.message ?? 'You do not have permission to do this.'
+          setTimeout(() => {
+            if (!wasErrorShown(error)) toast.error(message, { id: 'permission_denied' })
+          }, 0)
         }
       }
       if (error.response?.status === 409) {

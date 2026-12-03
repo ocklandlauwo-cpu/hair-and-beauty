@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/contexts/AuthContext'
 import ExpensesPage from './ExpensesPage'
 import { expensesApi } from '@/api/expenses'
+import { makeEntitlements, signIn } from '@/test/entitlements'
 
 vi.mock('@/api/expenses', () => ({
   EXPENSE_CATEGORIES: ['salary', 'security', 'electricity', 'cleanliness', 'rent', 'transport'],
@@ -15,6 +16,11 @@ vi.mock('@/api/expenses', () => ({
     create: vi.fn(() => Promise.resolve({ data: { data: {} } })),
   },
 }))
+
+beforeEach(() => {
+  localStorage.clear()
+  signIn('seller', makeEntitlements(), { location_id: 2 })
+})
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -53,4 +59,12 @@ describe('ExpensesPage business line', () => {
 
     expect(expensesApi.create).toHaveBeenCalledWith(expect.objectContaining({ business_line: 'shop' }), expect.anything())
   })
+})
+
+it('hides the Record Expense form from a role without expenses.record', () => {
+  signIn('seller', makeEntitlements(), { location_id: 2, permissions: ['sales.record', 'stock.view'] })
+  renderPage()
+  expect(screen.getByRole('heading', { name: /expenses/i })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /record expense/i })).toBeNull()
+  expect(screen.queryByLabelText(/amount/i)).toBeNull()
 })

@@ -7,6 +7,7 @@ import { locationsApi } from '@/api/locations'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import { usePermissions } from '@/hooks/usePermissions'
 import { MOBILE_CHANNEL, PAYMENT_TYPE_LABEL, SALOON_CHANNEL } from '@/api/paymentMethods'
+import { markErrorShown } from '@/lib/shownErrors'
 
 const now = new Date()
 const defaultFrom = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
@@ -106,6 +107,7 @@ function fmtTzs(value: string | number) {
 }
 
 function errorMessage(err: unknown, fallback: string) {
+  markErrorShown(err)
   return isAxiosError(err) && err.response?.data?.message ? err.response.data.message : fallback
 }
 

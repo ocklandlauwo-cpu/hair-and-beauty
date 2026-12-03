@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import Badge from '@/components/ui/Badge'
 import type { AccessStatus } from '@/types'
 import type { PaymentMethod } from '@/api/platform'
+import { markErrorShown } from '@/lib/shownErrors'
 
 export function fmtTzs(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === '') return '—'
@@ -40,8 +41,12 @@ export function StatusBadge({ status }: { status: AccessStatus }) {
   return <Badge variant={s.variant}>{s.label}</Badge>
 }
 
-/** First validation message from a Laravel error response, else the message, else the fallback. */
+/**
+ * First validation message from a Laravel error response, else the message, else the fallback.
+ * The caller shows it, so the global permission_denied toast is skipped for this error.
+ */
 export function apiErrorMessage(err: unknown, fallback: string): string {
+  markErrorShown(err)
   if (!axios.isAxiosError(err)) return err instanceof Error && err.message ? err.message : fallback
   const data = err.response?.data as { message?: string; errors?: Record<string, string[]> } | undefined
   const first = data?.errors ? Object.values(data.errors)[0]?.[0] : undefined

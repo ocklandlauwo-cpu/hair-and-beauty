@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { LogIn, LogOut, MapPin, AlertCircle } from 'lucide-react'
 import { attendanceApi, type AttendanceRecord } from '@/api/attendance'
+import { usePermissions } from '@/hooks/usePermissions'
+import { markErrorShown } from '@/lib/shownErrors'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
 
@@ -22,6 +24,8 @@ const columns = [
 
 export default function AttendancePage() {
   const qc = useQueryClient()
+  // Clocking in/out needs attendance.clock (the server checks it too); the records are shown either way.
+  const canClock = usePermissions().can('attendance.clock')
   const [geoError, setGeoError] = useState<string | null>(null)
   const [lastResult, setLastResult] = useState<{ action: string; within: boolean; distance: number | null } | null>(null)
 
@@ -41,6 +45,7 @@ export default function AttendancePage() {
     },
     onError: (err: unknown) => {
       type ApiErr = { response?: { data?: { message?: string } } }
+      markErrorShown(err)
       const msg = (err as ApiErr)?.response?.data?.message
       setGeoError(msg ?? 'Failed to record attendance. Please try again.')
     },
@@ -78,7 +83,7 @@ export default function AttendancePage() {
       <h1 className="text-xl font-semibold text-gray-900">Attendance</h1>
 
       {/* Clock actions */}
-      <div className="rounded-lg border border-gray-200 bg-white p-6 max-w-sm space-y-4">
+      {canClock && <div className="rounded-lg border border-gray-200 bg-white p-6 max-w-sm space-y-4">
         <div className="flex items-center gap-2 text-sm text-gray-500">
           <MapPin size={14} />
           <span>Your location will be recorded</span>
@@ -136,7 +141,7 @@ export default function AttendancePage() {
             </p>
           </div>
         )}
-      </div>
+      </div>}
 
       {/* Today's records */}
       {todayRecords.length > 0 && (

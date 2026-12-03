@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { expensesApi, EXPENSE_CATEGORIES, BUSINESS_LINES, type BusinessLine, type Expense } from '@/api/expenses'
 import { locationsApi } from '@/api/locations'
 import { useAuth } from '@/contexts/AuthContext'
+import { usePermissions } from '@/hooks/usePermissions'
 import DataTable from '@/components/ui/DataTable'
 
 const columns = [
@@ -18,6 +19,8 @@ export default function ExpensesPage() {
   const qc = useQueryClient()
   const { user } = useAuth()
   const isAdmin = user?.role === 'admin'
+  // Recording needs expenses.record (the server checks it too); the list is shown either way.
+  const canRecord = usePermissions().can('expenses.record')
 
   const [locationId, setLocationId] = useState<number | ''>('')
   const [category, setCategory] = useState<typeof EXPENSE_CATEGORIES[number]>('rent')
@@ -82,7 +85,7 @@ export default function ExpensesPage() {
       <h1 className="text-xl font-semibold text-gray-900">Expenses</h1>
 
       {/* Record expense form */}
-      <div className="rounded-lg border border-gray-200 bg-white p-6 max-w-lg">
+      {canRecord && <div className="rounded-lg border border-gray-200 bg-white p-6 max-w-lg">
         <h2 className="text-sm font-semibold text-gray-700 mb-4">Record Expense</h2>
         <form onSubmit={handleSubmit} className="space-y-4">
 
@@ -185,7 +188,7 @@ export default function ExpensesPage() {
             {mutation.isPending ? 'Recording…' : 'Record Expense'}
           </button>
         </form>
-      </div>
+      </div>}
 
       {/* Expenses list */}
       <DataTable columns={columns} data={data?.data ?? []} isLoading={isLoading} emptyMessage="No expenses recorded." />
