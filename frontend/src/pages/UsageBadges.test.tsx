@@ -13,6 +13,7 @@ import { makeEntitlements, signIn } from '@/test/entitlements'
 vi.mock('@/api/users', () => ({
   usersApi: { list: vi.fn(() => Promise.resolve({ data: { data: [], meta: { current_page: 1, last_page: 1, per_page: 50, total: 0 } } })) },
 }))
+vi.mock('@/api/roles', () => ({ rolesApi: { list: vi.fn(() => Promise.resolve({ data: { data: [] } })) } }))
 vi.mock('@/api/locations', () => ({
   locationsApi: { list: vi.fn(() => Promise.resolve({ data: { data: [] } })), create: vi.fn() },
 }))
