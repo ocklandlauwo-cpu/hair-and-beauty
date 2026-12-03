@@ -42,7 +42,7 @@ test('super admin lists businesses with user counts', function () {
 
     expect($hb)->not->toBeNull()
         ->and($hb['users_count'])->toBeGreaterThanOrEqual(1)
-        ->and(array_keys($hb))->toEqualCanonicalizing(['id', 'name', 'slug', 'industry', 'owner_name', 'phone', 'plan', 'is_active', 'users_count', 'access']);
+        ->and(array_keys($hb))->toEqualCanonicalizing(['id', 'name', 'slug', 'industry', 'owner_name', 'phone', 'plan', 'is_active', 'users_count', 'access', 'logo_url']);
     expect($rows->pluck('name')->all())->toBe($rows->pluck('name')->sort()->values()->all());
 });
 
