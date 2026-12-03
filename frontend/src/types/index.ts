@@ -1,5 +1,8 @@
 export type Role = 'admin' | 'store_keeper' | 'seller' | 'super_admin'
 
+/** The base roles a business role is built on. */
+export type BaseRole = 'admin' | 'store_keeper' | 'seller'
+
 export type AccessStatus = 'inactive' | 'trial' | 'active' | 'grace' | 'read_only'
 
 export interface BusinessAccess {
@@ -43,10 +46,25 @@ export interface User {
   name: string
   email: string
   phone?: string | null
+  /** The base role (data scope). The business's own role is `custom_role`. */
   role: Role
+  /** The role the user is assigned (users list and /auth/me). */
+  role_id?: number | null
+  custom_role?: { id: number; name: string; base_role: BaseRole } | null
+  /** Effective permission keys from /auth/me; absent on a session saved before Project 4. */
+  permissions?: string[]
   location_id: number | null
   is_active: boolean
-  business?: { id: number; name: string; access?: BusinessAccess; entitlements?: BusinessEntitlements } | null
+  business?: {
+    id: number
+    name: string
+    /** The resolved shown name (falls back to name). */
+    display_name?: string
+    logo_url?: string | null
+    default_wholesale_threshold?: number
+    access?: BusinessAccess
+    entitlements?: BusinessEntitlements
+  } | null
   impersonation?: { expires_at: string } | null
   created_at: string
   updated_at: string

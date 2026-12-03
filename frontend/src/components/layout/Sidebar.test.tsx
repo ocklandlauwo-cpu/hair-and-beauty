@@ -8,8 +8,8 @@ import Sidebar from './Sidebar'
 import { makeEntitlements, signIn, starterEntitlements } from '@/test/entitlements'
 import type { BusinessEntitlements, Role } from '@/types'
 
-function renderSidebar(role: Role, ent?: BusinessEntitlements) {
-  signIn(role, ent)
+function renderSidebar(role: Role, ent?: BusinessEntitlements, permissions?: string[]) {
+  signIn(role, ent, { permissions })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
@@ -74,5 +74,23 @@ describe('Sidebar entitlements', () => {
   it('hides Purchases from a store keeper allowed neither into the store nor a shop', () => {
     renderSidebar('store_keeper', makeEntitlements({ modules: [], direct_purchase_roles: ['admin'] }))
     expect(screen.queryByRole('link', { name: 'Purchases' })).toBeNull()
+  })
+
+  it('hides items the user has no permission for (can() gating)', async () => {
+    // An admin-based custom role without users.manage, roles.manage, settings.manage or reports.sales.
+    renderSidebar('admin', makeEntitlements(), ['purchases.view', 'categories.manage', 'reports.pnl'])
+    await openAll()
+    for (const name of ['Users', 'Roles', 'Business Settings', 'Subscription', 'Sales Report', 'Providers', 'Slow Products']) {
+      expect(screen.queryByRole('link', { name })).toBeNull()
+    }
+    for (const name of ['Purchases', 'Categories', 'P&L Report']) {
+      expect(screen.getByRole('link', { name })).toBeInTheDocument()
+    }
+  })
+
+  it('shows Roles to the built-in Administrator', async () => {
+    renderSidebar('admin', makeEntitlements())
+    await openAll()
+    expect(screen.getByRole('link', { name: 'Roles' })).toHaveAttribute('href', '/roles')
   })
 })

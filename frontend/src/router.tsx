@@ -2,6 +2,9 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import RoleRoute from '@/components/RoleRoute'
 import EntitlementRoute from '@/components/EntitlementRoute'
+import PermissionRoute from '@/components/PermissionRoute'
+import RolesPage from '@/pages/RolesPage'
+import BrandedLoginPage from '@/pages/auth/BrandedLoginPage'
 import AppLayout from '@/components/layout/AppLayout'
 import PlatformLayout from '@/components/layout/PlatformLayout'
 import BusinessesPage from '@/pages/platform/BusinessesPage'
@@ -46,6 +49,10 @@ export const router = createBrowserRouter([
   {
     path: '/biashara-kidigit',
     element: <LoginPage />,
+  },
+  {
+    path: '/biashara-kidigit/:slug',
+    element: <BrandedLoginPage />,
   },
   {
     path: '/login',
@@ -97,7 +104,7 @@ export const router = createBrowserRouter([
               { path: 'distributions', element: <DistributionsPage /> },
               { path: 'distributions/:id/confirm', element: <ConfirmDistributionPage /> },
               {
-                element: <RoleRoute allow={['admin', 'store_keeper']} />,
+                element: <PermissionRoute perm="distributions.create" />,
                 children: [{ path: 'distributions/new', element: <CreateDistributionPage /> }],
               },
             ],
@@ -107,7 +114,7 @@ export const router = createBrowserRouter([
             children: [
               { path: 'saloon-center', element: <SaloonCenterPage /> },
               {
-                element: <RoleRoute allow={['admin']} />,
+                element: <PermissionRoute perm="saloon.manage" />,
                 children: [
                   { path: 'saloon-services', element: <SaloonServicesPage /> },
                   { path: 'saloon-tools', element: <SaloonToolsPage /> },
@@ -120,18 +127,24 @@ export const router = createBrowserRouter([
             children: [{ path: 'attendance', element: <AttendancePage /> }],
           },
           { path: 'news', element: <NewsPage /> },
-          // Admin only
+          // Screens behind a permission (Project 4): the key mirrors the backend check.
+          { element: <PermissionRoute perm="settings.manage" />, children: [
+            { path: 'subscription', element: <SubscriptionPage /> },
+            { path: 'settings', element: <BusinessSettingsPage /> },
+          ] },
+          { element: <PermissionRoute perm="users.manage" />, children: [{ path: 'users', element: <UsersPage /> }] },
+          { element: <PermissionRoute perm="roles.manage" />, children: [{ path: 'roles', element: <RolesPage /> }] },
+          { element: <PermissionRoute perm="categories.manage" />, children: [{ path: 'categories', element: <CategoriesPage /> }] },
+          { element: <PermissionRoute perm="providers.manage" />, children: [{ path: 'providers', element: <ProvidersPage /> }] },
+          { element: <PermissionRoute perm="reports.sales" />, children: [{ path: 'reports/sales', element: <SalesReportPage /> }] },
+          { element: <PermissionRoute perm="products.manage" />, children: [
+            { path: 'products/new', element: <ProductFormPage /> },
+            { path: 'products/:id/edit', element: <ProductFormPage /> },
+          ] },
+          // Whole-business insight screens: admin base (data scope) plus reports.insights.
           {
-            element: <RoleRoute allow={['admin']} />,
+            element: <PermissionRoute perm="reports.insights" allow={['admin']} />,
             children: [
-              { path: 'subscription', element: <SubscriptionPage /> },
-              { path: 'settings', element: <BusinessSettingsPage /> },
-              { path: 'users', element: <UsersPage /> },
-              { path: 'categories', element: <CategoriesPage /> },
-              { path: 'providers', element: <ProvidersPage /> },
-              { path: 'reports/sales', element: <SalesReportPage /> },
-              { path: 'products/new', element: <ProductFormPage /> },
-              { path: 'products/:id/edit', element: <ProductFormPage /> },
               {
                 element: <EntitlementRoute feature="branch_comparison" />,
                 children: [{ path: 'graphical-view', element: <GraphicalViewPage /> }],
@@ -149,13 +162,11 @@ export const router = createBrowserRouter([
               },
             ],
           },
-          // Admin + store_keeper
+          // Admin + store_keeper bases (the P&L screen is built for the store/business view)
+          { element: <PermissionRoute perm="purchases.view" />, children: [{ path: 'purchases', element: <PurchasesPage /> }] },
           {
-            element: <RoleRoute allow={['admin', 'store_keeper']} />,
-            children: [
-              { path: 'purchases', element: <PurchasesPage /> },
-              { path: 'reports/pnl', element: <PnlPage /> },
-            ],
+            element: <PermissionRoute perm="reports.pnl" allow={['admin', 'store_keeper']} />,
+            children: [{ path: 'reports/pnl', element: <PnlPage /> }],
           },
           // A seller may receive into their own shop when direct_purchase_roles allows it (checked in the page)
           {
@@ -164,9 +175,8 @@ export const router = createBrowserRouter([
               { path: 'purchases/new', element: <NewPurchasePage /> },
             ],
           },
-          // Admin + seller
           {
-            element: <RoleRoute allow={['admin', 'seller']} />,
+            element: <PermissionRoute perm="sales.record" />,
             children: [
               { path: 'sales/new', element: <NewSalePage /> },
             ],

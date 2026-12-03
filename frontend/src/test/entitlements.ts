@@ -41,10 +41,11 @@ export function starterEntitlements(overrides: Partial<BusinessEntitlements> = {
 }
 
 /** Signs a business user in through localStorage (read by AuthProvider on mount). */
-export function signIn(role: Role, entitlements?: BusinessEntitlements, extra: { location_id?: number | null } = {}): void {
+export function signIn(role: Role, entitlements?: BusinessEntitlements, extra: { location_id?: number | null; permissions?: string[] } = {}): void {
   localStorage.setItem('auth_token', 't')
   localStorage.setItem('auth_user', JSON.stringify({
     id: 1, name: 'Test User', email: 't@example.com', role, location_id: extra.location_id ?? null, is_active: true,
+    ...(extra.permissions ? { permissions: extra.permissions } : {}),
     business: { id: 1, name: 'Biz', entitlements },
     created_at: '', updated_at: '',
   }))

@@ -4,11 +4,13 @@ import {
   LayoutDashboard, Package, Boxes, Truck, ShoppingCart, CreditCard, FileText,
   Users, TrendingUp, ClipboardCheck, Clock, Receipt, UserRound, Tag, BarChart2,
   BrainCircuit, TrendingDown, ChevronDown, Trophy, Zap, Settings, RefreshCw,
-  FileBarChart, Scissors, Landmark, BadgeCheck, Lock, SlidersHorizontal,
+  FileBarChart, Scissors, Landmark, BadgeCheck, Lock, SlidersHorizontal, ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useEntitlements, type EntitlementsAccess } from '@/hooks/useEntitlements'
+import { usePermissions } from '@/hooks/usePermissions'
+import type { PermissionKey } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import type { BusinessModule, PlanFeature, Role } from '@/types'
 
@@ -16,6 +18,8 @@ import type { BusinessModule, PlanFeature, Role } from '@/types'
 interface Gated {
   feature?: PlanFeature
   modules?: BusinessModule[]
+  /** The permission the screen's action needs (mirrors the backend check). */
+  perm?: PermissionKey
   /** Extra visibility rule (e.g. Purchases depends on direct_purchase_roles). */
   visible?: (access: EntitlementsAccess, role: Role) => boolean
 }
@@ -46,19 +50,19 @@ const allEntries: TopLevelEntry[] = [
   { kind: 'link', to: '/reconciliations', label: 'Reconciliation', icon: ClipboardCheck,  roles: ['admin', 'store_keeper', 'seller'] },
   { kind: 'link', to: '/saloon-center',   label: 'Saloon Center',  icon: Scissors,        roles: ['admin', 'store_keeper', 'seller'], modules: ['saloon_center'] },
   { kind: 'link', to: '/expenses',        label: 'Expenses',       icon: Receipt,         roles: ['admin'] },
-  { kind: 'link', to: '/subscription',    label: 'Subscription',   icon: BadgeCheck,      roles: ['admin'] },
+  { kind: 'link', to: '/subscription',    label: 'Subscription',   icon: BadgeCheck,      roles: ['admin'], perm: 'settings.manage' },
 
   // Non-admin flat access to routes that move into admin-only groups below —
   // store_keeper/seller sidebars are unaffected by the admin restructure.
   { kind: 'link', to: '/products',       label: 'Products',       icon: Package,      roles: ['store_keeper', 'seller'] },
-  { kind: 'link', to: '/purchases',      label: 'Purchases',      icon: CreditCard,   roles: ['store_keeper'], visible: canPurchase },
+  { kind: 'link', to: '/purchases',      label: 'Purchases',      icon: CreditCard,   roles: ['store_keeper'], visible: canPurchase, perm: 'purchases.view' },
   // A seller has no purchases list: the link opens the form (their own shop only).
   { kind: 'link', to: '/purchases/new',  label: 'Purchases',      icon: CreditCard,   roles: ['seller'], visible: canPurchase },
   { kind: 'link', to: '/distributions',  label: 'Distributions',  icon: Truck,        roles: ['store_keeper', 'seller'], modules: ['distribution'] },
   { kind: 'link', to: '/clients',        label: 'Clients',        icon: UserRound,    roles: ['store_keeper', 'seller'], modules: ['customers'] },
   { kind: 'link', to: '/sales',          label: 'Sales',          icon: ShoppingCart, roles: ['store_keeper', 'seller'] },
   { kind: 'link', to: '/attendance',     label: 'Attendance',     icon: Clock,        roles: ['store_keeper', 'seller'], modules: ['attendance'], feature: 'attendance' },
-  { kind: 'link', to: '/reports/pnl',    label: 'P&L Report',     icon: TrendingUp,   roles: ['store_keeper'] },
+  { kind: 'link', to: '/reports/pnl',    label: 'P&L Report',     icon: TrendingUp,   roles: ['store_keeper'], perm: 'reports.pnl' },
 
   // Admin-only grouped menus
   {
@@ -67,7 +71,7 @@ const allEntries: TopLevelEntry[] = [
     icon: RefreshCw,
     roles: ['admin'],
     children: [
-      { kind: 'link', to: '/purchases',     label: 'Purchases',     icon: CreditCard },
+      { kind: 'link', to: '/purchases',     label: 'Purchases',     icon: CreditCard, perm: 'purchases.view' },
       { kind: 'link', to: '/distributions', label: 'Distributions', icon: Truck, modules: ['distribution'] },
       { kind: 'link', to: '/sales',         label: 'Sales',         icon: ShoppingCart },
     ],
@@ -78,14 +82,15 @@ const allEntries: TopLevelEntry[] = [
     icon: Settings,
     roles: ['admin'],
     children: [
-      { kind: 'link', to: '/settings',   label: 'Business Settings', icon: SlidersHorizontal },
-      { kind: 'link', to: '/users',      label: 'Users',      icon: Users },
+      { kind: 'link', to: '/settings',   label: 'Business Settings', icon: SlidersHorizontal, perm: 'settings.manage' },
+      { kind: 'link', to: '/users',      label: 'Users',      icon: Users, perm: 'users.manage' },
+      { kind: 'link', to: '/roles',      label: 'Roles',      icon: ShieldCheck, perm: 'roles.manage' },
       { kind: 'link', to: '/products',   label: 'Products',   icon: Package },
-      { kind: 'link', to: '/categories', label: 'Categories', icon: Tag },
+      { kind: 'link', to: '/categories', label: 'Categories', icon: Tag, perm: 'categories.manage' },
       { kind: 'link', to: '/clients',          label: 'Clients',          icon: UserRound, modules: ['customers'] },
-      { kind: 'link', to: '/providers',        label: 'Providers',        icon: UserRound },
-      { kind: 'link', to: '/saloon-services',  label: 'Saloon Services',  icon: Scissors, modules: ['saloon_center'] },
-      { kind: 'link', to: '/saloon-tools',     label: 'Saloon Tools',     icon: Boxes, modules: ['saloon_center'] },
+      { kind: 'link', to: '/providers',        label: 'Providers',        icon: UserRound, perm: 'providers.manage' },
+      { kind: 'link', to: '/saloon-services',  label: 'Saloon Services',  icon: Scissors, modules: ['saloon_center'], perm: 'saloon.manage' },
+      { kind: 'link', to: '/saloon-tools',     label: 'Saloon Tools',     icon: Boxes, modules: ['saloon_center'], perm: 'saloon.manage' },
       { kind: 'link', to: '/news',       label: 'News',       icon: FileText },
       { kind: 'link', to: '/attendance', label: 'Attendance', icon: Clock, modules: ['attendance'], feature: 'attendance' },
     ],
@@ -96,17 +101,17 @@ const allEntries: TopLevelEntry[] = [
     icon: FileBarChart,
     roles: ['admin'],
     children: [
-      { kind: 'link', to: '/graphical-view', label: 'Graphical View', icon: BarChart2, feature: 'branch_comparison' },
-      { kind: 'link', to: '/reports/pnl',    label: 'P&L Report',     icon: TrendingUp },
-      { kind: 'link', to: '/reports/sales',  label: 'Sales Report',   icon: Landmark },
+      { kind: 'link', to: '/graphical-view', label: 'Graphical View', icon: BarChart2, feature: 'branch_comparison', perm: 'reports.insights' },
+      { kind: 'link', to: '/reports/pnl',    label: 'P&L Report',     icon: TrendingUp, perm: 'reports.pnl' },
+      { kind: 'link', to: '/reports/sales',  label: 'Sales Report',   icon: Landmark, perm: 'reports.sales' },
       {
         kind: 'group',
         label: 'AI - Report',
         icon: BrainCircuit,
         children: [
-          { kind: 'link', to: '/ai-reports/slow-products',    label: 'Slow Products',    icon: TrendingDown, feature: 'ai_reports' },
-          { kind: 'link', to: '/ai-reports/fastest-products', label: 'Fastest Products', icon: Zap, feature: 'ai_reports' },
-          { kind: 'link', to: '/ai-reports/top-clients',      label: 'Top Client Spend', icon: Trophy, feature: 'ai_reports', modules: ['customers'] },
+          { kind: 'link', to: '/ai-reports/slow-products',    label: 'Slow Products',    icon: TrendingDown, feature: 'ai_reports', perm: 'reports.insights' },
+          { kind: 'link', to: '/ai-reports/fastest-products', label: 'Fastest Products', icon: Zap, feature: 'ai_reports', perm: 'reports.insights' },
+          { kind: 'link', to: '/ai-reports/top-clients',      label: 'Top Client Spend', icon: Trophy, feature: 'ai_reports', modules: ['customers'], perm: 'reports.insights' },
         ],
       },
     ],
@@ -120,15 +125,18 @@ function canPurchase(access: EntitlementsAccess, role: Role): boolean {
 }
 
 /** Drops links whose module is off or whose rule hides them, then groups left empty. */
-function visibleChildren<T extends NavChild>(children: T[], access: EntitlementsAccess, role: Role): T[] {
+function visibleChildren<T extends NavChild>(
+  children: T[], access: EntitlementsAccess, role: Role, can: (key: PermissionKey) => boolean,
+): T[] {
   const out: T[] = []
   for (const child of children) {
     if (child.kind === 'link') {
       if (child.modules?.some(m => !access.hasModule(m))) continue
       if (child.visible && !child.visible(access, role)) continue
+      if (child.perm && !can(child.perm)) continue
       out.push(child)
     } else {
-      const kids = visibleChildren(child.children, access, role)
+      const kids = visibleChildren(child.children, access, role, can)
       if (kids.length > 0) out.push({ ...child, children: kids })
     }
   }
@@ -261,10 +269,13 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const role: Role = user?.role ?? 'seller'
 
   const access = useEntitlements()
+  const { can } = usePermissions()
+  // The base role picks the menu layout (data scope); each item's permission decides whether it shows.
   const entries = visibleChildren(
     allEntries.filter(e => (e.roles as readonly Role[]).includes(role)),
     access,
     role,
+    can,
   )
 
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => {
