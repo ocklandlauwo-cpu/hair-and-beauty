@@ -4,6 +4,7 @@ use App\Models\Business;
 use App\Models\ImpersonationLog;
 use App\Models\Plan;
 use App\Models\Product;
+use App\Models\Role;
 use App\Models\User;
 use App\Support\BusinessContext;
 use Illuminate\Support\Facades\Auth;
@@ -84,6 +85,33 @@ it('refuses an inactive business, a seller, an inactive admin and another busine
 
     expect(ImpersonationLog::where('business_id', $business->id)->count())->toBe(0)
         ->and(PersonalAccessToken::where('name', 'impersonation')->where('tokenable_id', $admin->id)->count())->toBe(0);
+});
+
+it('prefers users on the built-in Administrator role over a restricted admin-based custom role', function () {
+    [$business, $admin] = impCreateBusiness();
+    $limited = BusinessContext::run($business, fn () => Role::create([
+        'name' => 'Limited Admin', 'base_role' => 'admin', 'permissions' => ['stock.view'], 'is_builtin' => false,
+    ]));
+    $custom = User::factory()->admin()->create(['business_id' => $business->id, 'name' => 'Aaron Custom']);
+    $custom->forceFill(['role_id' => $limited->id])->save();
+    $builtinId = BusinessContext::run($business, fn () => Role::where('is_builtin', true)->where('base_role', 'admin')->value('id'));
+    expect($admin->fresh()->role_id)->toBe($builtinId);
+
+    // A built-in Administrator is active: only they can be chosen, and the list says so.
+    impStart($business, $custom)->assertUnprocessable()->assertJsonValidationErrors(['user_id']);
+    $users = collect($this->getJson("/api/v1/platform/businesses/{$business->id}", impHeaders(User::factory()->superAdmin()->create()))
+        ->assertOk()->json('data.users'))->keyBy('id');
+    expect($users[$admin->id]['can_impersonate'])->toBeTrue()
+        ->and($users[$custom->id]['can_impersonate'])->toBeFalse();
+    impStart($business, $admin)->assertOk()->assertJsonPath('data.user.id', $admin->id);
+
+    // No active built-in Administrator left: fall back to the admin-based custom role.
+    $admin->forceFill(['is_active' => false])->save();
+    impStart($business, $custom)->assertOk()->assertJsonPath('data.user.id', $custom->id);
+    $users = collect($this->getJson("/api/v1/platform/businesses/{$business->id}", impHeaders(User::factory()->superAdmin()->create()))
+        ->assertOk()->json('data.users'))->keyBy('id');
+    expect($users[$custom->id]['can_impersonate'])->toBeTrue()
+        ->and($users[$admin->id]['can_impersonate'])->toBeFalse();
 });
 
 it('issues a 120-minute impersonation token for the admin and logs it', function () {

@@ -16,7 +16,9 @@ interface Props {
 export default function LoginAsDialog({ businessId, businessActive, users, onClose }: Props) {
   const { startImpersonation } = useAuth()
   const navigate = useNavigate()
-  const admins = users.filter((u) => u.role === 'admin' && u.is_active)
+  // The server marks the choices: built-in Administrators first, so a restricted admin-based
+  // custom role is only offered when the business has no active built-in Administrator.
+  const admins = users.filter((u) => u.role === 'admin' && u.is_active && u.can_impersonate !== false)
   const [userId, setUserId] = useState<string>(admins[0] ? String(admins[0].id) : '')
   const [error, setError] = useState<string | null>(null)
 

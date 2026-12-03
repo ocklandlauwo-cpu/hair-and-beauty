@@ -40,6 +40,11 @@ export interface PlatformBusinessUser {
   phone: string | null
   role: Role
   is_active: boolean
+  /**
+   * A "Log in as" choice: an active user on the built-in Administrator role, or, when there is
+   * none, any active admin. Absent from an older backend (then every active admin is offered).
+   */
+  can_impersonate?: boolean
 }
 
 export interface PlatformLocation {

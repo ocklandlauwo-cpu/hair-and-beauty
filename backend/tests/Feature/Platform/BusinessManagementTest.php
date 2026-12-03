@@ -273,7 +273,7 @@ it('show returns details, users, locations and all entries newest first', functi
         ->and($data['access']['status'])->toBe('active')
         ->and($data['plan']['code'])->toBe('business');
     expect($data['users'])->toHaveCount(1)
-        ->and(array_keys($data['users'][0]))->toEqualCanonicalizing(['id', 'name', 'email', 'phone', 'role', 'is_active']);
+        ->and(array_keys($data['users'][0]))->toEqualCanonicalizing(['id', 'name', 'email', 'phone', 'role', 'is_active', 'can_impersonate']);
     expect(collect($data['locations'])->pluck('name')->all())->toEqualCanonicalizing(['Main Store', 'Kariakoo Shop', 'Mlimani Shop'])
         ->and(array_keys($data['locations'][0]))->toEqualCanonicalizing(['id', 'name', 'type', 'is_active']);
     expect(collect($data['entries'])->pluck('id')->all())->toBe([$voided->id, $older->id])

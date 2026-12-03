@@ -56,8 +56,11 @@ class BusinessController extends Controller
         $users = User::withoutGlobalScopes()
             ->where('business_id', $business->id)
             ->orderBy('name')
-            ->get(['id', 'name', 'email', 'phone', 'role', 'is_active'])
-            ->map->only(['id', 'name', 'email', 'phone', 'role', 'is_active']);
+            ->get(['id', 'name', 'email', 'phone', 'role', 'is_active']);
+        // can_impersonate: the "Log in as" choices (built-in Administrators first; see ImpersonationController).
+        $eligible = ImpersonationController::eligibleAdmins($business)[0]->pluck('id')->all();
+        $users = $users->map(fn (User $u) => $u->only(['id', 'name', 'email', 'phone', 'role', 'is_active'])
+            + ['can_impersonate' => in_array($u->id, $eligible, true)]);
 
         // locations is RLS-protected: read it inside the business's context.
         $locations = BusinessContext::run($business, fn () => Location::orderBy('type')->orderBy('name')

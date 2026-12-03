@@ -51,8 +51,9 @@ const detail = {
   modules: ['customers', 'attendance'],
   limits: { shops: { max: 3, used: 2 }, users: { max: 10, used: 2 }, products: { max: null, used: 41 } },
   users: [
-    { id: 5, name: 'Jane Admin', email: 'jane@salon.test', phone: null, role: 'admin', is_active: true },
-    { id: 6, name: 'Sam Seller', email: 'sam@salon.test', phone: null, role: 'seller', is_active: true },
+    { id: 4, name: 'Abel Limited', email: 'abel@salon.test', phone: null, role: 'admin', is_active: true, can_impersonate: false },
+    { id: 5, name: 'Jane Admin', email: 'jane@salon.test', phone: null, role: 'admin', is_active: true, can_impersonate: true },
+    { id: 6, name: 'Sam Seller', email: 'sam@salon.test', phone: null, role: 'seller', is_active: true, can_impersonate: false },
   ],
   locations: [
     { id: 11, name: 'Main Store', type: 'store', is_active: true },
@@ -206,8 +207,10 @@ describe('BusinessDetailPage', () => {
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Log in as' }))
     const dialog = screen.getByRole('dialog', { name: 'Log in as' })
-    // Only active admins are offered.
+    // Only active admins are offered, built-in Administrators over a restricted admin-based role.
     expect(within(dialog).queryByRole('option', { name: /Sam Seller/ })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('option', { name: /Abel Limited/ })).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('combobox')).toHaveValue('5')
     await user.click(within(dialog).getByRole('button', { name: 'Log in' }))
 
     expect(await screen.findByText('business home')).toBeInTheDocument()
