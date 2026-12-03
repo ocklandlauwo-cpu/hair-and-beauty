@@ -5,6 +5,13 @@ PORT=${PORT:-8999}
 echo "[start] PORT=${PORT} FRONTEND_URL=${FRONTEND_URL}"
 echo "[env] $(env | grep -E 'PORT|HOST|RAILWAY' | tr '\n' ' ')"
 
+# Uploaded files (business logos) live on a Railway volume mounted at storage/app/public, which
+# the platform mounts as root. Make it writable for www-data on every start (idempotent).
+PUBLIC_STORAGE=/var/www/html/storage/app/public
+mkdir -p "${PUBLIC_STORAGE}/logos"
+chown www-data:www-data "${PUBLIC_STORAGE}" "${PUBLIC_STORAGE}/logos"
+chmod 775 "${PUBLIC_STORAGE}" "${PUBLIC_STORAGE}/logos"
+
 gosu www-data php artisan config:cache
 gosu www-data php artisan route:cache
 gosu www-data php artisan view:cache
