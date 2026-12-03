@@ -4,6 +4,14 @@ import type { ApiResponse, User } from '@/types'
 export interface LoginPayload {
   login: string
   password: string
+  /** Sent from a branded login page: only that business's staff may sign in. */
+  business_slug?: string
+}
+
+/** GET /public/businesses/{slug}: the name and logo a branded login page shows. */
+export interface PublicBusiness {
+  name: string
+  logo_url: string | null
 }
 
 export interface AuthTokenResponse {
@@ -17,6 +25,9 @@ const as = (token: string) => ({ headers: { Authorization: `Bearer ${token}` }, 
 export const authApi = {
   login: (payload: LoginPayload) =>
     api.post<ApiResponse<AuthTokenResponse>>('/auth/login', payload),
+
+  publicBusiness: (slug: string) =>
+    api.get<ApiResponse<PublicBusiness>>(`/public/businesses/${encodeURIComponent(slug)}`, { skipAuthRedirect: true }),
 
   me: () => api.get<ApiResponse<User>>('/auth/me'),
 

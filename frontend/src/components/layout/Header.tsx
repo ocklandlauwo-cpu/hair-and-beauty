@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import PendingDistributionsBell from './PendingDistributionsBell'
 import LowStockBell from './LowStockBell'
 import { useEntitlements } from '@/hooks/useEntitlements'
+import { loginPath } from '@/lib/brandedLogin'
 
 interface HeaderProps {
   onMenuClick: () => void
@@ -15,8 +16,10 @@ export default function Header({ onMenuClick }: HeaderProps) {
   const navigate = useNavigate()
 
   const handleLogout = () => {
+    // Read before logout: a branded sign-in returns to that business's page.
+    const to = loginPath()
     logout()
-    navigate('/biashara-kidigit', { replace: true })
+    navigate(to, { replace: true })
   }
 
   return (
@@ -35,7 +38,14 @@ export default function Header({ onMenuClick }: HeaderProps) {
         {user && (
           <div className="flex items-center gap-2 min-w-0">
             {user.business && (
-              <span className="hidden md:block text-sm font-semibold text-primary-900 truncate">{user.business.name}</span>
+              <span className="hidden md:flex items-center gap-2 min-w-0">
+                {user.business.logo_url && (
+                  <img src={user.business.logo_url} alt="" className="h-7 w-7 shrink-0 rounded-md object-contain" />
+                )}
+                <span className="text-sm font-semibold text-primary-900 truncate">
+                  {user.business.display_name || user.business.name}
+                </span>
+              </span>
             )}
             <span className="hidden sm:block text-sm font-medium text-gray-700 truncate">{user.name}</span>
             <span className="rounded-full bg-primary-50 px-2.5 py-0.5 text-xs font-semibold text-primary-700 capitalize whitespace-nowrap">

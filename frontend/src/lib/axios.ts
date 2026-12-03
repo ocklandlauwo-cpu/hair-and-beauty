@@ -2,6 +2,7 @@ import axios, { type InternalAxiosRequestConfig } from 'axios'
 import { toast } from 'sonner'
 import type { ApiError } from '@/types'
 import { platformBusinessPath, restorePlatformSession } from '@/lib/impersonation'
+import { loginPath } from '@/lib/brandedLogin'
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -52,7 +53,7 @@ api.interceptors.response.use(
         } else {
           localStorage.removeItem('auth_token')
           localStorage.removeItem('auth_user')
-          window.location.href = '/biashara-kidigit'
+          window.location.href = loginPath()
         }
       }
       if (error.response?.status === 403) {
@@ -72,7 +73,7 @@ api.interceptors.response.use(
           } else {
             localStorage.removeItem('auth_token')
             localStorage.removeItem('auth_user')
-            window.location.href = '/biashara-kidigit?reason=inactive'
+            window.location.href = `${loginPath()}?reason=inactive`
           }
         } else if (body?.code === 'subscription_read_only') {
           toast.error(body.message ?? 'Your subscription has expired.')
