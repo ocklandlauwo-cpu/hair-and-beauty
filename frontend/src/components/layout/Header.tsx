@@ -48,9 +48,16 @@ export default function Header({ onMenuClick }: HeaderProps) {
               </span>
             )}
             <span className="hidden sm:block text-sm font-medium text-gray-700 truncate">{user.name}</span>
-            <span className="rounded-full bg-primary-50 px-2.5 py-0.5 text-xs font-semibold text-primary-700 capitalize whitespace-nowrap">
-              {user.role.replace('_', ' ')}
-            </span>
+            {/* The business's own role name (e.g. "Senior Seller"); else the base role. */}
+            {user.custom_role?.name ? (
+              <span className="rounded-full bg-primary-50 px-2.5 py-0.5 text-xs font-semibold text-primary-700 whitespace-nowrap">
+                {user.custom_role.name}
+              </span>
+            ) : (
+              <span className="rounded-full bg-primary-50 px-2.5 py-0.5 text-xs font-semibold text-primary-700 capitalize whitespace-nowrap">
+                {user.role.replace('_', ' ')}
+              </span>
+            )}
           </div>
         )}
         <button
