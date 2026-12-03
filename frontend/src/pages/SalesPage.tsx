@@ -341,7 +341,7 @@ export default function SalesPage() {
                       {new Date(s.sale_date).toLocaleDateString()}
                     </td>
                     <td className="px-4 py-3">
-                      <Badge className="uppercase">{s.payment_method}</Badge>
+                      <Badge>{s.payment_method_name ?? s.payment_method}</Badge>
                     </td>
                     <td className="px-4 py-3 text-right font-medium text-gray-800">
                       {Number(s.total_amount).toLocaleString('en-US')}

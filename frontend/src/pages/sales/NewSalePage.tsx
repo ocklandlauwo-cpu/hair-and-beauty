@@ -9,16 +9,9 @@ import { locationsApi } from '@/api/locations'
 import { stockApi } from '@/api/stock'
 import { useAuth } from '@/contexts/AuthContext'
 import { useEntitlements } from '@/hooks/useEntitlements'
+import { usePermissions } from '@/hooks/usePermissions'
+import { groupByType, paymentMethodsApi } from '@/api/paymentMethods'
 
-const PAYMENT_METHODS = ['cash', 'airtel', 'vodacom', 'tigo', 'nmb'] as const
-
-const PAYMENT_LABELS: Record<typeof PAYMENT_METHODS[number], string> = {
-  nmb:     'NMB',
-  airtel:  'AIRTEL (LIPA)',
-  vodacom: 'VODACOM (LIPA)',
-  tigo:    'TIGO (LIPA)',
-  cash:    'CASH',
-}
 
 interface LineItem {
   product: Product
@@ -45,7 +38,17 @@ export default function NewSalePage() {
   const hasCustomers = access.hasModule('customers')
   const wholesaleTier = access.hasModule('wholesale_tier')
 
-  const [paymentMethod, setPaymentMethod] = useState<typeof PAYMENT_METHODS[number]>('nmb')
+  const { can } = usePermissions()
+  const canDiscount = can('sales.discount')
+  const canOverridePrice = can('sales.price_override')
+  // The business's active payment methods; the first one is the default.
+  const { data: paymentMethods } = useQuery({
+    queryKey: ['payment-methods'],
+    queryFn: () => paymentMethodsApi.list().then(r => r.data.data),
+    staleTime: 5 * 60_000,
+  })
+  const [pickedMethod, setPaymentMethod] = useState('')
+  const paymentMethod = pickedMethod || paymentMethods?.[0]?.code || ''
   const [discount, setDiscount] = useState(0)
   const [clientId, setClientId] = useState<number | ''>('')
   const [locationId, setLocationId] = useState<number | ''>('')
@@ -129,12 +132,13 @@ export default function NewSalePage() {
     e.preventDefault()
     if (items.length === 0) { setError('Add at least one product.'); return }
     if (isAdmin && !locationId) { setError('Select a location for this sale.'); return }
+    if (!paymentMethod) { setError('Choose a payment method.'); return }
     mutation.mutate({
       payment_method: paymentMethod,
       sale_date: new Date().toISOString().split('T')[0],
       location_id: isAdmin && locationId ? Number(locationId) : undefined,
       client_id: hasCustomers ? (clientId || undefined) : undefined,
-      discount_amount: discount || undefined,
+      discount_amount: canDiscount ? (discount || undefined) : undefined,
       items: items.map(i => ({ product_id: i.product.id, quantity: i.quantity, unit_price: i.priceOverridden ? i.unitPrice : undefined })),
     })
   }
@@ -228,6 +232,8 @@ export default function NewSalePage() {
                         min={0}
                         value={item.unitPrice}
                         onChange={e => updatePrice(idx, Number(e.target.value))}
+                        disabled={!canOverridePrice}
+                        title={canOverridePrice ? undefined : 'Your role cannot change the price'}
                         aria-label={`Unit price for ${item.product.name}`}
                         className="w-28 rounded border border-gray-300 h-8 px-2 text-right text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
                       />
@@ -275,14 +281,19 @@ export default function NewSalePage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label htmlFor="sale-payment" className="block text-sm font-medium text-gray-700">Payment Method</label>
-          <select id="sale-payment" value={paymentMethod} onChange={e => setPaymentMethod(e.target.value as typeof paymentMethod)}
-            className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm uppercase focus:outline-none focus:ring-1 focus:ring-primary-600">
-            {PAYMENT_METHODS.map(m => <option key={m} value={m}>{PAYMENT_LABELS[m]}</option>)}
+          <select id="sale-payment" value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}
+            className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600">
+            {!paymentMethods && <option value="">Loading…</option>}
+            {groupByType(paymentMethods ?? []).map(g => (
+              <optgroup key={g.type} label={g.label}>
+                {g.items.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
+              </optgroup>
+            ))}
           </select>
         </div>
         <div>
           <label htmlFor="sale-discount" className="block text-sm font-medium text-gray-700">Discount (TZS)</label>
-          <input id="sale-discount" type="number" min={0} value={discount} onChange={e => { const v = e.target.value === '' ? 0 : Number(e.target.value); setDiscount(isNaN(v) ? 0 : v) }}
+          <input id="sale-discount" type="number" min={0} value={discount} disabled={!canDiscount} onChange={e => { const v = e.target.value === '' ? 0 : Number(e.target.value); setDiscount(isNaN(v) ? 0 : v) }}
             className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600" />
         </div>
       </div>

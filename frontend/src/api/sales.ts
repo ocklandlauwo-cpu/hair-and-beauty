@@ -8,7 +8,9 @@ export interface Sale {
   sold_by: number
   client_id: number | null
   client_name: string | null
-  payment_method: 'nmb' | 'airtel' | 'vodacom' | 'tigo' | 'cash'
+  /** The method code stored on the sale; `payment_method_name` is its current name. */
+  payment_method: string
+  payment_method_name?: string
   total_amount: string
   discount_amount: string
   is_reverted: boolean
@@ -44,7 +46,8 @@ export interface SalesAnalysisRow {
 }
 
 export interface CreateSalePayload {
-  payment_method: 'nmb' | 'airtel' | 'vodacom' | 'tigo' | 'cash'
+  /** An active payment method code of the business (GET /payment-methods). */
+  payment_method: string
   sale_date: string
   location_id?: number
   client_id?: number
