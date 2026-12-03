@@ -2,21 +2,82 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { CheckCircle2 } from 'lucide-react'
-import { bankApi, type DailySalesRow, type DepositChannel } from '@/api/bank'
+import { bankApi, type DailySalesRow, type DepositChannel, type SalesReportMeta } from '@/api/bank'
 import { locationsApi } from '@/api/locations'
 import { useEntitlements } from '@/hooks/useEntitlements'
+import { usePermissions } from '@/hooks/usePermissions'
+import { MOBILE_CHANNEL, PAYMENT_TYPE_LABEL, SALOON_CHANNEL } from '@/api/paymentMethods'
 
 const now = new Date()
 const defaultFrom = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
 const defaultTo = now.toISOString().split('T')[0]
 
-const CHANNELS: Array<{ key: DepositChannel; label: string }> = [
-  { key: 'cash',   label: 'Cash' },
-  { key: 'nmb',    label: 'NMB' },
-  { key: 'mobile', label: 'Mobile Money' },
-  { key: 'saloon', label: 'Saloon Center' },
-]
-const channelLabel = (key: DepositChannel) => CHANNELS.find(c => c.key === key)!.label
+type MethodType = SalesReportMeta['payment_methods'][number]['type']
+
+/** One report column: a sales amount per row, and the deposit channel it is verified on (if any). */
+export interface ReportColumn {
+  key: string
+  label: string
+  /** The type badge under the header (Mobile money / Bank / Cash). */
+  typeLabel?: string
+  amount: (row: DailySalesRow) => number
+  total: number
+  channel: DepositChannel | null
+}
+
+/**
+ * The columns from the report's own metadata (current method names): each mobile money
+ * network (sales only), the mobile money total (verified as one deposit), each bank and cash
+ * method (verified per method), unknown codes, the saloon, then any other deposit channel.
+ */
+export function reportColumns(meta: SalesReportMeta | undefined): ReportColumn[] {
+  if (!meta) return []
+  const channels = new Map(meta.deposit_channels.map(c => [c.channel, c.name]))
+  const t = meta.totals
+  const methodCol = (code: string, name: string, type: MethodType): ReportColumn => ({
+    key: `m:${code}`,
+    label: name,
+    typeLabel: type ? PAYMENT_TYPE_LABEL[type] : undefined,
+    amount: r => Number(r.methods[code] ?? 0),
+    total: Number(t.methods[code] ?? 0),
+    channel: type !== 'mobile_money' && channels.has(code) ? code : null,
+  })
+  const ofType = (type: MethodType) =>
+    meta.payment_methods.filter(m => m.type === type).map(m => methodCol(m.code, m.name, m.type))
+
+  const cols: ReportColumn[] = [...ofType('mobile_money')]
+  if (meta.payment_methods.some(m => m.type === 'mobile_money') || channels.has(MOBILE_CHANNEL)) {
+    cols.push({
+      key: 'type:mobile_money',
+      label: 'Mobile money total',
+      amount: r => Number(r.by_type.mobile_money),
+      total: Number(t.by_type.mobile_money),
+      channel: channels.has(MOBILE_CHANNEL) ? MOBILE_CHANNEL : null,
+    })
+  }
+  cols.push(...ofType('bank'), ...ofType('cash'), ...ofType(null))
+  cols.push({
+    key: 'saloon',
+    label: channels.get(SALOON_CHANNEL) ?? 'Saloon',
+    amount: r => Number(r.saloon),
+    total: Number(t.saloon),
+    channel: channels.has(SALOON_CHANNEL) ? SALOON_CHANNEL : null,
+  })
+  // Channels with no column of their own, e.g. a switched-off bank with no sales in the range.
+  const covered = new Set(cols.map(c => c.channel).filter(Boolean))
+  for (const c of meta.deposit_channels) {
+    if (!covered.has(c.channel)) {
+      cols.push({
+        key: `d:${c.channel}`,
+        label: c.name,
+        amount: r => Number(r.methods[c.channel] ?? 0),
+        total: Number(t.methods[c.channel] ?? 0),
+        channel: c.channel,
+      })
+    }
+  }
+  return cols
+}
 
 function fmtTzs(value: string | number) {
   return `TZS ${Number(value).toLocaleString('en-US')}`
@@ -26,12 +87,14 @@ function errorMessage(err: unknown, fallback: string) {
   return isAxiosError(err) && err.response?.data?.message ? err.response.data.message : fallback
 }
 
-interface Target { row: DailySalesRow; channel: DepositChannel }
+interface Target { row: DailySalesRow; column: ReportColumn; channel: DepositChannel }
 
 export default function SalesReportPage() {
   const qc = useQueryClient()
   // Verifying deposits is bank_cash; the sales figures themselves are on every plan.
   const bankLock = useEntitlements().lockFor('bank_cash')
+  // Verifying needs bank.manage; reading the report needs reports.sales (the route checks it).
+  const canVerify = usePermissions().can('bank.manage') && !bankLock
   const [from, setFrom] = useState(defaultFrom)
   const [to, setTo] = useState(defaultTo)
   const [locationId, setLocationId] = useState<number | ''>('')
@@ -46,20 +109,18 @@ export default function SalesReportPage() {
   })
   const shops = (locations ?? []).filter(l => l.type === 'shop')
 
-  const { data: rows = [], isLoading } = useQuery({
+  const { data: report, isLoading } = useQuery({
     queryKey: ['sales-report', from, to, locationId],
-    queryFn: () => bankApi.salesReport({ from, to, location_id: locationId }).then(r => r.data.data),
+    queryFn: () => bankApi.salesReport({ from, to, location_id: locationId }).then(r => r.data),
     enabled: !!from && !!to && from <= to,
   })
+  const rows = useMemo(() => report?.data ?? [], [report])
+  const columns = useMemo(() => reportColumns(report?.meta), [report])
 
-  const totals = useMemo(() => rows.reduce((acc, r) => ({
-    cash: acc.cash + Number(r.cash),
-    nmb: acc.nmb + Number(r.nmb),
-    mobile: acc.mobile + Number(r.mobile),
-    saloon: acc.saloon + Number(r.saloon),
-    total: acc.total + Number(r.total),
-    verified: acc.verified + CHANNELS.reduce((s, c) => s + Number(r.deposits[c.key]?.amount ?? 0), 0),
-  }), { cash: 0, nmb: 0, mobile: 0, saloon: 0, total: 0, verified: 0 }), [rows])
+  const totals = useMemo(() => ({
+    total: rows.reduce((s, r) => s + Number(r.total), 0),
+    verified: rows.reduce((s, r) => s + Object.values(r.deposits ?? {}).reduce((x, d) => x + Number(d?.amount ?? 0), 0), 0),
+  }), [rows])
 
   const onBankChanged = () => {
     qc.invalidateQueries({ queryKey: ['sales-report'] })
@@ -85,7 +146,7 @@ export default function SalesReportPage() {
     onError: err => setModalError(errorMessage(err, 'Failed to unverify. Please try again.')),
   })
 
-  const unverifyDeposit = unverifyTarget ? unverifyTarget.row.deposits[unverifyTarget.channel] : null
+  const unverifyDeposit = unverifyTarget ? unverifyTarget.row.deposits?.[unverifyTarget.channel] ?? null : null
 
   return (
     <div className="space-y-4">
@@ -125,8 +186,11 @@ export default function SalesReportPage() {
                 <th className="px-4 py-3 text-left font-medium">Date</th>
                 <th className="px-4 py-3 text-left font-medium">Shop</th>
                 <th className="px-4 py-3 text-right font-medium">Sales</th>
-                {CHANNELS.map(c => (
-                  <th key={c.key} className="px-4 py-3 text-right font-medium">{c.label}</th>
+                {columns.map(c => (
+                  <th key={c.key} className="px-4 py-3 text-right font-medium whitespace-nowrap">
+                    {c.label}
+                    {c.typeLabel && <span className="block text-[10px] font-normal uppercase tracking-wide text-gray-400">{c.typeLabel}</span>}
+                  </th>
                 ))}
                 <th className="px-4 py-3 text-right font-medium">Total</th>
               </tr>
@@ -140,9 +204,10 @@ export default function SalesReportPage() {
                     {r.sales_count}
                     {r.saloon_count > 0 && <p className="text-xs text-gray-400">+{r.saloon_count} saloon</p>}
                   </td>
-                  {CHANNELS.map(c => {
-                    const amount = Number(r[c.key])
-                    const deposit = r.deposits[c.key]
+                  {columns.map(c => {
+                    const amount = c.amount(r)
+                    const channel = c.channel
+                    const deposit = channel ? r.deposits?.[channel] ?? null : null
                     return (
                       <td key={c.key} className="px-4 py-3 text-right whitespace-nowrap">
                         <p className="text-gray-800">{fmtTzs(amount)}</p>
@@ -155,16 +220,16 @@ export default function SalesReportPage() {
                             >
                               Verified{deposit.slip_reference && ` · ${deposit.slip_reference}`}
                             </span>
-                            {!bankLock && <button
-                              onClick={() => setUnverifyTarget({ row: r, channel: c.key })}
+                            {canVerify && channel && <button
+                              onClick={() => setUnverifyTarget({ row: r, column: c, channel })}
                               className="ml-1 text-xs text-gray-400 underline hover:text-red-600"
                             >
                               Undo
                             </button>}
                           </div>
-                        ) : amount > 0 && !bankLock ? (
+                        ) : amount > 0 && canVerify && channel ? (
                           <button
-                            onClick={() => setVerifyTarget({ row: r, channel: c.key })}
+                            onClick={() => setVerifyTarget({ row: r, column: c, channel })}
                             className="mt-1 rounded-md bg-primary-600 px-2.5 h-7 text-xs font-medium text-white hover:bg-primary-700"
                           >
                             Verify
@@ -180,8 +245,8 @@ export default function SalesReportPage() {
             <tfoot className="bg-gray-50 text-sm font-semibold text-gray-900">
               <tr>
                 <td className="px-4 py-3" colSpan={3}>Total</td>
-                {CHANNELS.map(c => (
-                  <td key={c.key} className="px-4 py-3 text-right whitespace-nowrap">{fmtTzs(totals[c.key])}</td>
+                {columns.map(c => (
+                  <td key={c.key} className="px-4 py-3 text-right whitespace-nowrap">{fmtTzs(c.total)}</td>
                 ))}
                 <td className="px-4 py-3 text-right whitespace-nowrap">
                   {fmtTzs(totals.total)}
@@ -197,9 +262,9 @@ export default function SalesReportPage() {
       {verifyTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label="Verify bank deposit">
           <div className="w-full max-w-sm rounded-lg bg-white p-6 shadow-lg space-y-4">
-            <h2 className="text-sm font-semibold text-gray-900">Verify {channelLabel(verifyTarget.channel)} in Bank</h2>
+            <h2 className="text-sm font-semibold text-gray-900">Verify {verifyTarget.column.label} in Bank</h2>
             <p className="text-xs text-gray-500">
-              Confirm that <strong>{fmtTzs(verifyTarget.row[verifyTarget.channel])}</strong> {channelLabel(verifyTarget.channel)} from{' '}
+              Confirm that <strong>{fmtTzs(verifyTarget.column.amount(verifyTarget.row))}</strong> {verifyTarget.column.label} from{' '}
               <strong>{verifyTarget.row.location_name}</strong> for <strong>{verifyTarget.row.sale_date}</strong> has reached the bank.
               It will be added to Money In.
             </p>
@@ -229,7 +294,7 @@ export default function SalesReportPage() {
           <div className="w-full max-w-sm rounded-lg bg-white p-6 shadow-lg space-y-4">
             <h2 className="text-sm font-semibold text-gray-900">Undo Verification</h2>
             <p className="text-xs text-gray-500">
-              This removes the verified {channelLabel(unverifyTarget.channel)} amount of <strong>{fmtTzs(unverifyDeposit.amount)}</strong> for{' '}
+              This removes the verified {unverifyTarget.column.label} amount of <strong>{fmtTzs(unverifyDeposit.amount)}</strong> for{' '}
               <strong>{unverifyTarget.row.location_name}</strong> on {unverifyTarget.row.sale_date} and takes it out of Money In.
             </p>
             {modalError && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{modalError}</p>}
