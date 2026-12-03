@@ -143,6 +143,8 @@ class BusinessController extends Controller
             'is_active' => $b->is_active,
             'users_count' => $b->users_count,
             'access' => AccessStatus::for($b)->toArray(),
+            // Project 4: the business logo (settings.logo_path on the public disk), or null.
+            'logo_url' => $b->logoUrl(),
         ];
     }
 }

@@ -419,6 +419,21 @@ it('lets the Super Admin upload and remove another business logo', function () {
         ->assertNotFound();
 });
 
+it('shows the logo_url in the platform business detail and list', function () {
+    [$business] = bsNewBusiness();
+    bsAs(User::factory()->superAdmin()->create());
+
+    $this->getJson("/api/v1/platform/businesses/{$business->id}")->assertOk()->assertJsonPath('data.logo_url', null);
+
+    $url = $this->post("/api/v1/platform/businesses/{$business->id}/logo", ['logo' => UploadedFile::fake()->image('logo.png', 32, 32)], ['Accept' => 'application/json'])
+        ->assertOk()->json('data.logo_url');
+    expect($url)->toBe(Storage::disk('public')->url(bsSettings($business->id)['logo_path']));
+
+    $this->getJson("/api/v1/platform/businesses/{$business->id}")->assertOk()->assertJsonPath('data.logo_url', $url);
+    $row = collect($this->getJson('/api/v1/platform/businesses')->assertOk()->json('data'))->firstWhere('id', $business->id);
+    expect($row['logo_url'])->toBe($url);
+});
+
 it('refuses the platform logo routes to business users', function () {
     bsAs(bsAdmin());
 
