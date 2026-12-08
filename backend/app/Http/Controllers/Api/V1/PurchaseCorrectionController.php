@@ -118,9 +118,13 @@ class PurchaseCorrectionController extends Controller
             ];
         });
 
-        $products = Product::whereIn('id', array_values(array_unique($productIds)))->pluck('name', 'id')->all();
+        $products = Product::whereIn('id', array_values(array_unique($productIds)))->get(['id', 'name', 'measure']);
 
-        return response()->json(['data' => $rows, 'products' => (object) $products]);
+        return response()->json([
+            'data' => $rows,
+            'products' => (object) $products->pluck('name', 'id')->all(),
+            'measures' => (object) $products->pluck('measure', 'id')->all(),
+        ]);
     }
 
     public function availability(Request $request, int $purchase, int $item): JsonResponse
@@ -145,13 +149,14 @@ class PurchaseCorrectionController extends Controller
 
     private function itemData(PurchaseItem $line): array
     {
-        $line->loadMissing('product:id,name');
+        $line->loadMissing('product:id,name,measure');
 
         return [
             'id' => $line->id,
             'purchase_id' => $line->purchase_id,
             'product_id' => $line->product_id,
             'product_name' => $line->product?->name ?? '—',
+            'measure' => $line->product?->measure ?? 'piece',
             'batch_id' => $line->batch_id,
             'quantity' => $line->quantity,
             'unit_cost' => $line->unit_cost,

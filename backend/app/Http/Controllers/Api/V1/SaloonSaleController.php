@@ -21,6 +21,7 @@ class SaloonSaleController extends Controller
             'service_name'     => $sale->service?->name ?? '—',
             'product_name'     => $sale->product?->name,
             'product_quantity' => $sale->product_quantity,
+            'product_measure'  => $sale->product?->measure,
             'amount'           => $sale->amount,
             'location_name'    => $sale->location?->name ?? '—',
         ];
@@ -33,7 +34,7 @@ class SaloonSaleController extends Controller
         $dateFrom = $request->query('date_from', now()->startOfMonth()->toDateString());
         $dateTo   = $request->query('date_to',   now()->toDateString());
 
-        $sales = SaloonSale::with(['location:id,name', 'provider:id,name', 'service:id,name', 'product:id,name'])
+        $sales = SaloonSale::with(['location:id,name', 'provider:id,name', 'service:id,name', 'product:id,name,measure'])
             ->when($request->query('location_id'), fn ($q, $v) => $q->where('location_id', $v))
             ->whereDate('sale_date', '>=', $dateFrom)
             ->whereDate('sale_date', '<=', $dateTo)
@@ -77,7 +78,7 @@ class SaloonSaleController extends Controller
             'created_by'        => $user->id,
         ]);
 
-        $sale->load(['location:id,name', 'provider:id,name', 'service:id,name', 'product:id,name']);
+        $sale->load(['location:id,name', 'provider:id,name', 'service:id,name', 'product:id,name,measure']);
 
         return response()->json(['data' => $this->present($sale)], 201);
     }

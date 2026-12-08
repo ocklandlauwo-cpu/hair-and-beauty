@@ -74,9 +74,9 @@ class SaleController extends Controller
             ->whereDate('s.sale_date', '<=', $dateTo)
             ->when($locationId, fn ($q, $v) => $q->where('s.location_id', $v))
             ->when($request->query('search'), fn ($q, $v) => $q->where('p.name', 'ilike', "%{$v}%"))
-            ->groupBy('p.id', 'p.name')
+            ->groupBy('p.id', 'p.name', 'p.measure')
             ->orderBy('p.name')
-            ->select('p.id as product_id', 'p.name as product_name', DB::raw('SUM(si.quantity) as quantity_sold'))
+            ->select('p.id as product_id', 'p.name as product_name', 'p.measure', DB::raw('SUM(si.quantity) as quantity_sold'))
             ->paginate(50);
 
         $shopLabel = $locationId ? Location::find($locationId)?->name : null;
@@ -85,6 +85,7 @@ class SaleController extends Controller
             'data' => collect($rows->items())->map(fn ($row) => [
                 'product_id'    => $row->product_id,
                 'product_name'  => $row->product_name,
+                'measure'       => $row->measure,
                 'quantity_sold' => $row->quantity_sold,
                 'shop'          => $shopLabel ?? 'All Shops',
             ]),
@@ -110,6 +111,7 @@ class SaleController extends Controller
                 'id'           => $item->id,
                 'product_id'   => $item->product_id,
                 'product_name' => $item->product?->name ?? '—',
+                'measure'      => $item->product?->measure ?? 'piece',
                 'batch_id'     => $item->batch_id,
                 'quantity'     => $item->quantity,
                 'unit_price'   => $item->unit_price,

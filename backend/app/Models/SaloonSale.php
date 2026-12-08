@@ -16,7 +16,6 @@ class SaloonSale extends Model
     {
         return [
             'amount' => 'decimal:2',
-            'product_quantity' => 'integer',
             'sale_date' => 'date',
         ];
     }

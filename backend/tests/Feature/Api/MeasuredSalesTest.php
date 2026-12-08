@@ -67,6 +67,9 @@ it('stores the exact quantity on the sale line and its stock movement', function
 
     expect(DB::table('sale_items')->where('sale_id', $id)->value('quantity'))->toBe('0.125')
         ->and(DB::table('stock_movements')->where('reference_type', 'sale')->where('reference_id', $id)->value('quantity'))->toBe('-0.125');
+    $this->getJson("/api/v1/sales/{$id}")->assertOk()
+        ->assertJsonPath('data.items.0.quantity', '0.125')
+        ->assertJsonPath('data.items.0.measure', 'kg');
 });
 
 it('keeps 11.999 kg at retail and moves 12 kg to wholesale', function () {
@@ -87,5 +90,16 @@ it('reports quantity sold as a decimal', function () {
     $row = collect($this->getJson('/api/v1/sales/analysis?location_id='.$f['shop'].'&date_from='.today()->toDateString().'&date_to='.today()->toDateString())
         ->assertOk()->json('data'))->firstWhere('product_id', $f['product']);
 
-    expect($row['quantity_sold'])->toBe('0.875');
+    expect($row['quantity_sold'])->toBe('0.875')
+        ->and($row['measure'])->toBe('kg');
+});
+
+it('reverting a fractional sale puts the exact quantity back', function () {
+    $f = msFixtures('10');
+    $id = msSell($this, $f, '0.125')->assertCreated()->json('data.id');
+
+    $this->postJson("/api/v1/sales/{$id}/revert", ['reason' => 'wrong item'])->assertOk();
+
+    expect(DB::table('stock_movements')->where('movement_type', 'sale_revert')->where('reference_id', $id)->value('quantity'))->toBe('0.125')
+        ->and(DB::table('v_current_stock')->where('product_id', $f['product'])->where('location_id', $f['shop'])->value('current_stock'))->toBe('10.000');
 });

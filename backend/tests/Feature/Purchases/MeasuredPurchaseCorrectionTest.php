@@ -77,7 +77,8 @@ test('a purchase of 10 kg stores 10.000 and totals half-up', function () {
     expect(mpStock($f, $f['store']))->toBe('10.000');
     $this->getJson("/api/v1/purchases/{$id}")->assertOk()
         ->assertJsonPath('data.total_amount', '20000.00')
-        ->assertJsonPath('data.items.0.line_total', '20000.00');
+        ->assertJsonPath('data.items.0.line_total', '20000.00')
+        ->assertJsonPath('data.items.0.measure', 'kg');
 });
 
 test('a fractional purchase total is computed with bcmath, not floats', function () {
@@ -95,7 +96,8 @@ test('editing a line from 10 to 7.5 kg returns 2.5 from the store and audits the
     [$id, $line] = mpPurchase($this, $f);
 
     $this->patchJson("/api/v1/purchases/{$id}/items/{$line}", ['quantity' => '7.5', 'reason' => 'miscount'])
-        ->assertOk()->assertJsonPath('data.quantity', '7.500');
+        ->assertOk()->assertJsonPath('data.quantity', '7.500')->assertJsonPath('data.measure', 'kg');
+    $this->getJson("/api/v1/purchases/{$id}/adjustments")->assertOk()->assertJsonPath("measures.{$f['product']}", 'kg');
 
     expect(mpStock($f, $f['store']))->toBe('7.500');
     DB::statement("SELECT set_config('app.role', 'admin', false)");

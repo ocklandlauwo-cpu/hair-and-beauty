@@ -67,6 +67,7 @@ class StockController extends Controller
                 'per_page'      => $movements->perPage(),
                 'total'         => $movements->total(),
                 'product_name'  => DB::table('products')->where('id', $productId)->value('name'),
+                'measure'       => DB::table('products')->where('id', $productId)->value('measure'),
                 'location_name' => DB::table('locations')->where('id', $locationId)->value('name'),
             ],
         ]);
@@ -84,9 +85,11 @@ class StockController extends Controller
         $user = auth()->user();
 
         // Sellers only see their own shop; admin and store keeper see every location
-        $rows = DB::table('v_low_stock_alerts')
-            ->when($user->role === 'seller', fn ($q) => $q->where('location_id', $user->location_id))
-            ->orderBy('days_of_cover')
+        $rows = DB::table('v_low_stock_alerts as a')
+            ->join('products as p', 'p.id', '=', 'a.product_id')
+            ->when($user->role === 'seller', fn ($q) => $q->where('a.location_id', $user->location_id))
+            ->orderBy('a.days_of_cover')
+            ->select('a.*', 'p.measure')
             ->get();
 
         return response()->json(['data' => $rows]);
@@ -113,6 +116,7 @@ class StockController extends Controller
             SELECT
                 p.id                                                   AS product_id,
                 p.name                                                 AS product_name,
+                p.measure,
                 cat.name                                               AS category_name,
                 p.retail_price,
                 COALESCE(st.total_stock, 0)                            AS total_stock,

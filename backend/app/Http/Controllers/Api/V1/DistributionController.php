@@ -69,6 +69,7 @@ class DistributionController extends Controller
                 'id'                => $i->id,
                 'product_id'        => $i->product_id,
                 'product_name'      => $i->product?->name ?? '—',
+                'measure'           => $i->product?->measure ?? 'piece',
                 'quantity_sent'     => $i->quantity_sent,
                 'quantity_received' => $i->quantity_received,
             ])],
@@ -90,6 +91,7 @@ class DistributionController extends Controller
             SELECT
                 p.id AS product_id,
                 p.name AS product_name,
+                p.measure,
                 cat.name AS category_name,
                 l.id AS location_id,
                 l.name AS location_name,
@@ -146,6 +148,7 @@ class DistributionController extends Controller
                 $suggestions[] = [
                     'product_id' => (int) $src->product_id,
                     'product_name' => $src->product_name,
+                    'measure' => $src->measure,
                     'category_name' => $src->category_name,
                     'from_location_id' => (int) $src->location_id,
                     'from_location_name' => $src->location_name,

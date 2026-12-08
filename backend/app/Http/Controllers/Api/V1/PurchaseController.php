@@ -95,6 +95,7 @@ class PurchaseController extends Controller
             SELECT
                 p.id                                                                       AS product_id,
                 p.name                                                                     AS product_name,
+                p.measure,
                 cat.name                                                                   AS category_name,
                 p.latest_cost                                                              AS latest_cost,
                 ROUND(COALESCE(bs.avg_daily, 0), 2)                                        AS avg_daily_sales,
@@ -126,6 +127,7 @@ class PurchaseController extends Controller
                 'id'           => $i->id,
                 'product_id'   => $i->product_id,
                 'product_name' => $i->product?->name ?? '—',
+                'measure'      => $i->product?->measure ?? 'piece',
                 'batch_id'     => $i->batch_id,
                 'quantity'     => $i->quantity,
                 'unit_cost'    => $i->unit_cost,

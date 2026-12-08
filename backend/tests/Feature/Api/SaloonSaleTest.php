@@ -107,8 +107,10 @@ it('records the product and quantity for a service that uses products, without t
         'product_id' => $prodId, 'product_quantity' => 3, 'amount' => 20000, 'sale_date' => today()->toDateString(),
     ])
         ->assertCreated()
-        ->assertJsonPath('data.product_quantity', 3)
-        ->assertJsonPath('data.product_name', $prodName);
+        ->assertJsonPath('data.product_quantity', '3.000')
+        ->assertJsonPath('data.product_name', $prodName)
+        ->assertJsonPath('data.product_measure', 'piece');
+    $this->getJson('/api/v1/saloon-sales?location_id='.$f['shopA'])->assertOk()->assertJsonPath('data.0.product_measure', 'piece');
 
     expect(DB::table('stock_movements')->where('product_id', $prodId)->count())->toBe($movementsBefore);
 });

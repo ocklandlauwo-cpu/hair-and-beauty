@@ -44,6 +44,7 @@ class FastestProductsController extends Controller
             SELECT
                 p.id                                                                      AS product_id,
                 p.name                                                                    AS product_name,
+                p.measure,
                 cat.name                                                                  AS category_name,
                 so.units_sold,
                 so.revenue,

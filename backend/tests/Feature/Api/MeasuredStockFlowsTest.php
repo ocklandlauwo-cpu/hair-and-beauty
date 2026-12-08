@@ -80,7 +80,8 @@ it('sends 2.75 kg from the store to a shop and stores the decimal', function () 
 
     expect(msfStock($f['product'], $f['store']))->toBe('7.250')
         ->and(DB::table('distribution_items')->where('distribution_id', $id)->value('quantity_sent'))->toBe('2.750');
-    $this->getJson("/api/v1/distributions/{$id}")->assertOk()->assertJsonPath('data.items.0.quantity_sent', '2.750');
+    $this->getJson("/api/v1/distributions/{$id}")->assertOk()->assertJsonPath('data.items.0.quantity_sent', '2.750')
+        ->assertJsonPath('data.items.0.measure', 'kg');
 });
 
 it('refuses 8 kg when the store holds 7.25 and says so', function () {
@@ -171,7 +172,8 @@ it('rounds a purchase forecast up to a whole number', function () {
 
     expect((int) $row['projected_need'])->toBe(9)
         ->and((float) $row['current_stock'])->toBe(2.5)
-        ->and((int) $row['suggested_purchase_qty'])->toBe(7); // CEIL(projected 9 - stock 2.5)
+        ->and((int) $row['suggested_purchase_qty'])->toBe(7) // CEIL(projected 9 - stock 2.5)
+        ->and($row['measure'])->toBe('kg');
 });
 
 it('suggests a whole-number movement for a measured product', function () {
@@ -191,7 +193,8 @@ it('suggests a whole-number movement for a measured product', function () {
         ->firstWhere('product_id', $f['product']);
 
     expect($row['to_location_id'])->toBe($deficit)
-        ->and($row['suggested_qty'])->toBe(3); // shortfall 3 - 0.7 = 2.3 -> 3 (round() would give 2)
+        ->and($row['suggested_qty'])->toBe(3) // shortfall 3 - 0.7 = 2.3 -> 3 (round() would give 2)
+        ->and($row['measure'])->toBe('kg');
 });
 
 it('reports units sold of a measured product as a decimal', function () {
@@ -202,5 +205,23 @@ it('reports units sold of a measured product as a decimal', function () {
     $row = collect($this->getJson('/api/v1/ai-reports/fastest-products')->assertOk()->json('data'))
         ->firstWhere('product_id', $f['product']);
 
-    expect($row['units_sold'])->toBe('0.875');
+    expect($row['units_sold'])->toBe('0.875')
+        ->and($row['measure'])->toBe('kg');
+});
+
+it('carries the product measure on low and slow stock alerts and the movement history', function () {
+    $f = msfFixtures();
+    // Sold 61 days ago in the shop, which holds nothing: a low-stock alert (inside the 90-day window)
+    // and slow stock (no sale for 60 days) for the store's 10 kg.
+    msfSell($f['shop'], $f['product'], '3', $f['seller']->id, today()->subDays(61));
+
+    $low = collect($this->getJson('/api/v1/stock/alerts/low')->assertOk()->json('data'))
+        ->first(fn ($r) => $r['product_id'] === $f['product'] && $r['location_id'] === $f['shop']);
+    $slow = collect($this->getJson('/api/v1/stock/alerts/slow')->assertOk()->json('data'))->firstWhere('product_id', $f['product']);
+
+    expect($low['measure'])->toBe('kg')
+        ->and($slow['measure'])->toBe('kg')
+        ->and($slow['total_stock'])->toBe('10.000');
+    $this->getJson("/api/v1/stock/movements/history?product_id={$f['product']}&location_id={$f['store']}")
+        ->assertOk()->assertJsonPath('meta.measure', 'kg');
 });
