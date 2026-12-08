@@ -114,7 +114,7 @@ FROM sales WHERE business_id = 1 AND sale_date = '<YYYY-MM-DD>' AND NOT is_rever
 GROUP BY 1 ORDER BY 1;
 SELECT count(*) AS movements, sum(quantity) AS net_units
 FROM stock_movements WHERE business_id = 1 AND created_at::date = '<YYYY-MM-DD>';
-SELECT count(*) AS stock_rows, sum(quantity) AS total_stock FROM stock_movements WHERE business_id = 1;
+SELECT count(*) AS movement_rows, sum(quantity) AS total_stock FROM stock_movements WHERE business_id = 1;
 SELECT slug FROM businesses WHERE id = 1;   -- expected: hair-beauty
 ```
 
@@ -135,6 +135,8 @@ Railway: backend service → Deployments → the new one → logs. Success looks
 - `[start] launching on port ...`.
 
 Wait until the frontend service also shows the new deploy as **Active**. The two usually finish a few minutes apart; use the app only after both are Active, and reload the page.
+
+The migration sets `lock_timeout = '10s'`: if a long-running query holds one of the tables, it gives up after 10 seconds instead of queueing every request behind its exclusive lock. That also fails the deploy and rolls back (same handling as below); **retry in a quieter moment** (redeploy the backend once the long query has finished) rather than changing anything.
 
 **If the migration fails** (the backend deploy turns red and Railway keeps the previous backend): the transaction rolled back, so the database is unchanged. Confirm with `SELECT count(*) FROM migrations WHERE migration LIKE '2026_12_08_%'` (expected `0`) and Step 2a. **Immediately redeploy the previous FRONTEND deployment too**, then send the error to the developer. No restore is needed.
 
@@ -204,21 +206,21 @@ As the Super Admin: Businesses → open a **test business** (not Hair & Beauty) 
 
 In the test business:
 1. Create the product **Rice**, **Sold by: Kilogram**, with a selling price per kg.
-2. **Buy 10 kg** (a purchase of quantity `10`). Stock page: Rice shows `10 kg` in the store. Distribute it to a shop (or buy straight into the shop, depending on the test setup) so the shop has `10 kg`.
+2. **Buy 10 kg** of Rice into the store (a purchase of quantity `10`). Stock page: Rice shows `10 kg` in the store. Then **distribute 10 kg to the shop** and have the shop's seller **confirm** the receipt, so the shop has `10 kg`.
 3. In the shop's POS, sell in one sale or several: **1/2** (portion button), **1/4**, **1/8**, then type **9.125**. Each line total is the price times the quantity, rounded to whole cents; the portions show as `0.5 kg`, `0.25 kg`, `0.125 kg`.
 4. The shop's stock for Rice shows **`0 kg`** (10 minus 0.5 minus 0.25 minus 0.125 minus 9.125). Also check in SQL that the sum is exactly zero:
 
    ```sql
    SELECT sum(quantity) FROM stock_movements WHERE product_id = <rice product id> AND location_id = <shop id>;   -- 0.000
    ```
-5. **Sanity prompt:** on a shop that has 10 kg of Rice, add a line with quantity `35`. The screen asks **"Sell 35 kg? The shop has 10 kg."**; cancel it.
+5. **Sanity prompt:** the shop has 0 kg after step 4, so first **buy and send another 10 kg to the shop** (as in step 2) and have the seller confirm it. Then, on the shop with 10 kg of Rice, add a line with quantity `35`. The screen asks **"Sell 35 kg? The shop has 10 kg."**; cancel it.
 6. Revert the test sales afterwards if you want the test data cleaned up.
 
 ### 5.4 Changing a product's measure
 
 In the test business:
 1. Take a **piece** product that has stock history. Change **Sold by** to **Kilogram**. A confirmation appears (existing quantities will be read as kg). Confirm: saved, and its existing stock now shows as kg with the same numbers. Change it back to **Piece** (allowed: every quantity is still whole).
-2. Take the **Rice** product, which now has fractional sales (5.3). Change **Sold by** to **Piece**: refused. The form explains that decimal quantities exist, and "Piece" is disabled with a note.
+2. Take the **Rice** product, which now has fractional sales (5.3). Change **Sold by** to **Piece**: refused. The form explains that decimal quantities exist, and "Piece" is disabled with a note. This refusal must hold **even after the fractional sales were reverted** (step 5.3.6): the decimal stock movements remain in the history.
 
 ### 5.5 Module switched off
 
