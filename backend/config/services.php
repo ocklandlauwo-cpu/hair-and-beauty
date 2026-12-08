@@ -28,6 +28,13 @@ return [
         'key' => env('RESEND_KEY'),
     ],
 
+    'beem' => [
+        'url' => env('BEEM_API_URL', 'https://apisms.beem.africa/v1/send'),
+        'key' => env('BEEM_API_KEY'),
+        'secret' => env('BEEM_SECRET_KEY'),
+        'sender' => env('BEEM_SENDER_ID'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
