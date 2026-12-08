@@ -1,14 +1,16 @@
 import api from '@/lib/axios'
-import type { Qty } from '@/lib/quantity'
+import type { Measure, Qty } from '@/lib/quantity'
 import type { PaginatedResponse, ApiResponse } from '@/types'
 
 export interface PurchaseItem {
   id: number
   product_id: number
   product_name: string
+  measure?: Measure
   quantity: Qty
   unit_cost: string
-  line_total: number
+  /** Money, "20000.00" from the server. */
+  line_total: number | string
 }
 
 export interface Purchase {
@@ -17,7 +19,7 @@ export interface Purchase {
   supplier_name: string | null
   invoice_number: string | null
   purchase_date: string
-  total_amount: number
+  total_amount: number | string
   deleted_at?: string | null
   delete_reason?: string | null
 }
@@ -48,6 +50,7 @@ export interface ForecastRow {
   category_name: string | null
   latest_cost: string
   avg_daily_sales: string
+  measure?: Measure
   current_stock: Qty
   projected_need: Qty
   suggested_purchase_qty: Qty
@@ -161,5 +164,5 @@ export const purchasesApi = {
   deletePurchase: (purchaseId: number, data: DeletePurchasePayload) =>
     api.delete<{ message: string }>(`/purchases/${purchaseId}`, { data }),
   adjustments: (purchaseId: number) =>
-    api.get<{ data: PurchaseAdjustment[]; products: Record<string, string> }>(`/purchases/${purchaseId}/adjustments`),
+    api.get<{ data: PurchaseAdjustment[]; products: Record<string, string>; measures?: Record<string, Measure> }>(`/purchases/${purchaseId}/adjustments`),
 }

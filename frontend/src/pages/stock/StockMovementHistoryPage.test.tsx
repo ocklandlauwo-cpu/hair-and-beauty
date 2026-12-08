@@ -12,10 +12,10 @@ vi.mock('@/api/stock', async (orig) => {
       movementsHistory: vi.fn(() => Promise.resolve({
         data: {
           data: [
-            { id: 1, movement_type: 'purchase_correction', quantity: -3, created_at: '2026-11-30T10:00:00Z' },
-            { id: 2, movement_type: 'brand_new_type', quantity: 2, created_at: '2026-11-30T10:00:00Z' },
+            { id: 1, movement_type: 'purchase_correction', quantity: '-3.000', created_at: '2026-11-30T10:00:00Z' },
+            { id: 2, movement_type: 'brand_new_type', quantity: '2.500', created_at: '2026-11-30T10:00:00Z' },
           ],
-          meta: { current_page: 1, last_page: 1, per_page: 50, total: 2, product_name: 'Gel', location_name: 'Shop A' },
+          meta: { current_page: 1, last_page: 1, per_page: 50, total: 2, product_name: 'Gel', measure: 'kg', location_name: 'Shop A' },
         },
       })),
     },
@@ -34,5 +34,7 @@ describe('StockMovementHistoryPage', () => {
     )
     expect(await screen.findByText('Purchase Correction')).toBeInTheDocument()
     expect(screen.getByText('brand_new_type')).toBeInTheDocument()
+    expect(screen.getByText('-3 kg')).toBeInTheDocument()
+    expect(screen.getByText('+2.5 kg')).toBeInTheDocument()
   })
 })

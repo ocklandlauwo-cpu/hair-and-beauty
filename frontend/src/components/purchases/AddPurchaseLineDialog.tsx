@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { purchasesApi, type AddPurchaseItemPayload } from '@/api/purchases'
 import { productsApi, type Product } from '@/api/products'
 import { Field, Modal, inputClass, primaryButton, secondaryButton } from '@/components/platform/platformUi'
+import { qtyError, qtyInputProps } from '@/lib/quantity'
 import { correctionErrorMessage, reasonError, REASON_MAX, useInvalidateAfterCorrection } from './corrections'
 
 type Errors = { product?: string; quantity?: string; unitCost?: string; reason?: string; form?: string }
@@ -45,17 +46,17 @@ export default function AddPurchaseLineDialog({ purchaseId, onClose }: { purchas
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     const next: Errors = {}
-    const q = Number(quantity)
     const c = Number(unitCost)
     if (!product) next.product = 'Choose a product'
-    if (quantity.trim() === '' || !Number.isInteger(q) || q < 1) next.quantity = 'Quantity must be a whole number of at least 1'
+    const qErr = qtyError(quantity, product?.measure ?? 'piece')
+    if (qErr) next.quantity = qErr
     if (unitCost.trim() === '' || !Number.isFinite(c) || c < 0) next.unitCost = 'Unit cost must be 0 or more'
     const re = reasonError(reason)
     if (re) next.reason = re
     setErrors(next)
     if (Object.keys(next).length || !product) return
 
-    const payload: AddPurchaseItemPayload = { product_id: product.id, quantity: q, unit_cost: c, reason: reason.trim() }
+    const payload: AddPurchaseItemPayload = { product_id: product.id, quantity: Number(quantity.trim()), unit_cost: c, reason: reason.trim() }
     if (batchNumber.trim()) payload.batch_number = batchNumber.trim()
     if (expiryDate) payload.expiry_date = expiryDate
     add.mutate(payload)
@@ -88,7 +89,7 @@ export default function AddPurchaseLineDialog({ purchaseId, onClose }: { purchas
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field id="apl-qty" label="Quantity" error={errors.quantity}>
-            <input id="apl-qty" type="number" min={1} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} className={inputClass} />
+            <input id="apl-qty" type="number" {...qtyInputProps(product?.measure ?? 'piece')} value={quantity} onChange={(e) => setQuantity(e.target.value)} className={inputClass} />
           </Field>
           <Field id="apl-cost" label="Unit cost (TZS)" error={errors.unitCost}>
             <input id="apl-cost" type="number" min={0} step="any" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} className={inputClass} />

@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
 import { stockApi } from '@/api/stock'
+import { formatQty } from '@/lib/quantity'
 import { useAuth } from '@/contexts/AuthContext'
 import NotificationMenu from './NotificationMenu'
 
@@ -54,7 +55,7 @@ export default function LowStockBell() {
                 {showShop && <p className="truncate text-xs text-gray-500">{r.location_name}</p>}
               </div>
               <div className="shrink-0 text-right">
-                <p className="text-sm font-semibold text-gray-900">{r.current_stock} left</p>
+                <p className="text-sm font-semibold text-gray-900">{formatQty(r.current_stock, r.measure)} left</p>
                 <p className="text-xs text-red-600">{r.days_of_cover ?? 0} days cover</p>
               </div>
             </li>

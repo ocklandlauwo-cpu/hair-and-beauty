@@ -14,8 +14,9 @@ import AddPurchaseLineDialog from '@/components/purchases/AddPurchaseLineDialog'
 import DeletePurchaseLineDialog from '@/components/purchases/DeletePurchaseLineDialog'
 import DeletePurchaseDialog from '@/components/purchases/DeletePurchaseDialog'
 import PurchaseCorrectionsHistory from '@/components/purchases/PurchaseCorrectionsHistory'
+import { formatQty } from '@/lib/quantity'
 
-function fmt(n: number) {
+function fmt(n: number | string) {
   return Number(n).toLocaleString('en-US')
 }
 
@@ -57,7 +58,7 @@ function PurchaseItems({ id, canCorrect, showHistory }: { id: number; canCorrect
             {items.map(item => (
               <tr key={item.id}>
                 <td className="px-4 py-2 text-gray-800">{item.product_name}</td>
-                <td className="px-4 py-2 text-right text-gray-600">{item.quantity}</td>
+                <td className="px-4 py-2 text-right text-gray-600">{formatQty(item.quantity, item.measure)}</td>
                 <td className="px-4 py-2 text-right text-gray-600">{fmt(Number(item.unit_cost))}</td>
                 <td className="px-4 py-2 text-right font-medium">{fmt(item.line_total)}</td>
                 {canCorrect && (
@@ -203,9 +204,9 @@ function ForecastTab() {
                   <td className="px-4 py-3 text-gray-500 text-xs">{row.category_name ?? '—'}</td>
                   <td className="px-4 py-3 text-right text-gray-600">{fmt(Number(row.latest_cost))}</td>
                   <td className="px-4 py-3 text-right text-gray-600">{Number(row.avg_daily_sales).toFixed(2)}</td>
-                  <td className="px-4 py-3 text-right text-gray-600">{row.current_stock}</td>
-                  <td className="px-4 py-3 text-right text-gray-600">{row.projected_need}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-gray-900">{row.suggested_purchase_qty}</td>
+                  <td className="px-4 py-3 text-right text-gray-600">{formatQty(row.current_stock, row.measure)}</td>
+                  <td className="px-4 py-3 text-right text-gray-600">{formatQty(row.projected_need, row.measure)}</td>
+                  <td className="px-4 py-3 text-right font-semibold text-gray-900">{formatQty(row.suggested_purchase_qty, row.measure)}</td>
                 </tr>
               ))}
             </tbody>

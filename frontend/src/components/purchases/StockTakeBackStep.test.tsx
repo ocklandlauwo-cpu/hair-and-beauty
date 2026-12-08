@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Availability } from '@/api/purchases'
+import type { Measure } from '@/lib/quantity'
 import StockTakeBackStep from './StockTakeBackStep'
 import { isWithinCorrectionWindow, takeBackStatus, type TakeBackValue } from './corrections'
 
@@ -17,12 +18,12 @@ const availability: Availability = {
   needs_allocation: true,
 }
 
-function Harness({ a = availability }: { a?: Availability }) {
+function Harness({ a = availability, measure }: { a?: Availability; measure?: Measure }) {
   const [value, setValue] = useState<TakeBackValue>({})
   const status = takeBackStatus(a, value)
   return (
     <>
-      <StockTakeBackStep availability={a} value={value} onChange={setValue} />
+      <StockTakeBackStep availability={a} value={value} onChange={setValue} measure={measure} />
       <button disabled={!status.valid}>Confirm</button>
     </>
   )
@@ -70,6 +71,44 @@ describe('StockTakeBackStep', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Only 6 can be removed — 4 have already been sold')
     expect(screen.queryByLabelText('Take from Kariakoo')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled()
+  })
+})
+
+describe('StockTakeBackStep with a measured product', () => {
+  const kg: Availability = {
+    store: { location_id: 1, name: 'Main Store', stock: '0.700' },
+    shops: [
+      { location_id: 2, name: 'Kariakoo', stock: '0.500' },
+      { location_id: 3, name: 'Sinza', stock: '2.000' },
+    ],
+    removable: '3.200',
+    required: '1.000',
+    needs_allocation: true,
+  }
+
+  it('shows kg amounts and accepts decimal shares that add up exactly', async () => {
+    const user = userEvent.setup()
+    render(<Harness a={kg} measure="kg" />)
+    expect(screen.getByText(/takes 0.7 kg/i)).toBeInTheDocument()
+    expect(screen.getByText('1 kg to remove.', { exact: false })).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Take from Kariakoo'), '0.1')
+    await user.type(screen.getByLabelText('Take from Sinza'), '0.2')
+    // 0.1 + 0.2 !== 0.3 in floats; the shares must still match the 0.3 kg remainder.
+    expect(screen.getByRole('status')).toHaveTextContent('0.3 kg of 0.3 kg')
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+  })
+
+  it('names the shortfall in kg', () => {
+    render(<Harness a={{ ...kg, removable: '0.500', required: '2.500' }} measure="kg" />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Only 0.5 kg can be removed — 2 kg have already been sold')
+  })
+
+  it('keeps pieces whole', async () => {
+    const user = userEvent.setup()
+    render(<Harness />)
+    await user.type(screen.getByLabelText('Take from Kariakoo'), '1.5')
+    expect(screen.getByRole('status')).toHaveTextContent('1 of 5')
   })
 })
 

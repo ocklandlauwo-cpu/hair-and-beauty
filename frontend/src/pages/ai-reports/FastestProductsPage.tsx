@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { aiReportsApi, type TopClientsPeriod } from '@/api/aiReports'
-import { parseQty } from '@/lib/quantity'
+import { formatQty, parseQty } from '@/lib/quantity'
 
 const PERIODS: { value: TopClientsPeriod; label: string }[] = [
   { value: 'all',   label: 'All Time' },
@@ -107,10 +107,10 @@ export default function FastestProductsPage() {
                         {product.product_name}
                       </td>
                       <td className="px-4 py-3 text-gray-500 text-xs">{product.category_name ?? '—'}</td>
-                      <td className="px-4 py-3 text-right text-gray-700">{product.units_sold}</td>
+                      <td className="px-4 py-3 text-right text-gray-700">{formatQty(product.units_sold, product.measure)}</td>
                       <td className="px-4 py-3 text-right font-bold text-gray-900">{fmt(product.velocity)}</td>
                       <td className="px-4 py-3 text-right text-gray-600">{fmt(product.revenue)}</td>
-                      <td className="px-4 py-3 text-right text-gray-700">{product.current_stock}</td>
+                      <td className="px-4 py-3 text-right text-gray-700">{formatQty(product.current_stock, product.measure)}</td>
                       <td className="px-4 py-3 text-right">
                         <StockBadge currentStock={parseQty(product.current_stock)} daysLeft={product.days_of_stock_left} />
                       </td>

@@ -2,7 +2,7 @@ import { useState, type SyntheticEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { distributionsApi } from '@/api/distributions'
-import { parseQty } from '@/lib/quantity'
+import { formatQty, fromMilli, parseQty, qtyError, qtyInputProps, toMilli } from '@/lib/quantity'
 
 export default function ConfirmDistributionPage() {
   const { id } = useParams<{ id: string }>()
@@ -14,7 +14,8 @@ export default function ConfirmDistributionPage() {
     queryFn: () => distributionsApi.show(Number(id)).then(r => r.data.data),
   })
 
-  const [received, setReceived] = useState<Record<number, number>>({})
+  // What the user typed, per item; an untouched item receives what was sent.
+  const [received, setReceived] = useState<Record<number, string>>({})
   const [error, setError] = useState<string | null>(null)
 
   const mutation = useMutation({
@@ -46,15 +47,20 @@ export default function ConfirmDistributionPage() {
 
   const handleSubmit = (e: SyntheticEvent) => {
     e.preventDefault()
+    for (const item of dist.items ?? []) {
+      const invalid = qtyError(received[item.id] ?? String(parseQty(item.quantity_sent)), item.measure, true)
+      if (invalid) { setError(`${item.product_name}: ${invalid}`); return }
+    }
+    setError(null)
     const items = (dist.items ?? []).map(item => ({
       distribution_item_id: item.id,
-      quantity_received: received[item.id] ?? parseQty(item.quantity_sent),
+      quantity_received: parseQty(received[item.id] ?? item.quantity_sent),
     }))
     mutation.mutate({ items })
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto max-w-xl space-y-6">
+    <form onSubmit={handleSubmit} noValidate className="mx-auto max-w-xl space-y-6">
       <div>
         <h1 className="text-xl font-semibold text-gray-900">Verify Distribution #{id}</h1>
         <p className="mt-1 text-sm text-gray-500">
@@ -68,21 +74,23 @@ export default function ConfirmDistributionPage() {
 
       <div className="space-y-3">
         {(dist.items ?? []).map(item => {
-          const qty = received[item.id] ?? parseQty(item.quantity_sent)
-          const hasDiscrepancy = qty !== parseQty(item.quantity_sent)
+          const qty = received[item.id] ?? String(parseQty(item.quantity_sent))
+          const diff = toMilli(qty) - toMilli(item.quantity_sent)
+          const hasDiscrepancy = diff !== 0
           return (
             <div
               key={item.id}
               className={`flex items-center gap-4 rounded-md border p-3 ${hasDiscrepancy ? 'border-amber-300 bg-amber-50' : 'border-gray-200'}`}
             >
               <span className="flex-1 text-sm font-medium text-gray-800">{item.product_name}</span>
-              <span className="text-xs text-gray-500 whitespace-nowrap">Sent: <strong>{item.quantity_sent}</strong></span>
+              <span className="text-xs text-gray-500 whitespace-nowrap">Sent: <strong>{formatQty(item.quantity_sent, item.measure)}</strong></span>
               <div className="flex items-center gap-2">
                 <input
                   type="number"
+                  {...qtyInputProps(item.measure ?? 'piece')}
                   min={0}
                   value={qty}
-                  onChange={e => setReceived(prev => ({ ...prev, [item.id]: Number(e.target.value) }))}
+                  onChange={e => setReceived(prev => ({ ...prev, [item.id]: e.target.value }))}
                   aria-label={`Received quantity for ${item.product_name}`}
                   className={`w-20 rounded border h-8 px-2 text-sm text-center focus:outline-none focus:ring-1 focus:ring-primary-600 ${hasDiscrepancy ? 'border-amber-400' : 'border-gray-300'}`}
                 />
@@ -90,7 +98,7 @@ export default function ConfirmDistributionPage() {
               </div>
               {hasDiscrepancy && (
                 <span className="text-xs font-medium text-amber-600 whitespace-nowrap">
-                  {qty - parseQty(item.quantity_sent) > 0 ? '+' : ''}{qty - parseQty(item.quantity_sent)}
+                  {diff > 0 ? '+' : ''}{formatQty(fromMilli(diff), item.measure)}
                 </span>
               )}
             </div>

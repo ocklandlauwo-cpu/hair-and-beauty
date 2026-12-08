@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatQty, isValidQty, parseQty, qtyInputProps, measureSuffix, PORTIONS } from './quantity'
+import { formatQty, isValidQty, parseQty, qtyInputProps, measureSuffix, PORTIONS, toMilli, fromMilli, qtyError } from './quantity'
 
 describe('formatQty', () => {
   it('trims trailing zeros and groups thousands', () => {
@@ -36,5 +36,22 @@ describe('helpers', () => {
     expect(measureSuffix('litre')).toBe('L')
     expect(qtyInputProps('piece')).toEqual({ step: '1', min: '1', inputMode: 'numeric' })
     expect(qtyInputProps('kg')).toEqual({ step: '0.001', min: '0.001', inputMode: 'decimal' })
+  })
+})
+
+describe('toMilli / fromMilli / qtyError', () => {
+  it('compares and adds quantities exactly', () => {
+    expect(toMilli('0.100') + toMilli(0.2)).toBe(toMilli('0.3'))
+    expect(fromMilli(toMilli('10.000') - toMilli('7.5'))).toBe(2.5)
+    expect(toMilli(null)).toBe(0)
+  })
+
+  it('names the rule for the measure', () => {
+    expect(qtyError('3', 'piece')).toBeNull()
+    expect(qtyError('1.5', 'piece')).toBe('Quantity must be a whole number of at least 1')
+    expect(qtyError('7.5', 'kg')).toBeNull()
+    expect(qtyError('0.1234', 'kg')).toBe('Quantity must be more than 0, with at most 3 decimals')
+    expect(qtyError('0', 'kg', true)).toBeNull()
+    expect(qtyError('-1', 'piece', true)).toBe('Quantity must be a whole number of 0 or more')
   })
 })

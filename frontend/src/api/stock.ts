@@ -1,5 +1,5 @@
 import api from '@/lib/axios'
-import type { Qty } from '@/lib/quantity'
+import type { Measure, Qty } from '@/lib/quantity'
 
 export interface StockRow {
   id: number  // synthetic: product_id (used as DataTable key)
@@ -9,6 +9,7 @@ export interface StockRow {
   location_id: number
   location_name: string
   location_type: string
+  measure?: Measure
   current_stock: Qty
 }
 
@@ -29,6 +30,7 @@ export interface LowStockAlert {
   location_id: number
   location_name: string
   location_type: 'store' | 'shop'
+  measure?: Measure
   current_stock: Qty
   avg_daily_sales: string
   days_of_cover: number | null
@@ -39,6 +41,7 @@ export interface SlowStockAlert {
   product_name: string
   category_name: string | null
   retail_price: string
+  measure?: Measure
   total_stock: Qty
   days_since_last_sale: number | null
 }
@@ -67,6 +70,7 @@ export interface StockMovementHistoryMeta {
   per_page: number
   total: number
   product_name: string | null
+  measure?: Measure
   location_name: string | null
 }
 

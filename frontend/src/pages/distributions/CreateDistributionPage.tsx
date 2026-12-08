@@ -5,8 +5,10 @@ import { Plus, Trash2 } from 'lucide-react'
 import { distributionsApi } from '@/api/distributions'
 import { locationsApi } from '@/api/locations'
 import { productsApi } from '@/api/products'
+import { measureSuffix, qtyError, qtyInputProps, type Measure } from '@/lib/quantity'
 
-interface LineItem { product_id: number; product_name: string; quantity_sent: number }
+/** quantity_sent is the text typed, validated against the product's measure on submit. */
+interface LineItem { product_id: number; product_name: string; measure: Measure; quantity_sent: string }
 
 export default function CreateDistributionPage() {
   const navigate = useNavigate()
@@ -40,19 +42,24 @@ export default function CreateDistributionPage() {
   const shops = (locations ?? []).filter(l => l.type === 'shop' && l.is_active)
   const filteredProducts = (products ?? []).filter(p => !items.find(i => i.product_id === p.id))
 
-  const addProduct = (product: { id: number; name: string }) => {
-    setItems(prev => [...prev, { product_id: product.id, product_name: product.name, quantity_sent: 1 }])
+  const addProduct = (product: { id: number; name: string; measure?: Measure }) => {
+    setItems(prev => [...prev, { product_id: product.id, product_name: product.name, measure: product.measure ?? 'piece', quantity_sent: '1' }])
     setProductSearch('')
   }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!toLocationId || items.length === 0) { setError('Select a destination and at least one product.'); return }
-    mutation.mutate({ to_location_id: Number(toLocationId), distributed_at: new Date().toISOString(), notes: notes || undefined, items: items.map(i => ({ product_id: i.product_id, quantity_sent: i.quantity_sent })) })
+    for (const i of items) {
+      const invalid = qtyError(i.quantity_sent, i.measure)
+      if (invalid) { setError(`${i.product_name}: ${invalid}`); return }
+    }
+    setError(null)
+    mutation.mutate({ to_location_id: Number(toLocationId), distributed_at: new Date().toISOString(), notes: notes || undefined, items: items.map(i => ({ product_id: i.product_id, quantity_sent: Number(i.quantity_sent.trim()) })) })
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto max-w-2xl space-y-6">
+    <form onSubmit={handleSubmit} noValidate className="mx-auto max-w-2xl space-y-6">
       <h1 className="text-xl font-semibold text-gray-900">New Distribution</h1>
 
       <div>
@@ -85,10 +92,11 @@ export default function CreateDistributionPage() {
             {items.map((item, idx) => (
               <div key={item.product_id} className="flex items-center gap-3 rounded-md border border-gray-200 p-3">
                 <span className="flex-1 text-sm">{item.product_name}</span>
-                <input type="number" min={1} value={item.quantity_sent}
-                  onChange={e => setItems(prev => prev.map((i, j) => j === idx ? { ...i, quantity_sent: Number(e.target.value) } : i))}
+                <input type="number" {...qtyInputProps(item.measure)} value={item.quantity_sent}
+                  aria-label={`Quantity of ${item.product_name}`}
+                  onChange={e => setItems(prev => prev.map((i, j) => j === idx ? { ...i, quantity_sent: e.target.value } : i))}
                   className="w-20 rounded border border-gray-300 h-8 px-2 text-sm text-center focus:outline-none focus:ring-1 focus:ring-primary-600" />
-                <span className="text-xs text-gray-400">units</span>
+                <span className="text-xs text-gray-400">{measureSuffix(item.measure) || 'units'}</span>
                 <button
                   type="button"
                   onClick={() => setItems(prev => prev.filter((_, j) => j !== idx))}

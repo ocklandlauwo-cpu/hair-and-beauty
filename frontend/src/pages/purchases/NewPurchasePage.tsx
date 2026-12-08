@@ -10,10 +10,12 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import { usePermissions } from '@/hooks/usePermissions'
 import { apiErrorMessage } from '@/lib/utils'
+import { measureSuffix, qtyError, qtyInputProps, toMilli } from '@/lib/quantity'
 
 interface LineItem {
   product: Product
-  quantity: number
+  /** As typed; checked against the product's measure on submit. */
+  quantity: string
   unit_cost: number
   expiry_date: string
   batch_number: string
@@ -24,6 +26,11 @@ interface LineItem {
  * - the store: distribution module, admin or store keeper
  * - a shop: a role in direct_purchase_roles; a seller only their own shop
  */
+/** Line total in TZS, half-up to 2 decimals (as the server computes it), without float drift on the quantity. */
+function lineTotal(quantity: string, unitCost: number): number {
+  return Math.round((toMilli(quantity) * unitCost) / 10) / 100
+}
+
 export function receiveOptions(
   locations: Location[],
   role: string | undefined,
@@ -104,7 +111,7 @@ export default function NewPurchasePage() {
   const filtered = (products ?? []).filter(p => !items.find(i => i.product.id === p.id))
 
   const addProduct = (p: Product) => {
-    setItems(prev => [...prev, { product: p, quantity: 1, unit_cost: Number(p.latest_cost), expiry_date: '', batch_number: '' }])
+    setItems(prev => [...prev, { product: p, quantity: '1', unit_cost: Number(p.latest_cost), expiry_date: '', batch_number: '' }])
     setProductSearch('')
   }
 
@@ -117,6 +124,11 @@ export default function NewPurchasePage() {
     e.preventDefault()
     if (items.length === 0) { setError('Add at least one product.'); return }
     if (effectiveLocationId === '') { setError('Choose where to receive this purchase.'); return }
+    for (const i of items) {
+      const invalid = qtyError(i.quantity, i.product.measure ?? 'piece')
+      if (invalid) { setError(`${i.product.name}: ${invalid}`); return }
+    }
+    setError(null)
     mutation.mutate({
       location_id: effectiveLocationId,
       purchase_date: new Date().toISOString().split('T')[0],
@@ -124,7 +136,7 @@ export default function NewPurchasePage() {
       invoice_number: invoiceNumber || undefined,
       items: items.map(i => ({
         product_id: i.product.id,
-        quantity: i.quantity,
+        quantity: Number(i.quantity.trim()),
         unit_cost: i.unit_cost,
         expiry_date: tracksExpiry && i.product.category_name !== 'Hair' ? (i.expiry_date || undefined) : undefined,
         batch_number: i.batch_number || undefined,
@@ -146,7 +158,7 @@ export default function NewPurchasePage() {
   const showExpiry = (p: Product) => tracksExpiry && p.category_name !== 'Hair'
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto max-w-2xl space-y-6">
+    <form onSubmit={handleSubmit} noValidate className="mx-auto max-w-2xl space-y-6">
       <h1 className="text-xl font-semibold text-gray-900">Record Purchase</h1>
 
       <div>
@@ -206,7 +218,7 @@ export default function NewPurchasePage() {
                   <span className="text-sm font-medium">{item.product.name}</span>
                   <div className="flex items-center gap-3">
                     <span className="text-xs text-gray-500">
-                      Line total: <span className="font-medium text-gray-800">{(item.quantity * item.unit_cost).toLocaleString('en-US')} TZS</span>
+                      Line total: <span className="font-medium text-gray-800">{lineTotal(item.quantity, item.unit_cost).toLocaleString('en-US')} TZS</span>
                     </span>
                     <button
                       type="button"
@@ -220,11 +232,11 @@ export default function NewPurchasePage() {
                 </div>
                 <div className={`grid gap-2 text-xs ${showExpiry(item.product) ? 'grid-cols-4' : 'grid-cols-3'}`}>
                   <div>
-                    <label htmlFor={`purchase-qty-${item.product.id}`} className="text-gray-500">Qty</label>
+                    <label htmlFor={`purchase-qty-${item.product.id}`} className="text-gray-500">Qty{measureSuffix(item.product.measure) ? ` (${measureSuffix(item.product.measure)})` : ''}</label>
                     <input
                       id={`purchase-qty-${item.product.id}`}
-                      type="number" min={1} value={item.quantity}
-                      onChange={e => updateItem(idx, 'quantity', e.target.value === '' ? 1 : Number(e.target.value))}
+                      type="number" {...qtyInputProps(item.product.measure ?? 'piece')} value={item.quantity}
+                      onChange={e => updateItem(idx, 'quantity', e.target.value)}
                       className="mt-1 block w-full rounded border border-gray-200 h-8 px-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
                     />
                   </div>
@@ -264,7 +276,7 @@ export default function NewPurchasePage() {
             <div className="rounded-lg border border-gray-200 p-4 text-right">
               <span className="text-sm text-gray-500">Total Cost: </span>
               <span className="text-lg font-semibold text-gray-900">
-                {items.reduce((sum, i) => sum + i.quantity * i.unit_cost, 0).toLocaleString('en-US')} TZS
+                {(Math.round(items.reduce((sum, i) => sum + lineTotal(i.quantity, i.unit_cost) * 100, 0)) / 100).toLocaleString('en-US')} TZS
               </span>
             </div>
           </div>

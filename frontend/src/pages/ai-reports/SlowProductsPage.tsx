@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { stockApi } from '@/api/stock'
+import { formatQty } from '@/lib/quantity'
 
 export default function SlowProductsPage() {
   const { data, isLoading } = useQuery({
@@ -52,7 +53,7 @@ export default function SlowProductsPage() {
                   <tr key={item.product_id} className="hover:bg-amber-50 transition-colors">
                     <td className="px-5 py-3 font-medium text-gray-800">{item.product_name}</td>
                     <td className="px-4 py-3 text-gray-500 text-xs">{item.category_name ?? '—'}</td>
-                    <td className="px-4 py-3 text-right text-gray-700">{item.total_stock}</td>
+                    <td className="px-4 py-3 text-right text-gray-700">{formatQty(item.total_stock, item.measure)}</td>
                     <td className="px-4 py-3 text-right">
                       {item.days_since_last_sale === null
                         ? <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-600">Never sold</span>

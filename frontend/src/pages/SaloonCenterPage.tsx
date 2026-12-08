@@ -9,6 +9,7 @@ import { locationsApi } from '@/api/locations'
 import { useAuth } from '@/contexts/AuthContext'
 import { usePermissions } from '@/hooks/usePermissions'
 import DataTable from '@/components/ui/DataTable'
+import { formatQty, qtyError, qtyInputProps } from '@/lib/quantity'
 
 const today = new Date()
 const defaultDateFrom = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0]
@@ -52,13 +53,14 @@ function LogSaleModal({ onClose, isAdmin }: { onClose: () => void; isAdmin: bool
     enabled: showProduct,
   })
   const activeProducts = (products ?? []).filter(p => p.is_active).sort((a, b) => a.name.localeCompare(b.name))
+  const productMeasure = activeProducts.find(p => String(p.id) === productId)?.measure ?? 'piece'
 
   const mutation = useMutation({
     mutationFn: () => saloonSalesApi.create({
       ...(isAdmin && locationId ? { location_id: Number(locationId) } : {}),
       provider_id: Number(providerId),
       saloon_service_id: Number(serviceId),
-      ...(showProduct && productId ? { product_id: Number(productId), product_quantity: Number(productQty) } : {}),
+      ...(showProduct && productId ? { product_id: Number(productId), product_quantity: Number(productQty.trim()) } : {}),
       amount: Number(amount),
       sale_date: saleDate,
     }),
@@ -77,9 +79,8 @@ function LogSaleModal({ onClose, isAdmin }: { onClose: () => void; isAdmin: bool
     if (isAdmin && !locationId) { setError('Select a shop.'); return }
     if (!providerId) { setError('Select a provider.'); return }
     if (!serviceId) { setError('Select a service.'); return }
-    if (showProduct && productId && !(Number.isInteger(Number(productQty)) && Number(productQty) >= 1)) {
-      setError('Enter a product quantity of at least 1.'); return
-    }
+    const qtyInvalid = showProduct && productId ? qtyError(productQty, productMeasure) : null
+    if (qtyInvalid) { setError(qtyInvalid); return }
     const parsedAmount = Number(amount)
     if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) { setError('Enter a valid amount greater than 0.'); return }
     setError(null)
@@ -100,7 +101,7 @@ function LogSaleModal({ onClose, isAdmin }: { onClose: () => void; isAdmin: bool
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {isAdmin && (
             <div>
               <label htmlFor="ls-shop" className="block text-sm font-medium text-gray-700">Shop</label>
@@ -144,7 +145,7 @@ function LogSaleModal({ onClose, isAdmin }: { onClose: () => void; isAdmin: bool
               </div>
               <div>
                 <label htmlFor="ls-qty" className="block text-sm font-medium text-gray-700">Quantity</label>
-                <input id="ls-qty" type="number" min="1" step="1" value={productQty} disabled={!productId}
+                <input id="ls-qty" type="number" {...qtyInputProps(productMeasure)} value={productQty} disabled={!productId}
                   onChange={e => setProductQty(e.target.value)}
                   className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600 disabled:bg-gray-50" />
               </div>
@@ -207,7 +208,7 @@ export default function SaloonCenterPage() {
     { key: 'provider_name', header: 'Provider' },
     { key: 'service_name', header: 'Service' },
     { key: 'product_name', header: 'Product', render: (s: SaloonSale) => s.product_name ?? <span className="text-gray-400">—</span> },
-    { key: 'product_quantity', header: 'Qty', render: (s: SaloonSale) => s.product_quantity ?? <span className="text-gray-400">—</span>, className: 'text-right' },
+    { key: 'product_quantity', header: 'Qty', render: (s: SaloonSale) => s.product_quantity == null ? <span className="text-gray-400">—</span> : formatQty(s.product_quantity, s.product_measure ?? undefined), className: 'text-right' },
     { key: 'amount', header: 'Amount (TZS)', render: (s: SaloonSale) => fmt(s.amount), className: 'text-right' },
     { key: 'location_name', header: 'Shop' },
   ]

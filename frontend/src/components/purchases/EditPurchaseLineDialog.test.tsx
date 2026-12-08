@@ -25,7 +25,7 @@ const staleError = Object.assign(new Error('422'), {
   response: { status: 422, data: { code: 'allocation_mismatch', message: 'An allocation is more than the shop has in stock.' } },
 })
 
-function setup(line: typeof item | (Omit<typeof item, 'quantity'> & { quantity: string }) = item) {
+function setup(line: typeof item | (Omit<typeof item, 'quantity'> & { quantity: string; measure?: 'kg' }) = item) {
   const onClose = vi.fn()
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
@@ -141,5 +141,32 @@ describe('EditPurchaseLineDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText('Change the quantity or the unit cost.')).toBeInTheDocument()
     expect(purchasesApi.updateItem).not.toHaveBeenCalled()
+  })
+
+  it('lowers a kg line from 10 to 7.5, checking 2.5 kg of stock', async () => {
+    vi.mocked(purchasesApi.availability).mockResolvedValue({ data: { data: {
+      store: { location_id: 1, name: 'Main Store', stock: '10.000' }, shops: [], removable: '10.000', required: '2.500', needs_allocation: false,
+    } } } as never)
+    const user = userEvent.setup()
+    const { onClose } = setup({ ...item, product_name: 'Rice', quantity: '10.000', measure: 'kg' })
+    expect(screen.getByLabelText('Quantity')).toHaveValue(10)
+    await user.clear(screen.getByLabelText('Quantity'))
+    await user.type(screen.getByLabelText('Quantity'), '7.5')
+    await user.type(screen.getByLabelText('Reason'), 'Miscount')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(purchasesApi.availability).toHaveBeenCalledWith(3, 55, 2.5)
+    expect(purchasesApi.updateItem).toHaveBeenCalledWith(3, 55, { quantity: 7.5, reason: 'Miscount' })
+  })
+
+  it('refuses a fractional quantity on a piece line', async () => {
+    const user = userEvent.setup()
+    setup()
+    await user.clear(screen.getByLabelText('Quantity'))
+    await user.type(screen.getByLabelText('Quantity'), '7.5')
+    await user.type(screen.getByLabelText('Reason'), 'Miscount')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Quantity must be a whole number of at least 1')).toBeInTheDocument()
+    expect(purchasesApi.availability).not.toHaveBeenCalled()
   })
 })

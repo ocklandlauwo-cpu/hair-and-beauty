@@ -11,6 +11,7 @@ import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
 import UsageBadge from '@/components/UsageBadge'
 import UpgradePage from '@/pages/UpgradePage'
+import { formatQty } from '@/lib/quantity'
 import { limitFullText, useEntitlements } from '@/hooks/useEntitlements'
 
 // ── Add Asked Product Modal ────────────────────────────────────────────────
@@ -336,7 +337,7 @@ export default function ProductsPage() {
     },
     { key: 'retail_price', header: 'Retail (TZS)', render: (p: Product) => Number(p.retail_price).toLocaleString('en-US') },
     { key: 'wholesale_price', header: 'Wholesale (TZS)', render: (p: Product) => Number(p.wholesale_price).toLocaleString('en-US') },
-    { key: 'wholesale_threshold', header: 'Wholesale Qty', render: (p: Product) => p.wholesale_threshold },
+    { key: 'wholesale_threshold', header: 'Wholesale Qty', render: (p: Product) => formatQty(p.wholesale_threshold, p.measure) },
     { key: 'is_active', header: 'Status', render: (p: Product) => <Badge variant={p.is_active ? 'success' : 'default'}>{p.is_active ? 'Active' : 'Inactive'}</Badge> },
     ...(isAdmin ? [{
       key: 'actions',

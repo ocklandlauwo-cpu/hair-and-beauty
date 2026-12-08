@@ -1,5 +1,5 @@
 import api from '@/lib/axios'
-import type { Qty } from '@/lib/quantity'
+import type { Measure, Qty } from '@/lib/quantity'
 import type { PaginatedResponse, ApiResponse } from '@/types'
 
 export interface Distribution {
@@ -19,6 +19,7 @@ export interface DistributionItem {
   id: number
   product_id: number
   product_name: string
+  measure?: Measure
   quantity_sent: Qty
   quantity_received: Qty | null
 }
@@ -43,6 +44,7 @@ export interface SuggestedMovement {
   product_id: number
   product_name: string
   category_name: string | null
+  measure?: Measure
   from_location_id: number
   from_location_name: string
   from_days_of_cover: number | null

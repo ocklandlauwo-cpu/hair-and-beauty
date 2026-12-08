@@ -17,8 +17,9 @@ vi.mock('@/api/products', async (importOriginal) => {
 
 const product = {
   id: 9, category_id: 1, name: 'Shampoo', sku: null, unit: 'pc', wholesale_threshold: 0,
-  wholesale_price: '0', retail_price: '0', latest_cost: '1500.00', is_active: true,
+  wholesale_price: '0', retail_price: '0', latest_cost: '1500.00', is_active: true, measure: 'piece',
 }
+const rice = { ...product, id: 10, name: 'Rice', measure: 'kg' }
 
 function setup() {
   const onClose = vi.fn()
@@ -34,7 +35,7 @@ function setup() {
 describe('AddPurchaseLineDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(productsApi.list).mockResolvedValue({ data: { data: [product] } } as never)
+    vi.mocked(productsApi.list).mockResolvedValue({ data: { data: [product, rice] } } as never)
     vi.mocked(purchasesApi.addItem).mockResolvedValue({ data: { data: {} } } as never)
   })
 
@@ -61,5 +62,33 @@ describe('AddPurchaseLineDialog', () => {
     expect(purchasesApi.addItem).toHaveBeenCalledWith(3, {
       product_id: 9, quantity: 4, unit_cost: 1500, reason: 'Forgot this line',
     })
+  })
+
+  it('accepts 7.5 for a kg product', async () => {
+    const user = userEvent.setup()
+    const { onClose } = setup()
+    await user.type(screen.getByLabelText('Product'), 'Ri')
+    await user.click(await screen.findByRole('button', { name: /Rice/ }))
+    await user.clear(screen.getByLabelText('Quantity'))
+    await user.type(screen.getByLabelText('Quantity'), '7.5')
+    await user.type(screen.getByLabelText('Reason'), 'Forgot this line')
+    await user.click(screen.getByRole('button', { name: 'Add line' }))
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(purchasesApi.addItem).toHaveBeenCalledWith(3, {
+      product_id: 10, quantity: 7.5, unit_cost: 1500, reason: 'Forgot this line',
+    })
+  })
+
+  it('refuses 7.5 for a piece product with an inline error and no request', async () => {
+    const user = userEvent.setup()
+    setup()
+    await user.type(screen.getByLabelText('Product'), 'Sham')
+    await user.click(await screen.findByRole('button', { name: /Shampoo/ }))
+    await user.clear(screen.getByLabelText('Quantity'))
+    await user.type(screen.getByLabelText('Quantity'), '7.5')
+    await user.type(screen.getByLabelText('Reason'), 'Forgot this line')
+    await user.click(screen.getByRole('button', { name: 'Add line' }))
+    expect(await screen.findByText('Quantity must be a whole number of at least 1')).toBeInTheDocument()
+    expect(purchasesApi.addItem).not.toHaveBeenCalled()
   })
 })

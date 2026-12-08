@@ -6,6 +6,7 @@ import {
 } from '@/api/purchases'
 import { locationsApi } from '@/api/locations'
 import { fmtNumber } from './corrections'
+import { formatQty, toMilli, type Measure, type Qty } from '@/lib/quantity'
 
 const ACTION_LABEL: Record<AdjustmentAction, string> = {
   edit_line: 'Edited line',
@@ -46,26 +47,34 @@ export default function PurchaseCorrectionsHistory({ purchaseId, items }: { purc
       ?? items.find((i) => i.product_id === productId)?.product_name
       ?? `Product #${productId}`
   }
-  const itemName = (a: PurchaseAdjustment) =>
-    productName(a.product_id ?? items.find((x) => x.id === a.purchase_item_id)?.product_id)
+  const measureOf = (productId?: number | null): Measure | undefined => {
+    if (productId == null) return undefined
+    return data?.measures?.[String(productId)] ?? items.find((i) => i.product_id === productId)?.measure
+  }
+  const qty = (q: Qty | undefined | null, productId?: number | null) => formatQty(q ?? 0, measureOf(productId))
+  const itemProduct = (a: PurchaseAdjustment) => a.product_id ?? items.find((x) => x.id === a.purchase_item_id)?.product_id
+  const itemName = (a: PurchaseAdjustment) => productName(itemProduct(a))
   const locationName = (id: number) => locations?.find((l) => l.id === id)?.name ?? `Location #${id}`
-  const shopsText = (plan: RemovalPlan) => plan.shops.map((s) => `${locationName(s.location_id)} ${s.quantity}`).join(', ')
+  const shopsText = (plan: RemovalPlan, productId?: number | null) =>
+    plan.shops.map((s) => `${locationName(s.location_id)} ${qty(s.quantity, productId)}`).join(', ')
 
   const change = (a: PurchaseAdjustment): string => {
-    const line = (s: LineSnapshot | null) => (s ? `${s.quantity ?? 0} × ${fmtNumber(s.unit_cost ?? 0)}` : '')
+    const line = (s: LineSnapshot | null, productId?: number | null) => (s ? `${qty(s.quantity, productId)} × ${fmtNumber(s.unit_cost ?? 0)}` : '')
     switch (a.action) {
       case 'edit_line': {
         const parts: string[] = []
-        if (a.old?.quantity !== a.new?.quantity) parts.push(`qty ${a.old?.quantity} → ${a.new?.quantity}`)
+        if (toMilli(a.old?.quantity) !== toMilli(a.new?.quantity)) {
+          parts.push(`qty ${qty(a.old?.quantity, itemProduct(a))} → ${qty(a.new?.quantity, itemProduct(a))}`)
+        }
         if (Number(a.old?.unit_cost) !== Number(a.new?.unit_cost)) {
           parts.push(`cost ${fmtNumber(a.old?.unit_cost ?? 0)} → ${fmtNumber(a.new?.unit_cost ?? 0)}`)
         }
         return `${itemName(a)}: ${parts.join(', ') || 'no change'}`
       }
       case 'add_line':
-        return `${productName(a.new?.product_id ?? a.product_id)}: ${line(a.new)}`
+        return `${productName(a.new?.product_id ?? a.product_id)}: ${line(a.new, a.new?.product_id ?? a.product_id)}`
       case 'delete_line':
-        return `${productName(a.old?.product_id ?? a.product_id)}: ${line(a.old)}`
+        return `${productName(a.old?.product_id ?? a.product_id)}: ${line(a.old, a.old?.product_id ?? a.product_id)}`
       case 'delete_purchase': {
         const n = a.old?.items?.length ?? 0
         return `${n} line${n === 1 ? '' : 's'} removed`
@@ -75,10 +84,10 @@ export default function PurchaseCorrectionsHistory({ purchaseId, items }: { purc
 
   const shops = (a: PurchaseAdjustment): string => {
     if (!a.allocations) return '—'
-    if (isPlan(a.allocations)) return shopsText(a.allocations) || '—'
+    if (isPlan(a.allocations)) return shopsText(a.allocations, itemProduct(a)) || '—'
     const parts = Object.entries(a.allocations)
       .filter(([, plan]) => plan.shops.length > 0)
-      .map(([productId, plan]) => `${productName(Number(productId))}: ${shopsText(plan)}`)
+      .map(([productId, plan]) => `${productName(Number(productId))}: ${shopsText(plan, Number(productId))}`)
     return parts.join('; ') || '—'
   }
 

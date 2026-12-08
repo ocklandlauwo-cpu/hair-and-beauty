@@ -20,19 +20,19 @@ const base = { performed_by: 4, performed_by_name: 'Jane Admin', created_at: '20
 const rows: PurchaseAdjustment[] = [
   {
     ...base, id: 1, purchase_item_id: 55, product_id: 9, action: 'edit_line',
-    old: { quantity: 10, unit_cost: '1000.00' }, new: { quantity: 2, unit_cost: '1000.00' },
-    allocations: { store: { location_id: 1, quantity: 5 }, shops: [{ location_id: 2, quantity: 3 }] },
+    old: { quantity: '10.000', unit_cost: '1000.00' }, new: { quantity: '2.000', unit_cost: '1000.00' },
+    allocations: { store: { location_id: 1, quantity: 5 }, shops: [{ location_id: 2, quantity: '3.000' }] },
     reason: 'Entered 10 instead of 2',
   },
   {
     ...base, id: 2, purchase_item_id: 60, product_id: 12, action: 'add_line',
-    old: null, new: { id: 60, product_id: 12, batch_id: null, quantity: 4, unit_cost: '200.00' },
+    old: null, new: { id: 60, product_id: 12, batch_id: null, quantity: '4.000', unit_cost: '200.00' },
     allocations: null, reason: 'Forgot the combs',
   },
   {
     // A line whose product is on no remaining line: only the server's products map can name it.
     ...base, id: 4, purchase_item_id: 61, product_id: 20, action: 'delete_line',
-    old: { id: 61, product_id: 20, batch_id: null, quantity: 1, unit_cost: '5000.00' }, new: null,
+    old: { id: 61, product_id: 20, batch_id: null, quantity: '1.500', unit_cost: '5000.00' }, new: null,
     allocations: { store: { location_id: 1, quantity: 1 }, shops: [] }, reason: 'Wrong product',
   },
   {
@@ -52,7 +52,7 @@ describe('PurchaseCorrectionsHistory', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(purchasesApi.adjustments).mockResolvedValue({
-      data: { data: rows, products: { 9: 'Shampoo', 12: 'Comb', 20: 'Hair Oil' } },
+      data: { data: rows, products: { 9: 'Shampoo', 12: 'Comb', 20: 'Hair Oil' }, measures: { 9: 'piece', 12: 'piece', 20: 'litre' } },
     } as never)
     vi.mocked(locationsApi.list).mockResolvedValue({
       data: { data: [
@@ -82,7 +82,7 @@ describe('PurchaseCorrectionsHistory', () => {
     expect(add).toHaveTextContent('Added line')
     expect(add).toHaveTextContent('Comb: 4 × 200')
     expect(delLine).toHaveTextContent('Deleted line')
-    expect(delLine).toHaveTextContent('Hair Oil: 1 × 5,000')
+    expect(delLine).toHaveTextContent('Hair Oil: 1.5 L × 5,000')
     expect(delLine).not.toHaveTextContent('Product #')
     expect(del).toHaveTextContent('Deleted purchase')
     expect(del).toHaveTextContent('Duplicate purchase')

@@ -14,8 +14,8 @@ vi.mock('@/api/sales', () => ({
     analysis: vi.fn(() => Promise.resolve({
       data: {
         data: [
-          { product_id: 1, product_name: 'Analysis Product Alpha', quantity_sold: 7, shop: 'All Shops' },
-          { product_id: 2, product_name: 'Analysis Product Beta', quantity_sold: 3, shop: 'All Shops' },
+          { product_id: 1, product_name: 'Analysis Product Alpha', measure: 'piece', quantity_sold: '7.000', shop: 'All Shops' },
+          { product_id: 2, product_name: 'Analysis Product Beta', measure: 'kg', quantity_sold: '0.875', shop: 'All Shops' },
         ],
         meta: { current_page: 1, last_page: 1, per_page: 50, total: 2 },
       },
@@ -56,5 +56,7 @@ describe('SalesPage', () => {
 
     expect(await screen.findByText('Analysis Product Alpha')).toBeInTheDocument()
     expect(screen.getByText('Analysis Product Beta')).toBeInTheDocument()
+    expect(screen.getByText('7')).toBeInTheDocument()
+    expect(screen.getByText('0.875 kg')).toBeInTheDocument()
   })
 })

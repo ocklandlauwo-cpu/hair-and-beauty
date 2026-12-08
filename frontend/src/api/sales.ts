@@ -1,5 +1,5 @@
 import api from '@/lib/axios'
-import type { Qty } from '@/lib/quantity'
+import type { Measure, Qty } from '@/lib/quantity'
 import type { PaginatedResponse, ApiResponse } from '@/types'
 
 export interface Sale {
@@ -30,6 +30,7 @@ export interface SaleDetailItem {
   product_id: number
   product_name: string
   batch_id: number | null
+  measure?: Measure
   quantity: Qty
   unit_price: string
   price_tier: string
@@ -42,6 +43,7 @@ export interface SaleDetail extends Sale {
 export interface SalesAnalysisRow {
   product_id: number
   product_name: string
+  measure?: Measure
   quantity_sold: Qty
   shop: string
 }

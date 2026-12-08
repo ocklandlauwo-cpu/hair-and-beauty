@@ -9,13 +9,13 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
-import { parseQty } from '@/lib/quantity'
+import { formatQty, parseQty, qtyError, qtyInputProps, toMilli, type Measure } from '@/lib/quantity'
 
 type Tab = 'current' | 'inventory' | 'expiry' | 'low'
 const TABS: Tab[] = ['current', 'inventory', 'expiry', 'low']
 
 // ── Movements expansion panel (lazy-fetched per row) ──────────────────────
-function MovementsPanel({ productId, locationId }: { productId: number; locationId: number }) {
+function MovementsPanel({ productId, locationId, measure }: { productId: number; locationId: number; measure?: Measure }) {
   const { data, isLoading } = useQuery({
     queryKey: ['stock-movements', productId, locationId],
     queryFn: () => stockApi.movements(productId, locationId).then(r => r.data.data),
@@ -54,7 +54,7 @@ function MovementsPanel({ productId, locationId }: { productId: number; location
                   <Badge variant={isIncrease ? 'success' : 'danger'}>{meta.label}</Badge>
                 </td>
                 <td className={`px-6 py-2 font-semibold ${isIncrease ? 'text-green-600' : 'text-red-500'}`}>
-                  {parseQty(m.quantity) > 0 ? `+${m.quantity}` : m.quantity}
+                  {parseQty(m.quantity) > 0 ? '+' : ''}{formatQty(m.quantity, measure)}
                 </td>
               </tr>
             )
@@ -95,7 +95,7 @@ function MoveStockModal({ row, onClose }: MoveStockModalProps) {
       to_location_id: Number(toLocationId),
       distributed_at: new Date().toISOString(),
       notes: notes || undefined,
-      items: [{ product_id: row.product_id, quantity_sent: Number(qty) }],
+      items: [{ product_id: row.product_id, quantity_sent: Number(qty.trim()) }],
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['stock'] })
@@ -113,10 +113,10 @@ function MoveStockModal({ row, onClose }: MoveStockModalProps) {
 
   const handleSubmit = (e: React.SyntheticEvent) => {
     e.preventDefault()
-    const n = Number(qty)
     if (!toLocationId) { setError('Select a destination shop.'); return }
-    if (!qty || isNaN(n) || n < 1) { setError('Enter a valid quantity (1 or more).'); return }
-    if (n > parseQty(row.current_stock)) { setError(`Only ${row.current_stock} units available at ${row.location_name}.`); return }
+    const invalid = qtyError(qty, row.measure)
+    if (invalid) { setError(invalid); return }
+    if (toMilli(qty) > toMilli(row.current_stock)) { setError(`Only ${formatQty(row.current_stock, row.measure)} available at ${row.location_name}.`); return }
     setError(null)
     mutation.mutate()
   }
@@ -133,10 +133,10 @@ function MoveStockModal({ row, onClose }: MoveStockModalProps) {
 
         <div className="rounded-lg bg-gray-50 px-4 py-3 text-sm space-y-1">
           <p className="font-medium text-gray-800">{row.product_name}</p>
-          <p className="text-gray-500">From {row.location_name} &middot; Available: <span className="font-semibold text-gray-800">{row.current_stock}</span></p>
+          <p className="text-gray-500">From {row.location_name} &middot; Available: <span className="font-semibold text-gray-800">{formatQty(row.current_stock, row.measure)}</span></p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form onSubmit={handleSubmit} noValidate className="space-y-3">
           <div>
             <label htmlFor="move-dest" className="block text-sm font-medium text-gray-700">
               Destination Shop <span className="text-red-500">*</span>
@@ -158,8 +158,8 @@ function MoveStockModal({ row, onClose }: MoveStockModalProps) {
             <input
               id="move-qty"
               type="number"
-              min={1}
-              max={row.current_stock}
+              {...qtyInputProps(row.measure ?? 'piece')}
+              max={parseQty(row.current_stock)}
               value={qty}
               onChange={e => setQty(e.target.value)}
               className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
@@ -250,7 +250,7 @@ function CurrentStockTable({ rows, isLoading, canTransfer, shopTransferLock }: {
                   </td>
                   <td className="px-4 py-3">
                     <span className={parseQty(row.current_stock) < 0 ? 'font-medium text-red-600' : 'text-gray-700'}>
-                      {row.current_stock}
+                      {formatQty(row.current_stock, row.measure)}
                     </span>
                   </td>
                   {canTransfer && (
@@ -272,7 +272,7 @@ function CurrentStockTable({ rows, isLoading, canTransfer, shopTransferLock }: {
                 {isOpen && (
                   <tr key={`${key}-expansion`} className="bg-blue-50/40">
                     <td colSpan={canTransfer ? 6 : 5} className="py-2">
-                      <MovementsPanel productId={row.product_id} locationId={row.location_id} />
+                      <MovementsPanel productId={row.product_id} locationId={row.location_id} measure={row.measure} />
                     </td>
                   </tr>
                 )}
@@ -297,7 +297,7 @@ interface AdjustModalProps {
 
 function AdjustModal({ row, onClose }: AdjustModalProps) {
   const qc = useQueryClient()
-  const [qty, setQty] = useState(String(row.current_stock))
+  const [qty, setQty] = useState(String(parseQty(row.current_stock)))
   const [notes, setNotes] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -305,7 +305,7 @@ function AdjustModal({ row, onClose }: AdjustModalProps) {
     mutationFn: () => stockApi.adjust({
       product_id: row.product_id,
       location_id: row.location_id,
-      new_quantity: Number(qty),
+      new_quantity: Number(qty.trim()),
       notes: notes || undefined,
     }),
     onSuccess: () => {
@@ -322,8 +322,8 @@ function AdjustModal({ row, onClose }: AdjustModalProps) {
 
   const handleSubmit = (e: React.SyntheticEvent) => {
     e.preventDefault()
-    const n = Number(qty)
-    if (!qty || isNaN(n) || n < 0) { setError('Enter a valid quantity (0 or more).'); return }
+    const invalid = qtyError(qty, row.measure, true)
+    if (invalid) { setError(invalid); return }
     setError(null)
     mutation.mutate()
   }
@@ -340,10 +340,10 @@ function AdjustModal({ row, onClose }: AdjustModalProps) {
 
         <div className="rounded-lg bg-gray-50 px-4 py-3 text-sm space-y-1">
           <p className="font-medium text-gray-800">{row.product_name}</p>
-          <p className="text-gray-500">{row.location_name} &middot; Current qty: <span className="font-semibold text-gray-800">{row.current_stock}</span></p>
+          <p className="text-gray-500">{row.location_name} &middot; Current qty: <span className="font-semibold text-gray-800">{formatQty(row.current_stock, row.measure)}</span></p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form onSubmit={handleSubmit} noValidate className="space-y-3">
           <div>
             <label htmlFor="adj-qty" className="block text-sm font-medium text-gray-700">
               New Quantity <span className="text-red-500">*</span>
@@ -351,6 +351,7 @@ function AdjustModal({ row, onClose }: AdjustModalProps) {
             <input
               id="adj-qty"
               type="number"
+              {...qtyInputProps(row.measure ?? 'piece')}
               min={0}
               value={qty}
               onChange={e => setQty(e.target.value)}
@@ -434,7 +435,7 @@ function InventoryTable({
                   </td>
                   <td className="px-4 py-3">
                     <span className={parseQty(row.current_stock) < 0 ? 'font-semibold text-red-600' : 'font-medium text-gray-800'}>
-                      {row.current_stock}
+                      {formatQty(row.current_stock, row.measure)}
                     </span>
                   </td>
                   {isAdmin && (
@@ -477,7 +478,7 @@ const expiryColumns = [
 const lowStockColumns = [
   { key: 'product_name', header: 'Product' },
   { key: 'location_name', header: 'Location' },
-  { key: 'current_stock', header: 'Stock' },
+  { key: 'current_stock', header: 'Stock', render: (r: LowStockAlert) => formatQty(r.current_stock, r.measure) },
   { key: 'avg_daily_sales', header: 'Avg Daily Sales', render: (r: LowStockAlert) => Number(r.avg_daily_sales).toFixed(1) },
   { key: 'days_of_cover', header: 'Days Cover', render: (r: LowStockAlert) => (
     <Badge variant={r.days_of_cover !== null && r.days_of_cover <= 7 ? 'danger' : 'warning'}>

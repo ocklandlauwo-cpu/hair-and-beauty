@@ -44,3 +44,20 @@ export function qtyInputProps(measure: Measure): { step: string; min: string; in
     ? { step: '1', min: '1', inputMode: 'numeric' }
     : { step: '0.001', min: '0.001', inputMode: 'decimal' }
 }
+
+/** A quantity in exact integer thousandths: compare, add and subtract without float drift. */
+export function toMilli(v: Qty | null | undefined): number {
+  return Math.round(parseQty(v) * 1000)
+}
+
+/** Back from thousandths to a quantity (at most 3 decimals). */
+export function fromMilli(m: number): number {
+  return m / 1000
+}
+
+/** The input error for a quantity, or null when valid (whole numbers for pieces, up to 3 decimals otherwise). */
+export function qtyError(v: string, measure: Measure = 'piece', allowZero = false): string | null {
+  if (isValidQty(v, measure, allowZero)) return null
+  if (measure === 'piece') return allowZero ? 'Quantity must be a whole number of 0 or more' : 'Quantity must be a whole number of at least 1'
+  return allowZero ? 'Quantity must be 0 or more, with at most 3 decimals' : 'Quantity must be more than 0, with at most 3 decimals'
+}

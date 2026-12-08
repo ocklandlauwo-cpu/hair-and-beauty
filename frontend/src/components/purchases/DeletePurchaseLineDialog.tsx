@@ -8,7 +8,7 @@ import {
   correctionErrorMessage, dangerButton, isStaleStockError, reasonError, REASON_MAX, takeBackStatus, toAllocations, useInvalidateAfterCorrection,
   type TakeBackValue,
 } from './corrections'
-import { parseQty } from '@/lib/quantity'
+import { formatQty, parseQty, toMilli } from '@/lib/quantity'
 
 /**
  * Delete one purchase line; its quantity is taken back from the store, then from chosen shops.
@@ -45,7 +45,7 @@ export default function DeletePurchaseLineDialog({
       onClose()
     },
     onError: (err) => {
-      setFormErr(correctionErrorMessage(err, 'Could not delete the line.'))
+      setFormErr(correctionErrorMessage(err, 'Could not delete the line.', item.measure))
       // The stock moved since it was checked: show fresh figures and ask again.
       if (isStaleStockError(err)) {
         setTakeBack({})
@@ -73,7 +73,7 @@ export default function DeletePurchaseLineDialog({
   }
 
   const a = availability.data
-  const needsStep = !!a && (a.needs_allocation || parseQty(a.removable) < parseQty(a.required))
+  const needsStep = !!a && (a.needs_allocation || toMilli(a.removable) < toMilli(a.required))
   const ready = !!a && (!needsStep || takeBackStatus(a, takeBack).valid)
 
   const submit = (e: React.FormEvent) => {
@@ -90,13 +90,13 @@ export default function DeletePurchaseLineDialog({
     <Modal title={title} onClose={onClose}>
       <form onSubmit={submit} noValidate className="space-y-4">
         <p className="text-sm text-gray-600">
-          {item.quantity} × {item.product_name} will be removed from stock. The purchase stays; this line is recorded in its corrections.
+          {formatQty(item.quantity, item.measure)} × {item.product_name} will be removed from stock. The purchase stays; this line is recorded in its corrections.
         </p>
         {availability.isLoading && <p className="text-sm text-gray-400">Checking stock…</p>}
         {availability.isError && (
           <p role="alert" className="text-sm text-red-600">{correctionErrorMessage(availability.error, 'Could not check stock.')}</p>
         )}
-        {a && needsStep && <StockTakeBackStep availability={a} value={takeBack} onChange={setTakeBack} />}
+        {a && needsStep && <StockTakeBackStep availability={a} value={takeBack} onChange={setTakeBack} measure={item.measure} />}
         <Field id="dpl-reason" label="Reason" error={reasonErr ?? undefined}>
           <textarea id="dpl-reason" rows={3} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} className={`${inputClass} h-auto py-2`} />
         </Field>

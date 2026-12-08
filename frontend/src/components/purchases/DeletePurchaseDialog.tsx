@@ -8,7 +8,7 @@ import {
   correctionErrorMessage, dangerButton, isStaleStockError, reasonError, REASON_MAX, takeBackStatus, toAllocations, useInvalidateAfterCorrection,
   type TakeBackValue,
 } from './corrections'
-import { parseQty } from '@/lib/quantity'
+import { fromMilli, toMilli, type Measure } from '@/lib/quantity'
 
 /**
  * Delete a whole purchase: every product's quantity is taken back in one transaction on the server.
@@ -24,13 +24,14 @@ export default function DeletePurchaseDialog({ purchase, onClose }: { purchase: 
 
   // One entry per product: any of its lines (availability is by product) and the total to remove.
   const products = useMemo(() => {
-    const byProduct = new Map<number, { productId: number; name: string; itemId: number; quantity: number }>()
+    // Summed in integer thousandths: 0.1 + 0.2 kg must ask for exactly 0.3.
+    const byProduct = new Map<number, { productId: number; name: string; itemId: number; measure?: Measure; milli: number }>()
     for (const i of purchase.items) {
       const p = byProduct.get(i.product_id)
-      if (p) p.quantity += parseQty(i.quantity)
-      else byProduct.set(i.product_id, { productId: i.product_id, name: i.product_name, itemId: i.id, quantity: parseQty(i.quantity) })
+      if (p) p.milli += toMilli(i.quantity)
+      else byProduct.set(i.product_id, { productId: i.product_id, name: i.product_name, itemId: i.id, measure: i.measure, milli: toMilli(i.quantity) })
     }
-    return [...byProduct.values()]
+    return [...byProduct.values()].map(({ milli, ...p }) => ({ ...p, quantity: fromMilli(milli) }))
   }, [purchase.items])
 
   const checks = useQueries({
@@ -46,7 +47,7 @@ export default function DeletePurchaseDialog({ purchase, onClose }: { purchase: 
   const failed = checks.find((c) => c.isError)
   const sections = products
     .map((p, i) => ({ product: p, availability: checks[i]?.data }))
-    .filter((s) => s.availability && (s.availability.needs_allocation || parseQty(s.availability.removable) < parseQty(s.availability.required)))
+    .filter((s) => s.availability && (s.availability.needs_allocation || toMilli(s.availability.removable) < toMilli(s.availability.required)))
   const ready = !loading && !failed
     && sections.every((s) => takeBackStatus(s.availability!, takeBack[s.product.productId] ?? {}).valid)
 
@@ -96,6 +97,7 @@ export default function DeletePurchaseDialog({ purchase, onClose }: { purchase: 
             key={s.product.productId}
             title={s.product.name}
             availability={s.availability!}
+            measure={s.product.measure}
             value={takeBack[s.product.productId] ?? {}}
             onChange={(v) => setTakeBack((prev) => ({ ...prev, [s.product.productId]: v }))}
           />

@@ -23,6 +23,7 @@ vi.mock('@/api/products', () => ({
   productsApi: {
     list: vi.fn(() => Promise.resolve({ data: { data: [
       { id: 9, name: 'Shampoo', latest_cost: '500', category_name: 'Cosmetics' },
+      { id: 10, name: 'Rice', latest_cost: '2000', category_name: 'Food', measure: 'kg' },
     ] } })),
   },
 }))
@@ -118,5 +119,37 @@ describe('NewPurchasePage "Receive into"', () => {
     await user.type(screen.getByPlaceholderText(/search products/i), 'Sha')
     await user.click(await screen.findByRole('button', { name: /shampoo/i }))
     expect(screen.getByLabelText(/expiry/i)).toBeInTheDocument()
+  })
+})
+
+describe('NewPurchasePage quantities', () => {
+  beforeEach(() => { localStorage.clear(); vi.clearAllMocks() })
+
+  it('takes 7.5 kg with its line total and refuses 1.5 of a piece product', async () => {
+    renderPage('admin', makeEntitlements())
+    const user = userEvent.setup()
+    await user.type(screen.getByPlaceholderText(/search products/i), 'Ri')
+    await user.click(await screen.findByRole('button', { name: /rice/i }))
+    await user.clear(screen.getByLabelText('Qty (kg)'))
+    await user.type(screen.getByLabelText('Qty (kg)'), '7.5')
+    expect(screen.getAllByText('15,000 TZS')).toHaveLength(2) // line total and purchase total
+
+    await user.type(screen.getByPlaceholderText(/search products/i), 'Sha')
+    await user.click(await screen.findByRole('button', { name: /shampoo/i }))
+    await user.clear(screen.getByLabelText('Qty'))
+    await user.type(screen.getByLabelText('Qty'), '1.5')
+    await user.click(screen.getByRole('button', { name: /record purchase/i }))
+    expect(await screen.findByText('Shampoo: Quantity must be a whole number of at least 1')).toBeInTheDocument()
+    expect(purchasesApi.create).not.toHaveBeenCalled()
+
+    await user.clear(screen.getByLabelText('Qty'))
+    await user.type(screen.getByLabelText('Qty'), '2')
+    await user.click(screen.getByRole('button', { name: /record purchase/i }))
+    await vi.waitFor(() => expect(purchasesApi.create).toHaveBeenCalledWith(expect.objectContaining({
+      items: [
+        expect.objectContaining({ product_id: 10, quantity: 7.5, unit_cost: 2000 }),
+        expect.objectContaining({ product_id: 9, quantity: 2, unit_cost: 500 }),
+      ],
+    })))
   })
 })

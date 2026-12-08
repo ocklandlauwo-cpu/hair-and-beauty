@@ -8,6 +8,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import UpgradePage from '@/pages/UpgradePage'
 import Badge from '@/components/ui/Badge'
+import { formatQty, toMilli } from '@/lib/quantity'
 
 const statusVariant = {
   pending: 'warning',
@@ -36,13 +37,13 @@ function DistributionItems({ id }: { id: number }) {
       </thead>
       <tbody className="divide-y divide-gray-100">
         {data.items.map(item => {
-          const hasDiscrepancy = item.quantity_received !== null && item.quantity_received !== item.quantity_sent
+          const hasDiscrepancy = item.quantity_received !== null && toMilli(item.quantity_received) !== toMilli(item.quantity_sent)
           return (
             <tr key={item.id}>
               <td className="px-4 py-2 text-gray-800">{item.product_name}</td>
-              <td className="px-4 py-2 text-right text-gray-600">{item.quantity_sent}</td>
+              <td className="px-4 py-2 text-right text-gray-600">{formatQty(item.quantity_sent, item.measure)}</td>
               <td className={`px-4 py-2 text-right font-medium ${hasDiscrepancy ? 'text-red-600' : 'text-gray-700'}`}>
-                {item.quantity_received ?? '—'}
+                {item.quantity_received === null ? '—' : formatQty(item.quantity_received, item.measure)}
               </td>
             </tr>
           )
@@ -96,7 +97,7 @@ function SuggestedMovementTab() {
                 {row.to_location_name}
                 <span className="block text-xs text-gray-400">{row.to_days_of_cover}d cover</span>
               </td>
-              <td className="px-4 py-3 text-right font-semibold text-gray-900">{row.suggested_qty}</td>
+              <td className="px-4 py-3 text-right font-semibold text-gray-900">{formatQty(row.suggested_qty, row.measure)}</td>
             </tr>
           ))}
         </tbody>

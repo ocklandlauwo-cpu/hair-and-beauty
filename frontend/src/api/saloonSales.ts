@@ -1,5 +1,5 @@
 import api from '@/lib/axios'
-import type { Qty } from '@/lib/quantity'
+import type { Measure, Qty } from '@/lib/quantity'
 import type { PaginatedResponse } from '@/types'
 
 export interface SaloonSale {
@@ -9,6 +9,7 @@ export interface SaloonSale {
   service_name: string
   product_name: string | null
   product_quantity: Qty | null
+  product_measure?: Measure | null
   amount: string
   location_name: string
 }

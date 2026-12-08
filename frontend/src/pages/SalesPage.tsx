@@ -6,15 +6,11 @@ import { salesApi, type Sale, type SaleDetail, type SalesAnalysisRow } from '@/a
 import { locationsApi } from '@/api/locations'
 import { usePermissions } from '@/hooks/usePermissions'
 import Badge from '@/components/ui/Badge'
-import { parseQty } from '@/lib/quantity'
+import { formatQty, toMilli } from '@/lib/quantity'
 
 const today = new Date()
 const defaultDateFrom = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0]
 const defaultDateTo   = today.toISOString().split('T')[0]
-
-function fmt(n: number) {
-  return Number(n).toLocaleString('en-US')
-}
 
 function SaleItems({ id }: { id: number }) {
   const { data, isLoading } = useQuery({
@@ -40,12 +36,12 @@ function SaleItems({ id }: { id: number }) {
         {data.items.map(item => (
           <tr key={item.id}>
             <td className="px-4 py-2 text-gray-800">{item.product_name}</td>
-            <td className="px-4 py-2 text-center text-gray-600">{item.quantity}</td>
+            <td className="px-4 py-2 text-center text-gray-600">{formatQty(item.quantity, item.measure)}</td>
             <td className="px-4 py-2 text-right text-gray-600">
               {Number(item.unit_price).toLocaleString('en-US')}
             </td>
             <td className="px-4 py-2 text-right font-medium text-gray-800">
-              {(Number(item.unit_price) * parseQty(item.quantity)).toLocaleString('en-US')}
+              {(Math.round((toMilli(item.quantity) * Number(item.unit_price)) / 10) / 100).toLocaleString('en-US')}
             </td>
             <td className="px-4 py-2">
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500 capitalize">
@@ -152,7 +148,7 @@ function SalesAnalysisTab() {
               {rows.map(row => (
                 <tr key={row.product_id}>
                   <td className="px-4 py-3 text-gray-800">{row.product_name}</td>
-                  <td className="px-4 py-3 text-right font-medium text-gray-800">{fmt(parseQty(row.quantity_sold))}</td>
+                  <td className="px-4 py-3 text-right font-medium text-gray-800">{formatQty(row.quantity_sold, row.measure)}</td>
                   <td className="px-4 py-3 text-gray-600">{row.shop}</td>
                 </tr>
               ))}

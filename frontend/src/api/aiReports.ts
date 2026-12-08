@@ -1,5 +1,5 @@
 import api from '@/lib/axios'
-import type { Qty } from '@/lib/quantity'
+import type { Measure, Qty } from '@/lib/quantity'
 
 export interface TopClient {
   client_id: number
@@ -16,6 +16,7 @@ export interface FastestProduct {
   product_id: number
   product_name: string
   category_name: string | null
+  measure?: Measure
   units_sold: Qty
   revenue: string
   velocity: string

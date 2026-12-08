@@ -8,12 +8,13 @@ import {
   correctionErrorMessage, isStaleStockError, reasonError, REASON_MAX, takeBackStatus, toAllocations, useInvalidateAfterCorrection,
   type TakeBackValue,
 } from './corrections'
-import { parseQty } from '@/lib/quantity'
+import { fromMilli, qtyError, qtyInputProps, toMilli } from '@/lib/quantity'
 
 /** Edit a purchase line's quantity or unit cost. A reduction may need stock taken back from shops. */
 export default function EditPurchaseLineDialog({ purchaseId, item, onClose }: { purchaseId: number; item: PurchaseItem; onClose: () => void }) {
   const invalidate = useInvalidateAfterCorrection()
-  const [quantity, setQuantity] = useState(String(item.quantity))
+  const measure = item.measure ?? 'piece'
+  const [quantity, setQuantity] = useState(String(fromMilli(toMilli(item.quantity))))
   const [unitCost, setUnitCost] = useState(String(Number(item.unit_cost)))
   const [reason, setReason] = useState('')
   const [errors, setErrors] = useState<{ quantity?: string; unitCost?: string; reason?: string; form?: string }>({})
@@ -29,9 +30,9 @@ export default function EditPurchaseLineDialog({ purchaseId, item, onClose }: { 
       onClose()
     },
     onError: async (err) => {
-      setErrors({ form: correctionErrorMessage(err, 'Could not update the line.') })
-      const remove = parseQty(item.quantity) - Number(quantity)
-      if (!isStaleStockError(err) || remove < 1) return
+      setErrors({ form: correctionErrorMessage(err, 'Could not update the line.', measure) })
+      const remove = fromMilli(toMilli(item.quantity) - toMilli(quantity))
+      if (!isStaleStockError(err) || remove <= 0) return
       // The stock moved since it was checked: show fresh figures and ask again.
       try {
         const a = (await purchasesApi.availability(purchaseId, item.id, remove)).data.data
@@ -43,7 +44,7 @@ export default function EditPurchaseLineDialog({ purchaseId, item, onClose }: { 
 
   const basePayload = (): UpdatePurchaseItemPayload => {
     const payload: UpdatePurchaseItemPayload = { reason: reason.trim() }
-    if (Number(quantity) !== parseQty(item.quantity)) payload.quantity = Number(quantity)
+    if (toMilli(quantity) !== toMilli(item.quantity)) payload.quantity = Number(quantity.trim())
     if (Number(unitCost) !== Number(item.unit_cost)) payload.unit_cost = Number(unitCost)
     return payload
   }
@@ -51,23 +52,24 @@ export default function EditPurchaseLineDialog({ purchaseId, item, onClose }: { 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     const next: typeof errors = {}
-    const q = Number(quantity)
     const c = Number(unitCost)
-    if (quantity.trim() === '' || !Number.isInteger(q) || q < 1) next.quantity = 'Quantity must be a whole number of at least 1'
+    const qErr = qtyError(quantity, measure)
+    if (qErr) next.quantity = qErr
     if (unitCost.trim() === '' || !Number.isFinite(c) || c < 0) next.unitCost = 'Unit cost must be 0 or more'
     const re = reasonError(reason)
     if (re) next.reason = re
-    if (!next.quantity && !next.unitCost && q === parseQty(item.quantity) && c === Number(item.unit_cost)) {
+    if (!next.quantity && !next.unitCost && toMilli(quantity) === toMilli(item.quantity) && c === Number(item.unit_cost)) {
       next.form = 'Change the quantity or the unit cost.'
     }
     setErrors(next)
     if (Object.keys(next).length) return
 
-    if (q < parseQty(item.quantity)) {
+    const removeMilli = toMilli(item.quantity) - toMilli(quantity)
+    if (removeMilli > 0) {
       setChecking(true)
       try {
-        const a = (await purchasesApi.availability(purchaseId, item.id, parseQty(item.quantity) - q)).data.data
-        if (!a.needs_allocation && parseQty(a.removable) >= parseQty(a.required)) {
+        const a = (await purchasesApi.availability(purchaseId, item.id, fromMilli(removeMilli))).data.data
+        if (!a.needs_allocation && toMilli(a.removable) >= toMilli(a.required)) {
           save.mutate(basePayload())
         } else {
           setTakeBack({})
@@ -92,7 +94,7 @@ export default function EditPurchaseLineDialog({ purchaseId, item, onClose }: { 
     <Modal title={`Edit line — ${item.product_name}`} onClose={onClose}>
       {availability ? (
         <div className="space-y-4">
-          <StockTakeBackStep availability={availability} value={takeBack} onChange={setTakeBack} />
+          <StockTakeBackStep availability={availability} value={takeBack} onChange={setTakeBack} measure={measure} />
           {errors.form && <p role="alert" className="text-sm text-red-600">{errors.form}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setAvailability(null)} className={secondaryButton}>Back</button>
@@ -110,7 +112,7 @@ export default function EditPurchaseLineDialog({ purchaseId, item, onClose }: { 
         <form onSubmit={submit} noValidate className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <Field id="epl-qty" label="Quantity" error={errors.quantity}>
-              <input id="epl-qty" type="number" min={1} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} className={inputClass} />
+              <input id="epl-qty" type="number" {...qtyInputProps(measure)} value={quantity} onChange={(e) => setQuantity(e.target.value)} className={inputClass} />
             </Field>
             <Field id="epl-cost" label="Unit cost (TZS)" error={errors.unitCost}>
               <input id="epl-cost" type="number" min={0} step="any" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} className={inputClass} />
