@@ -6,6 +6,7 @@ use App\Http\Requests\Api\V1\Concerns\GuardsProductPrices;
 use App\Http\Requests\Api\V1\Concerns\ValidatesProductMeasure;
 use App\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class UpdateProductRequest extends FormRequest
 {
@@ -34,6 +35,11 @@ class UpdateProductRequest extends FormRequest
             'image_path' => ['nullable', 'string', 'max:255'],
             'is_active' => ['nullable', 'boolean'],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $this->refuseFractionalStoredThreshold($validator);
     }
 
     protected function boundProduct(): ?Product

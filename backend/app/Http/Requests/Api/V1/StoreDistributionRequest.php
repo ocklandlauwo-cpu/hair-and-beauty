@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Rules\Quantity;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -27,7 +28,7 @@ class StoreDistributionRequest extends FormRequest
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'items.*.batch_id' => ['nullable', 'integer', 'exists:batches,id'],
-            'items.*.quantity_sent' => ['required', 'integer', 'min:1'],
+            'items.*.quantity_sent' => ['required', 'numeric', new Quantity(Quantity::forItems())],
         ];
     }
 }

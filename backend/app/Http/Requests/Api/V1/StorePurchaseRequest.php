@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Rules\Quantity;
 use App\Http\Requests\Api\V1\Concerns\IgnoresExpiryWithoutModule;
 use App\Models\Batch;
 use App\Models\Location;
@@ -48,7 +49,7 @@ class StorePurchaseRequest extends FormRequest
             'notes' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.quantity' => ['required', 'numeric', new Quantity(Quantity::forItems())],
             'items.*.unit_cost' => ['required', 'numeric', 'min:0'],
             'items.*.batch_id' => ['nullable', 'integer', 'exists:batches,id'],
             'items.*.batch_number' => ['nullable', 'string', 'max:50'],

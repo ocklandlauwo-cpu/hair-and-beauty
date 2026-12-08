@@ -138,3 +138,24 @@ it('keeps editing a kg product after the module is switched off', function () {
         ->assertOk()->assertJsonPath('data.name', 'Renamed kg');
     pmeasOn();
 });
+
+it('refuses switching to piece while the stored threshold has decimals', function () {
+    pmeasOn();
+    pmeasAdmin();
+    $id = pmeasProduct('kg');
+    DB::table('products')->where('id', $id)->update(['wholesale_threshold' => '2.500']);
+
+    $this->patchJson("/api/v1/products/{$id}", ['measure' => 'piece'])
+        ->assertStatus(422)->assertJsonValidationErrors('wholesale_threshold');
+    expect(DB::table('products')->where('id', $id)->value('measure'))->toBe('kg');
+});
+
+it('switches to piece when a whole threshold is sent along with a decimal stored one', function () {
+    pmeasOn();
+    pmeasAdmin();
+    $id = pmeasProduct('kg');
+    DB::table('products')->where('id', $id)->update(['wholesale_threshold' => '2.500']);
+
+    $this->patchJson("/api/v1/products/{$id}", ['measure' => 'piece', 'wholesale_threshold' => 3])
+        ->assertOk()->assertJsonPath('data.measure', 'piece');
+});

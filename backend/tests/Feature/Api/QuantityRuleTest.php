@@ -1,0 +1,194 @@
+<?php
+
+use App\Models\Business;
+use App\Models\Plan;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
+
+/*
+ * Project 5, Task 3: one quantity rule on every endpoint that takes a stock quantity.
+ * Every request is made as an admin of business 1 with measured_products switched on.
+ */
+
+const QTY_ENDPOINTS = [
+    'create purchase', 'add purchase line', 'edit purchase line', 'purchase correction allocations',
+    'create distribution', 'confirm distribution', 'stock adjust', 'sale', 'saloon sale',
+];
+
+/** Endpoints whose controller/service still fails or truncates decimals: the accept row waits for that task (remove its entry there). */
+const QTY_ACCEPT_BLOCKED_BY = [
+    'add purchase line' => 'Task 5',
+    'edit purchase line' => 'Task 5',
+    'purchase correction allocations' => 'Task 5',
+    'create distribution' => 'Task 6',
+    'confirm distribution' => 'Task 6',
+    'stock adjust' => 'Task 6',
+    'sale' => 'Task 4',
+    'saloon sale' => 'Task 4',
+];
+
+/** Field the 422 must name for each endpoint. */
+const QTY_FIELD = [
+    'create purchase' => 'items.0.quantity',
+    'add purchase line' => 'quantity',
+    'edit purchase line' => 'quantity',
+    'purchase correction allocations' => 'allocations.0.quantity',
+    'create distribution' => 'items.0.quantity_sent',
+    'confirm distribution' => 'items.0.quantity_received',
+    'stock adjust' => 'new_quantity',
+    'sale' => 'items.0.quantity',
+    'saloon sale' => 'product_quantity',
+];
+
+function qtyFixtures(string $measure): array
+{
+    DB::table('businesses')->where('id', 1)->update([
+        'is_active' => true,
+        'plan_id' => Plan::where('code', 'professional')->value('id'),
+        'modules' => json_encode(Business::MODULES),
+        'trial_ends_at' => now()->addDays(30)->toDateString(),
+    ]);
+
+    $now = now();
+    $store = DB::table('locations')->insertGetId(['name' => 'QStore'.uniqid(), 'type' => 'store', 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
+    $shop = DB::table('locations')->insertGetId(['name' => 'QShop'.uniqid(), 'type' => 'shop', 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
+    $cat = DB::table('categories')->insertGetId(['name' => 'QCat'.uniqid(), 'created_at' => $now, 'updated_at' => $now]);
+    $product = DB::table('products')->insertGetId([
+        'category_id' => $cat, 'name' => 'QProd '.uniqid(), 'measure' => $measure,
+        'wholesale_price' => 8000, 'retail_price' => 12000, 'created_at' => $now, 'updated_at' => $now,
+    ]);
+
+    app('auth')->forgetGuards();
+    $admin = User::factory()->admin()->create();
+    $seller = User::factory()->seller()->create(['location_id' => $shop]);
+    Sanctum::actingAs($admin);
+
+    foreach ([$store, $shop] as $location) {
+        DB::table('stock_movements')->insert([
+            'product_id' => $product, 'location_id' => $location, 'movement_type' => 'purchase', 'quantity' => '50',
+            'reference_type' => 'test', 'reference_id' => 1, 'unit_cost' => 500, 'performed_by' => $admin->id, 'created_at' => $now,
+        ]);
+    }
+
+    DB::statement("SELECT set_config('app.role', 'admin', false)");
+    $provider = DB::table('providers')->insertGetId(['name' => 'QProvider', 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
+    $service = DB::table('saloon_services')->insertGetId(['name' => 'QService', 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
+    DB::unprepared('RESET app.role');
+
+    return compact('store', 'shop', 'product', 'admin', 'seller', 'provider', 'service');
+}
+
+/** A whole-quantity purchase of the product, so there is a line to edit or correct. */
+function qtyPurchaseLine($test, array $f): array
+{
+    $response = $test->postJson('/api/v1/purchases', [
+        'location_id' => $f['shop'], 'purchase_date' => today()->toDateString(),
+        'items' => [['product_id' => $f['product'], 'quantity' => 5, 'unit_cost' => 500]],
+    ])->assertCreated();
+    $purchaseId = $response->json('data.id');
+
+    DB::statement("SELECT set_config('app.role', 'admin', false)");
+    $line = DB::table('purchase_items')->where('purchase_id', $purchaseId)->value('id');
+    DB::unprepared('RESET app.role');
+
+    return [$purchaseId, $line];
+}
+
+/** @return array{0: int, 1: int} distribution id, item id */
+function qtyDistributionItem(array $f): array
+{
+    $now = now();
+    DB::statement("SELECT set_config('app.role', 'admin', false)");
+    $distribution = DB::table('distributions')->insertGetId([
+        'from_location_id' => $f['store'], 'to_location_id' => $f['shop'], 'distributed_by' => $f['admin']->id,
+        'status' => 'pending', 'distributed_at' => $now, 'created_at' => $now, 'updated_at' => $now,
+    ]);
+
+    $item = DB::table('distribution_items')->insertGetId([
+        'distribution_id' => $distribution, 'product_id' => $f['product'], 'quantity_sent' => 1,
+        'created_at' => $now, 'updated_at' => $now,
+    ]);
+    DB::unprepared('RESET app.role');
+
+    return [$distribution, $item];
+}
+
+/** Sends $qty to the named endpoint and returns the response. */
+function qtyCall($test, string $endpoint, array $f, string $qty)
+{
+    switch ($endpoint) {
+        case 'create purchase':
+            return $test->postJson('/api/v1/purchases', [
+                'location_id' => $f['shop'], 'purchase_date' => today()->toDateString(),
+                'items' => [['product_id' => $f['product'], 'quantity' => $qty, 'unit_cost' => 500]],
+            ]);
+        case 'add purchase line':
+            [$purchase] = qtyPurchaseLine($test, $f);
+
+            return $test->postJson("/api/v1/purchases/{$purchase}/items", [
+                'product_id' => $f['product'], 'quantity' => $qty, 'unit_cost' => 500, 'reason' => 'test',
+            ]);
+        case 'edit purchase line':
+            [$purchase, $line] = qtyPurchaseLine($test, $f);
+
+            return $test->patchJson("/api/v1/purchases/{$purchase}/items/{$line}", ['quantity' => $qty, 'reason' => 'test']);
+        case 'purchase correction allocations':
+            [$purchase, $line] = qtyPurchaseLine($test, $f);
+
+            return $test->deleteJson("/api/v1/purchases/{$purchase}/items/{$line}", [
+                'reason' => 'test', 'allocations' => [['location_id' => $f['shop'], 'quantity' => $qty]],
+            ]);
+        case 'create distribution':
+            return $test->postJson('/api/v1/distributions', [
+                'from_location_id' => $f['store'], 'to_location_id' => $f['shop'], 'distributed_at' => now()->toIso8601String(),
+                'items' => [['product_id' => $f['product'], 'quantity_sent' => $qty]],
+            ]);
+        case 'confirm distribution':
+            [$distribution, $item] = qtyDistributionItem($f);
+            Sanctum::actingAs($f['seller']);
+            DB::statement("SELECT set_config('app.role', 'seller', false)");
+            DB::statement("SELECT set_config('app.location_ids', '".json_encode([$f['shop']])."', false)");
+            try {
+                return $test->postJson("/api/v1/distributions/{$distribution}/confirm", [
+                    'items' => [['distribution_item_id' => $item, 'quantity_received' => $qty]],
+                ]);
+            } finally {
+                DB::unprepared('RESET app.role');
+                DB::unprepared('RESET app.location_ids');
+            }
+        case 'stock adjust':
+            return $test->postJson('/api/v1/stock/adjust', [
+                'product_id' => $f['product'], 'location_id' => $f['shop'], 'new_quantity' => $qty,
+            ]);
+        case 'sale':
+            return $test->postJson('/api/v1/sales', [
+                'payment_method' => 'nmb', 'sale_date' => today()->toDateString(), 'location_id' => $f['shop'],
+                'items' => [['product_id' => $f['product'], 'quantity' => $qty]],
+            ]);
+        case 'saloon sale':
+            return $test->postJson('/api/v1/saloon-sales', [
+                'location_id' => $f['shop'], 'provider_id' => $f['provider'], 'saloon_service_id' => $f['service'],
+                'product_id' => $f['product'], 'product_quantity' => $qty, 'amount' => 15000, 'sale_date' => today()->toDateString(),
+            ]);
+    }
+    throw new InvalidArgumentException($endpoint);
+}
+
+it('refuses 1.5 of a piece product on every endpoint', function (string $endpoint) {
+    $f = qtyFixtures('piece');
+
+    $response = qtyCall($this, $endpoint, $f, '1.5');
+
+    $response->assertStatus(422)->assertJsonValidationErrors(QTY_FIELD[$endpoint]);
+    expect($response->json('errors')[QTY_FIELD[$endpoint]][0])->toContain('whole numbers only');
+})->with(QTY_ENDPOINTS);
+
+it('accepts 0.125 of a kg product on every endpoint', function (string $endpoint) {
+    if (isset(QTY_ACCEPT_BLOCKED_BY[$endpoint])) {
+        $this->markTestSkipped(QTY_ACCEPT_BLOCKED_BY[$endpoint]);
+    }
+    $f = qtyFixtures('kg');
+
+    expect(qtyCall($this, $endpoint, $f, '0.125')->status())->toBeIn([200, 201]);
+})->with(QTY_ENDPOINTS);

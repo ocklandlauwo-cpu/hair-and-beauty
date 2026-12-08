@@ -3,9 +3,11 @@
 namespace App\Http\Requests\Api\V1\Concerns;
 
 use App\Models\Product;
+use App\Rules\Quantity;
 use App\Support\Subscription\Entitlements;
 use Closure;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /** Rules for products.measure and the wholesale threshold that depends on it. */
 trait ValidatesProductMeasure
@@ -35,20 +37,24 @@ trait ValidatesProductMeasure
     {
         return [
             'nullable', 'numeric', 'gt:0',
-            function (string $attribute, mixed $value, Closure $fail): void {
-                if ($value === null || ! is_numeric($value)) {
-                    return;
-                }
-                if (round((float) $value, 3) != (float) $value) {
-                    $fail('The wholesale threshold may have at most 3 decimals.');
-
-                    return;
-                }
-                $measure = $this->input('measure') ?? $this->boundProduct()?->measure ?? 'piece';
-                if ($measure === 'piece' && floor((float) $value) != (float) $value) {
-                    $fail('The wholesale threshold must be a whole number for products sold by the piece.');
-                }
-            },
+            new Quantity(fn () => $this->input('measure') ?? $this->boundProduct()?->measure ?? 'piece'),
         ];
+    }
+
+    /**
+     * Switching to piece while the STORED threshold has decimals (and no threshold is sent
+     * along) would leave a piece product with a fractional threshold.
+     */
+    protected function refuseFractionalStoredThreshold(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $product = $this->boundProduct();
+            if ($product === null || $this->input('measure') !== 'piece' || $this->exists('wholesale_threshold')) {
+                return;
+            }
+            if ($product->wholesale_threshold !== null && ! Quantity::isWhole($product->wholesale_threshold)) {
+                $validator->errors()->add('wholesale_threshold', 'Pieces need a whole wholesale threshold.');
+            }
+        });
     }
 }
