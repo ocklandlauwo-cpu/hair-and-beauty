@@ -151,6 +151,12 @@ final class Entitlements
         return $totals;
     }
 
+    /** The business's plan, or the cheapest active plan when it has none; null only when no active plan exists. */
+    public function plan(): ?Plan
+    {
+        return $this->plan;
+    }
+
     /** @return string[] in Plan::FEATURES order; empty only when there is no active plan at all */
     public function features(): array
     {
