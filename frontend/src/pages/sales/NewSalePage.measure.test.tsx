@@ -33,6 +33,14 @@ describe('computeItem with measured quantities', () => {
     expect(computeItem(p('3000'), 0.125, true).lineTotal).toBe(375)
     expect(computeItem(p('333.33'), 0.333, true).lineTotal).toBe(111)
   })
+
+  it('rounds exact half-cent ties up, like the server', () => {
+    const p = (price: string) => ({ ...kgProduct, retail_price: price, wholesale_threshold: '1000' }) as Product
+    expect(computeItem(p('5'), 0.435, true).lineTotal).toBe(2.18)
+    expect(computeItem(p('4.35'), 0.5, true).lineTotal).toBe(2.18)
+    expect(computeItem(p('16.74'), 0.25, true).lineTotal).toBe(4.19)
+    expect(computeItem(p('100000000'), 999.999, true).lineTotal).toBe(99999900000)
+  })
 })
 
 describe('NewSalePage by measure', () => {

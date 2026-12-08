@@ -31,7 +31,12 @@ interface LineItem {
 }
 
 /** Money rounded half-up to 2 decimals, matching the server's line totals. */
-const lineAmount = (price: number, qty: number) => Math.round((price * qty + Number.EPSILON) * 100) / 100
+// Done in integers (cents x thousandths) so exact ties round up; BigInt because price (1e10 cents) x qty (1e12) exceeds 2^53.
+const lineAmount = (price: number, qty: number) => {
+  if (!(price > 0) || !(qty > 0)) return 0
+  const c = BigInt(Math.round(price * 100)) * BigInt(Math.round(qty * 1000))
+  return Number((c + 500n) / 1000n) / 100
+}
 
 /** Line pricing: wholesale at the threshold only with the wholesale_tier module (the server uses retail otherwise). */
 export function computeItem(product: Product, quantity: number, wholesaleTier = true): LineItem {
@@ -133,15 +138,16 @@ export default function NewSalePage() {
   })
 
   const addProduct = (p: Product) => { setItems(prev => [...prev, computeItem(p, 1, wholesaleTier)]); setProductSearch('') }
-  /** Typing: updates the line live; the stock prompt waits until the value is committed (blur, portion tap or submit). */
-  const updateQty = (idx: number, text: string) => setItems(prev => prev.map((i, j) => {
-    if (j !== idx) return i
+  /** The line re-priced for a quantity text, keeping the confirmed/committed bookkeeping. */
+  const withQty = (i: LineItem, text: string): LineItem => {
     const qty = parseQty(text)
-    const next = i.priceOverridden
+    const priced = i.priceOverridden
       ? { ...i, quantity: qty, lineTotal: lineAmount(i.unitPrice, qty) }
       : { ...computeItem(i.product, qty, wholesaleTier), confirmedQty: i.confirmedQty, committedText: i.committedText }
-    return { ...next, qtyText: text }
-  }))
+    return { ...priced, qtyText: text }
+  }
+  /** Typing: updates the line live; the stock prompt waits until the value is committed (blur, portion tap or submit). */
+  const updateQty = (idx: number, text: string) => setItems(prev => prev.map((i, j) => j === idx ? withQty(i, text) : i))
   const overStock = (item: LineItem): number | null => {
     if (item.product.measure === 'piece' || !isValidQty(item.qtyText, item.product.measure)) return null
     const stock = stockAtLocation?.get(item.product.id)
@@ -161,15 +167,7 @@ export default function NewSalePage() {
     return false
   }
   const setPortion = (idx: number, value: number) => {
-    const text = String(value)
-    const next = items.map((i, j) => {
-      if (j !== idx) return i
-      const qty = parseQty(text)
-      const priced = i.priceOverridden
-        ? { ...i, quantity: qty, lineTotal: lineAmount(i.unitPrice, qty) }
-        : { ...computeItem(i.product, qty, wholesaleTier), confirmedQty: i.confirmedQty, committedText: i.committedText }
-      return { ...priced, qtyText: text }
-    })
+    const next = items.map((i, j) => j === idx ? withQty(i, String(value)) : i)
     setItems(next)
     commitQty(idx, next)
   }
@@ -182,14 +180,7 @@ export default function NewSalePage() {
   const cancelStockPrompt = () => {
     if (!stockPrompt) return
     const { idx } = stockPrompt
-    setItems(prev => prev.map((i, j) => {
-      if (j !== idx) return i
-      const qty = parseQty(i.committedText)
-      const restored = i.priceOverridden
-        ? { ...i, quantity: qty, lineTotal: lineAmount(i.unitPrice, qty) }
-        : { ...computeItem(i.product, qty, wholesaleTier), confirmedQty: i.confirmedQty }
-      return { ...restored, qtyText: i.committedText, committedText: i.committedText }
-    }))
+    setItems(prev => prev.map((i, j) => j === idx ? withQty(i, i.committedText) : i))
     setStockPrompt(null)
   }
   const updatePrice = (idx: number, price: number) => setItems(prev => prev.map((i, j) => {
