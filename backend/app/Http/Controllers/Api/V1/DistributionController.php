@@ -8,6 +8,7 @@ use App\Models\Distribution;
 use App\Models\DistributionItem;
 use App\Models\Location;
 use App\Models\StockMovement;
+use App\Rules\Quantity;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -112,7 +113,7 @@ class DistributionController extends Controller
 
             foreach ($productRows as $r) {
                 $avgDaily = (float) $r->avg_daily_sales;
-                $stock = (int) $r->current_stock;
+                $stock = (float) $r->current_stock;
                 $daysOfCover = $avgDaily > 0 ? $stock / $avgDaily : null;
 
                 if ($avgDaily > 0 && $daysOfCover <= 15) {
@@ -138,7 +139,8 @@ class DistributionController extends Controller
             $targetDest = (float) $dest->avg_daily_sales * 30;
             $shortfallDest = $targetDest - (float) $dest->current_stock;
 
-            $qty = (int) round(max(min($excessSrc, $shortfallDest), 0));
+            // Whole numbers, rounded up; the 6-decimal round first drops float noise (9.0000001 must not become 10).
+            $qty = (int) ceil(round(max(min($excessSrc, $shortfallDest), 0), 6));
 
             if ($qty > 0) {
                 $suggestions[] = [
@@ -177,13 +179,14 @@ class DistributionController extends Controller
 
         if (isset($validated['from_location_id'])) {
             foreach ($validated['items'] as $item) {
-                $currentStock = (int) (DB::table('v_current_stock')
+                $currentStock = Quantity::normalize(DB::table('v_current_stock')
                     ->where('product_id', $item['product_id'])
                     ->where('location_id', $fromLocationId)
-                    ->value('current_stock') ?? 0);
+                    ->value('current_stock') ?? '0');
+                $requested = Quantity::normalize($item['quantity_sent']);
 
-                if ($item['quantity_sent'] > $currentStock) {
-                    abort(422, "Insufficient stock for product #{$item['product_id']}: have {$currentStock}, requested {$item['quantity_sent']}.");
+                if (bccomp($requested, $currentStock, 3) > 0) {
+                    abort(422, "Insufficient stock for product #{$item['product_id']}: have ".Quantity::display($currentStock).', requested '.Quantity::display($requested).'.');
                 }
             }
         }
@@ -199,18 +202,20 @@ class DistributionController extends Controller
             ]);
 
             foreach ($validated['items'] as $item) {
+                $sent = Quantity::normalize($item['quantity_sent']);
+
                 DistributionItem::create([
                     'distribution_id' => $distribution->id,
                     'product_id' => $item['product_id'],
                     'batch_id' => $item['batch_id'] ?? null,
-                    'quantity_sent' => $item['quantity_sent'],
+                    'quantity_sent' => $sent,
                 ]);
 
                 StockMovement::create([
                     'product_id' => $item['product_id'],
                     'location_id' => $fromLocationId,
                     'movement_type' => 'distribution_out',
-                    'quantity' => -$item['quantity_sent'],
+                    'quantity' => bcmul($sent, '-1', 3),
                     'reference_type' => 'distribution',
                     'reference_id' => $distribution->id,
                     'batch_id' => $item['batch_id'] ?? null,

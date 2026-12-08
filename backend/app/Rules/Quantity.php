@@ -66,6 +66,12 @@ final class Quantity implements ValidationRule
         return bcadd(self::decimalText($value) ?? '0', '0', 3);
     }
 
+    /** A quantity for a message: "2.500" -> "2.5", "5.000" -> "5". */
+    public static function display(string $quantity): string
+    {
+        return str_contains($quantity, '.') ? rtrim(rtrim($quantity, '0'), '.') : $quantity;
+    }
+
     /** The value as plain decimal text ("-12.50"), or null when it is not a plain number. */
     private static function decimalText(mixed $value): ?string
     {

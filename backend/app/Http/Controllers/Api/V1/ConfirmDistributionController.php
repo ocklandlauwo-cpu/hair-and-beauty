@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ConfirmDistributionRequest;
 use App\Models\Distribution;
 use App\Models\StockMovement;
+use App\Rules\Quantity;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -20,7 +21,7 @@ class ConfirmDistributionController extends Controller
 
         DB::transaction(function () use ($distribution, $itemsData, $user) {
             foreach ($distribution->items as $distItem) {
-                $received = $itemsData->get($distItem->id)['quantity_received'] ?? $distItem->quantity_sent;
+                $received = Quantity::normalize($itemsData->get($distItem->id)['quantity_received'] ?? $distItem->quantity_sent);
 
                 $distItem->update(['quantity_received' => $received]);
 
@@ -38,7 +39,7 @@ class ConfirmDistributionController extends Controller
             }
 
             $freshItems = $distribution->items()->get();
-            $hasDiscrepancy = $freshItems->some(fn ($i) => $i->quantity_received !== $i->quantity_sent);
+            $hasDiscrepancy = $freshItems->some(fn ($i) => bccomp((string) $i->quantity_received, (string) $i->quantity_sent, 3) !== 0);
 
             $distribution->update([
                 'status' => $hasDiscrepancy ? 'discrepancy' : 'confirmed',

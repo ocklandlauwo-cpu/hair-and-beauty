@@ -27,7 +27,7 @@ class FastestProductsController extends Controller
             WITH sold AS (
                 SELECT
                     si.product_id,
-                    SUM(si.quantity)::integer               AS units_sold,
+                    SUM(si.quantity)                        AS units_sold,
                     SUM(si.quantity * si.unit_price)         AS revenue,
                     MIN(s.sale_date)::date                   AS first_sale_in_period
                 FROM sales s
@@ -37,7 +37,7 @@ class FastestProductsController extends Controller
                 GROUP BY si.product_id
             ),
             stock_totals AS (
-                SELECT product_id, SUM(current_stock)::integer AS total_stock
+                SELECT product_id, SUM(current_stock) AS total_stock
                 FROM v_current_stock
                 GROUP BY product_id
             )

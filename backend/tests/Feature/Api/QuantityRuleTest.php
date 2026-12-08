@@ -17,13 +17,6 @@ const QTY_ENDPOINTS = [
     'create distribution', 'confirm distribution', 'stock adjust', 'sale', 'saloon sale',
 ];
 
-/** Endpoints whose controller/service still fails or truncates decimals: the accept row waits for that task (remove its entry there). */
-const QTY_ACCEPT_BLOCKED_BY = [
-    'create distribution' => 'Task 6',
-    'confirm distribution' => 'Task 6',
-    'stock adjust' => 'Task 6',
-];
-
 /** Field the 422 must name for each endpoint. */
 const QTY_FIELD = [
     'create purchase' => 'items.0.quantity',
@@ -212,9 +205,6 @@ it('refuses 1.5 of a piece product on every endpoint', function (string $endpoin
 })->with(QTY_ENDPOINTS);
 
 it('accepts 0.125 of a kg product on every endpoint', function (string $endpoint) {
-    if (isset(QTY_ACCEPT_BLOCKED_BY[$endpoint])) {
-        $this->markTestSkipped(QTY_ACCEPT_BLOCKED_BY[$endpoint]);
-    }
     $f = qtyFixtures('kg');
 
     $response = qtyCall($this, $endpoint, $f, '0.125');
@@ -242,6 +232,21 @@ it('accepts 0.125 of a kg product on every endpoint', function (string $endpoint
     if (in_array($endpoint, ['purchase correction allocations', 'delete purchase allocations'], true)) {
         expect((string) $correction($f['shop']))->toBe('-0.125')
             ->and((string) $correction($f['store']))->toBe('-4.875');
+    }
+    if ($endpoint === 'create distribution') {
+        $id = $response->json('data.id');
+        expect(DB::table('distribution_items')->where('distribution_id', $id)->value('quantity_sent'))->toBe('0.125')
+            ->and(DB::table('stock_movements')->where('reference_type', 'distribution')->where('reference_id', $id)->value('quantity'))->toBe('-0.125');
+    }
+    if ($endpoint === 'confirm distribution') {
+        $id = $response->json('data.id');
+        expect(DB::table('distribution_items')->where('distribution_id', $id)->value('quantity_received'))->toBe('0.125')
+            ->and(DB::table('stock_movements')->where('reference_type', 'distribution')->where('reference_id', $id)->where('movement_type', 'distribution_in')->value('quantity'))->toBe('0.125');
+    }
+    if ($endpoint === 'stock adjust') {
+        // The shop held 50; the adjustment to 0.125 is the exact delta.
+        expect(DB::table('stock_movements')->where('movement_type', 'adjustment')->where('location_id', $f['shop'])->value('quantity'))->toBe('-49.875')
+            ->and((string) DB::table('v_current_stock')->where('product_id', $f['product'])->where('location_id', $f['shop'])->value('current_stock'))->toBe('0.125');
     }
     if ($endpoint === 'sale') {
         $id = $response->json('data.id');

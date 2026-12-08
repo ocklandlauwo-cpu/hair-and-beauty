@@ -17,12 +17,12 @@ class RevertDistributionController extends Controller
 
         DB::transaction(function () use ($distribution, $request) {
             foreach ($distribution->items as $item) {
-                if ($item->quantity_received !== null && $item->quantity_received > 0) {
+                if ($item->quantity_received !== null && bccomp((string) $item->quantity_received, '0', 3) > 0) {
                     StockMovement::create([
                         'product_id'     => $item->product_id,
                         'location_id'    => $distribution->to_location_id,
                         'movement_type'  => 'distribution_revert',
-                        'quantity'       => -$item->quantity_received,
+                        'quantity'       => bcmul((string) $item->quantity_received, '-1', 3),
                         'reference_type' => 'distribution',
                         'reference_id'   => $distribution->id,
                         'batch_id'       => $item->batch_id ?? null,

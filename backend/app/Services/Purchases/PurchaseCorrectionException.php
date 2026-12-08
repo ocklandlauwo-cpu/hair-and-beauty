@@ -2,6 +2,7 @@
 
 namespace App\Services\Purchases;
 
+use App\Rules\Quantity;
 use Illuminate\Http\JsonResponse;
 use RuntimeException;
 
@@ -25,7 +26,7 @@ class PurchaseCorrectionException extends RuntimeException
             $extra['product_id'] = $productId;
         }
 
-        return new self('insufficient_stock_for_correction', 'Only '.PurchaseCorrection::display($removable).' of the '.PurchaseCorrection::display($required).' units are still in stock; the rest has been sold.', $extra);
+        return new self('insufficient_stock_for_correction', 'Only '.Quantity::display($removable).' of the '.Quantity::display($required).' units are still in stock; the rest has been sold.', $extra);
     }
 
     public static function allocationMismatch(string $message, array $details): self

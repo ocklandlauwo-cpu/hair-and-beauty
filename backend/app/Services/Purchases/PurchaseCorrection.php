@@ -51,12 +51,6 @@ class PurchaseCorrection
         return $this->availabilityFor($store, $item->product_id, Quantity::normalize($remove));
     }
 
-    /** A quantity for a message: "2.500" -> "2.5", "5.000" -> "5". */
-    public static function display(string $quantity): string
-    {
-        return str_contains($quantity, '.') ? rtrim(rtrim($quantity, '0'), '.') : $quantity;
-    }
-
     public function editLine(PurchaseItem $item, ?string $quantity, ?string $unitCost, string $reason, array $allocations, User $user): PurchaseItem
     {
         return DB::transaction(function () use ($item, $quantity, $unitCost, $reason, $allocations, $user) {
@@ -365,7 +359,7 @@ class PurchaseCorrection
             throw PurchaseCorrectionException::allocationMismatch(
                 bccomp($remainder, '0', 3) === 0
                     ? 'The store holds enough stock; no shop allocations are needed.'
-                    : 'The store holds '.self::display($fromStore).' of the '.self::display($remove).' units; the shop allocations must add up to '.self::display($remainder).'.',
+                    : 'The store holds '.Quantity::display($fromStore).' of the '.Quantity::display($remove).' units; the shop allocations must add up to '.Quantity::display($remainder).'.',
                 ['product_id' => $productId, 'reason' => 'total_mismatch', 'required' => $remainder, 'allocated' => $allocated],
             );
         }

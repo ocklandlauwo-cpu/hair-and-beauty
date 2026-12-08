@@ -99,8 +99,8 @@ class PurchaseController extends Controller
                 p.latest_cost                                                              AS latest_cost,
                 ROUND(COALESCE(bs.avg_daily, 0), 2)                                        AS avg_daily_sales,
                 COALESCE(st.current_stock, 0)                                              AS current_stock,
-                ROUND(COALESCE(bs.avg_daily, 0) * 30 * ?)::integer                         AS projected_need,
-                GREATEST(ROUND(COALESCE(bs.avg_daily, 0) * 30 * ?)::integer - COALESCE(st.current_stock, 0), 0) AS suggested_purchase_qty
+                CEIL(ROUND(COALESCE(bs.avg_daily, 0) * 30 * ?, 6))::integer                AS projected_need,
+                CEIL(GREATEST(CEIL(ROUND(COALESCE(bs.avg_daily, 0) * 30 * ?, 6)) - COALESCE(st.current_stock, 0), 0))::integer AS suggested_purchase_qty
             FROM products p
             LEFT JOIN categories cat ON cat.id = p.category_id
             LEFT JOIN blended_sales bs ON bs.product_id = p.id

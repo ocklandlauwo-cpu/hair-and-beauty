@@ -105,7 +105,7 @@ class StockController extends Controller
                 GROUP BY si.product_id
             ),
             stock_totals AS (
-                SELECT product_id, SUM(current_stock)::integer AS total_stock
+                SELECT product_id, SUM(current_stock) AS total_stock
                 FROM v_current_stock
                 WHERE current_stock > 0
                 GROUP BY product_id
@@ -142,15 +142,15 @@ class StockController extends Controller
             'notes'        => ['nullable', 'string', 'max:255'],
         ]);
 
-        $current = (int) DB::table('v_current_stock')
+        $current = Quantity::normalize(DB::table('v_current_stock')
             ->where('product_id', $data['product_id'])
             ->where('location_id', $data['location_id'])
-            ->value('current_stock') ?? 0;
+            ->value('current_stock') ?? '0');
+        $new = Quantity::normalize($data['new_quantity']);
+        $delta = bcsub($new, $current, 3);
 
-        $delta = $data['new_quantity'] - $current;
-
-        if ($delta === 0) {
-            return response()->json(['message' => 'No change — quantity is already ' . $current]);
+        if (bccomp($delta, '0', 3) === 0) {
+            return response()->json(['message' => 'No change — quantity is already ' . Quantity::display($current)]);
         }
 
         StockMovement::create([
@@ -164,6 +164,6 @@ class StockController extends Controller
             'notes'         => $data['notes'] ?? null,
         ]);
 
-        return response()->json(['message' => 'Stock adjusted', 'new_quantity' => $data['new_quantity']]);
+        return response()->json(['message' => 'Stock adjusted', 'new_quantity' => $new]);
     }
 }
