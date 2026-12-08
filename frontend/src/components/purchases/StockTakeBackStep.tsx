@@ -1,5 +1,6 @@
 import type { Availability } from '@/api/purchases'
 import { insufficientMessage, takeBackStatus, type TakeBackValue } from './corrections'
+import { parseQty } from '@/lib/quantity'
 
 /**
  * Where removed stock comes from: the store first (automatic, up to its stock), then the shops the
@@ -24,7 +25,7 @@ export default function StockTakeBackStep({
       <section className="space-y-2">
         {title && <h3 className="text-sm font-semibold text-gray-900">{title}</h3>}
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          {insufficientMessage(a.removable, a.required)}
+          {insufficientMessage(parseQty(a.removable), parseQty(a.required))}
         </p>
       </section>
     )
@@ -71,7 +72,7 @@ export default function StockTakeBackStep({
                   aria-label={`Take from ${s.name}`}
                   value={value[s.location_id] ? value[s.location_id] : ''}
                   placeholder="0"
-                  onChange={(e) => set(s.location_id, s.stock, e.target.value)}
+                  onChange={(e) => set(s.location_id, parseQty(s.stock), e.target.value)}
                   className="h-9 w-20 rounded-lg border border-warm-200 px-2 text-right text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
                 />
               </td>

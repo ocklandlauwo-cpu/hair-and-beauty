@@ -7,6 +7,14 @@ import { useEntitlements } from '@/hooks/useEntitlements'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useBusinessBrand, DEFAULT_WHOLESALE_THRESHOLD } from '@/hooks/useBusinessBrand'
 import { apiErrorMessage } from '@/lib/utils'
+import { measureSuffix, qtyInputProps, type Measure } from '@/lib/quantity'
+
+const MEASURE_OPTIONS: Array<{ value: Measure; label: string }> = [
+  { value: 'piece', label: 'Piece' },
+  { value: 'kg', label: 'Kilogram (kg)' },
+  { value: 'litre', label: 'Litre (L)' },
+  { value: 'metre', label: 'Metre (m)' },
+]
 
 export default function ProductFormPage() {
   const { id } = useParams<{ id?: string }>()
@@ -14,7 +22,10 @@ export default function ProductFormPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   // Without the wholesale_tier module every sale is at retail: the wholesale fields are hidden.
-  const wholesaleTier = useEntitlements().hasModule('wholesale_tier')
+  const entitlements = useEntitlements()
+  const wholesaleTier = entitlements.hasModule('wholesale_tier')
+  // Products sold by measure (kg, litre, metre) need the module; without it every product is a piece.
+  const measuredProducts = entitlements.hasModule('measured_products')
   // Prices (and the threshold) need products.set_prices: a create without it is always refused,
   // an edit without it leaves the price fields out.
   const canSetPrices = usePermissions().can('products.set_prices')
@@ -33,6 +44,10 @@ export default function ProductFormPage() {
   const [wholesalePrice, setWholesalePrice] = useState('')
   const [retailPrice, setRetailPrice] = useState('')
   const [isActive, setIsActive] = useState(true)
+  const [measure, setMeasure] = useState<Measure>('piece')
+  // The payload held back while the measure-change confirmation is open.
+  const thresholdInput = qtyInputProps(measuredProducts ? measure : 'piece')
+  const [pendingPayload, setPendingPayload] = useState<ProductPayload | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const { data: categories } = useQuery({
@@ -56,6 +71,7 @@ export default function ProductFormPage() {
       setWholesalePrice(existing.wholesale_price)
       setRetailPrice(existing.retail_price)
       setIsActive(existing.is_active)
+      setMeasure(existing.measure ?? 'piece')
     }
   }, [existing])
 
@@ -71,13 +87,22 @@ export default function ProductFormPage() {
     onError: (err) => setError(apiErrorMessage(err, 'Failed to save product. Check all fields.')),
   })
 
+  // Switching piece -> measure is allowed, but old quantities are then re-read in the new unit.
+  const submit = (payload: ProductPayload) => {
+    if (isEdit && existing && measuredProducts && measure !== existing.measure && existing.has_stock_history) {
+      setPendingPayload(payload)
+      return
+    }
+    mutation.mutate(payload)
+  }
+
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!categoryId) { setError('Select a category.'); return }
     if (!canSetPrices) {
       if (!isEdit) { setError('Your role cannot set product prices, so it cannot add products.'); return }
       setError(null)
-      mutation.mutate({ category_id: Number(categoryId), name, sku: sku || undefined, unit: unit || undefined, is_active: isActive })
+      submit({ category_id: Number(categoryId), name, sku: sku || undefined, unit: unit || undefined, measure: measuredProducts ? measure : undefined, is_active: isActive })
       return
     }
     const retail = Number(retailPrice)
@@ -86,11 +111,12 @@ export default function ProductFormPage() {
     if (isNaN(wholesale) || wholesale < 0) { setError('Enter a valid wholesale price.'); return }
     if (isNaN(retail) || retail < 0) { setError('Enter a valid retail price.'); return }
     setError(null)
-    mutation.mutate({
+    submit({
       category_id: Number(categoryId),
       name,
       sku: sku || undefined,
       unit: unit || undefined,
+      measure: measuredProducts ? measure : undefined,
       // Without the wholesale module a new product takes the business default on the server.
       wholesale_threshold: wholesaleTier || isEdit ? (Number(wholesaleThreshold) || defaultThreshold) : undefined,
       wholesale_price: wholesale,
@@ -161,6 +187,33 @@ export default function ProductFormPage() {
         </div>
       </div>
 
+      {measuredProducts && (
+        <div>
+          <label htmlFor="pf-measure" className="block text-sm font-medium text-gray-700">Sold by</label>
+          <select
+            id="pf-measure"
+            value={measure}
+            onChange={e => setMeasure(e.target.value as Measure)}
+            className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
+          >
+            {MEASURE_OPTIONS.map(o => (
+              <option
+                key={o.value}
+                value={o.value}
+                disabled={o.value === 'piece' && existing?.measure !== 'piece' && !!existing?.has_fractional_history}
+              >
+                {o.label}
+              </option>
+            ))}
+          </select>
+          {existing?.measure !== 'piece' && existing?.has_fractional_history && (
+            <p className="mt-1 text-xs text-gray-500">
+              Piece is unavailable: this product has fractional quantities on record.
+            </p>
+          )}
+        </div>
+      )}
+
       {!canSetPrices && (
         <p className="rounded-md bg-warm-50 px-3 py-2 text-xs text-gray-600">
           {isEdit ? 'Your role cannot change prices; they stay as they are.' : 'Your role cannot set prices, so it cannot add products.'}
@@ -205,7 +258,8 @@ export default function ProductFormPage() {
             id="pf-threshold"
             disabled={!canSetPrices}
             type="number"
-            min="1"
+            step={thresholdInput.step}
+            min={thresholdInput.min}
             value={wholesaleThreshold}
             onChange={e => { setThresholdTouched(true); setWholesaleThreshold(e.target.value) }}
             className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
@@ -244,6 +298,38 @@ export default function ProductFormPage() {
           {mutation.isPending ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Product'}
         </button>
       </div>
+
+      {pendingPayload && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Change how this product is sold"
+        >
+          <div className="w-full max-w-sm space-y-4 rounded-lg bg-white p-6 shadow-lg">
+            <h2 className="text-sm font-semibold text-gray-900">Change how this product is sold?</h2>
+            <p className="text-sm text-gray-600">
+              Existing quantities of this product will be read as {measure === 'piece' ? 'pieces' : measureSuffix(measure)}.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setPendingPayload(null)}
+                className="h-10 flex-1 rounded-md border border-gray-200 text-sm hover:bg-gray-50"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={() => { mutation.mutate(pendingPayload); setPendingPayload(null) }}
+                className="h-10 flex-1 rounded-md bg-primary-600 text-sm font-medium text-white hover:bg-primary-700"
+              >
+                Confirm change
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </form>
   )
 }

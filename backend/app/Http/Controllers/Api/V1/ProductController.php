@@ -66,7 +66,11 @@ class ProductController extends Controller
     {
         return response()->json(['data' => array_merge(
             $product->only(self::FIELDS),
-            ['category_name' => $product->category?->name]
+            [
+                'category_name' => $product->category?->name,
+                'has_stock_history' => DB::table('stock_movements')->where('product_id', $product->id)->exists(),
+                'has_fractional_history' => $product->hasFractionalHistory(),
+            ]
         )]);
     }
 

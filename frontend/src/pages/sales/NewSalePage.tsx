@@ -11,6 +11,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import { usePermissions } from '@/hooks/usePermissions'
 import { groupByType, LEGACY_PAYMENT_METHODS, paymentMethodsApi } from '@/api/paymentMethods'
+import { parseQty } from '@/lib/quantity'
 
 
 interface LineItem {
@@ -24,7 +25,7 @@ interface LineItem {
 
 /** Line pricing: wholesale at the threshold only with the wholesale_tier module (the server uses retail otherwise). */
 export function computeItem(product: Product, quantity: number, wholesaleTier = true): LineItem {
-  const isWholesale = wholesaleTier && quantity >= product.wholesale_threshold
+  const isWholesale = wholesaleTier && quantity >= parseQty(product.wholesale_threshold)
   const unitPrice = Number(isWholesale ? product.wholesale_price : product.retail_price)
   return { product, quantity, priceTier: isWholesale ? 'wholesale' : 'retail', unitPrice, lineTotal: unitPrice * quantity, priceOverridden: false }
 }
@@ -89,7 +90,7 @@ export default function NewSalePage() {
     if (!effectiveLocId || !stockData) return null
     const map = new Map<number, number>()
     for (const row of stockData) {
-      if (row.location_id === effectiveLocId) map.set(row.product_id, row.current_stock)
+      if (row.location_id === effectiveLocId) map.set(row.product_id, parseQty(row.current_stock))
     }
     return map
   }, [stockData, locationId, isAdmin, user?.location_id])

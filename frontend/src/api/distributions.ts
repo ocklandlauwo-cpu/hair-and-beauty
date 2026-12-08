@@ -1,4 +1,5 @@
 import api from '@/lib/axios'
+import type { Qty } from '@/lib/quantity'
 import type { PaginatedResponse, ApiResponse } from '@/types'
 
 export interface Distribution {
@@ -18,8 +19,8 @@ export interface DistributionItem {
   id: number
   product_id: number
   product_name: string
-  quantity_sent: number
-  quantity_received: number | null
+  quantity_sent: Qty
+  quantity_received: Qty | null
 }
 
 export interface DistributionDetail extends Distribution {
@@ -31,11 +32,11 @@ export interface CreateDistributionPayload {
   to_location_id: number
   distributed_at: string
   notes?: string
-  items: Array<{ product_id: number; quantity_sent: number }>
+  items: Array<{ product_id: number; quantity_sent: Qty }>
 }
 
 export interface ConfirmDistributionPayload {
-  items: Array<{ distribution_item_id: number; quantity_received: number }>
+  items: Array<{ distribution_item_id: number; quantity_received: Qty }>
 }
 
 export interface SuggestedMovement {
@@ -48,7 +49,7 @@ export interface SuggestedMovement {
   to_location_id: number
   to_location_name: string
   to_days_of_cover: number
-  suggested_qty: number
+  suggested_qty: Qty
 }
 
 export interface PendingDistribution {

@@ -6,6 +6,7 @@ import { salesApi, type Sale, type SaleDetail, type SalesAnalysisRow } from '@/a
 import { locationsApi } from '@/api/locations'
 import { usePermissions } from '@/hooks/usePermissions'
 import Badge from '@/components/ui/Badge'
+import { parseQty } from '@/lib/quantity'
 
 const today = new Date()
 const defaultDateFrom = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0]
@@ -44,7 +45,7 @@ function SaleItems({ id }: { id: number }) {
               {Number(item.unit_price).toLocaleString('en-US')}
             </td>
             <td className="px-4 py-2 text-right font-medium text-gray-800">
-              {(Number(item.unit_price) * item.quantity).toLocaleString('en-US')}
+              {(Number(item.unit_price) * parseQty(item.quantity)).toLocaleString('en-US')}
             </td>
             <td className="px-4 py-2">
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500 capitalize">
@@ -151,7 +152,7 @@ function SalesAnalysisTab() {
               {rows.map(row => (
                 <tr key={row.product_id}>
                   <td className="px-4 py-3 text-gray-800">{row.product_name}</td>
-                  <td className="px-4 py-3 text-right font-medium text-gray-800">{fmt(row.quantity_sold)}</td>
+                  <td className="px-4 py-3 text-right font-medium text-gray-800">{fmt(parseQty(row.quantity_sold))}</td>
                   <td className="px-4 py-3 text-gray-600">{row.shop}</td>
                 </tr>
               ))}

@@ -14,9 +14,9 @@ vi.mock('@/api/categories', () => ({
 vi.mock('@/api/products', () => ({
   productsApi: {
     list: () => new Promise(() => {}),
-    show: () => new Promise(() => {}),
+    show: vi.fn(() => new Promise(() => {})),
     create: vi.fn(() => Promise.resolve({ data: { data: {} } })),
-    update: vi.fn(),
+    update: vi.fn(() => Promise.resolve({ data: { data: {} } })),
   },
 }))
 
@@ -110,5 +110,85 @@ describe('ProductFormPage plan modules and limits', () => {
     expect(screen.getByLabelText(/wholesale price/i)).toBeDisabled()
     expect(screen.getByRole('button', { name: /create product/i })).toBeDisabled()
     expect(screen.getByText(/cannot set prices/)).toBeInTheDocument()
+  })
+})
+
+describe('ProductFormPage sold-by measure', () => {
+  beforeEach(() => { localStorage.clear(); vi.clearAllMocks() })
+
+  const product = (over: Record<string, unknown> = {}) => ({
+    id: 7, category_id: 3, name: 'Shampoo', sku: null, unit: '', measure: 'piece',
+    wholesale_threshold: '12.000', wholesale_price: '1000.00', retail_price: '1500.00',
+    latest_cost: '500.00', is_active: true, has_stock_history: false, has_fractional_history: false,
+    ...over,
+  })
+  const withModule = () => signIn('admin', makeEntitlements({
+    modules: ['customers', 'wholesale_tier', 'measured_products'],
+  }))
+  const loadProduct = (over: Record<string, unknown> = {}) =>
+    vi.mocked(productsApi.show).mockResolvedValue({ data: { data: product(over) } } as never)
+
+  it('hides "Sold by" without the measured_products module', () => {
+    signIn('admin', makeEntitlements())
+    renderForm('/products/new')
+    expect(screen.queryByLabelText(/sold by/i)).toBeNull()
+  })
+
+  it('shows "Sold by" with the module and sends the chosen measure on create', async () => {
+    withModule()
+    renderForm('/products/new')
+    const user = userEvent.setup()
+    expect(screen.getByLabelText(/sold by/i)).toHaveValue('piece')
+    await screen.findByRole('option', { name: 'Hair' })
+    await user.selectOptions(screen.getByLabelText(/category/i), '3')
+    await user.type(screen.getByLabelText(/^name$/i), 'Braids')
+    await user.selectOptions(screen.getByLabelText(/sold by/i), 'kg')
+    await user.type(screen.getByLabelText(/wholesale price/i), '1000')
+    await user.type(screen.getByLabelText(/retail price/i), '1500')
+    await user.click(screen.getByRole('button', { name: /create product/i }))
+    await vi.waitFor(() => expect(productsApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({ measure: 'kg' }),
+    ))
+  })
+
+  it('asks for confirmation before changing the measure of a product with stock history', async () => {
+    withModule()
+    loadProduct({ has_stock_history: true })
+    renderForm('/products/7/edit')
+    const user = userEvent.setup()
+    await vi.waitFor(() => expect(screen.getByLabelText(/^name$/i)).toHaveValue('Shampoo'))
+    await user.selectOptions(screen.getByLabelText(/sold by/i), 'kg')
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+
+    expect(await screen.findByText('Existing quantities of this product will be read as kg.')).toBeInTheDocument()
+    expect(productsApi.update).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: /confirm change/i }))
+    await vi.waitFor(() => expect(productsApi.update).toHaveBeenCalledWith(
+      7, expect.objectContaining({ measure: 'kg' }),
+    ))
+  })
+
+  it('does not ask for confirmation when the measure is unchanged or there is no stock history', async () => {
+    withModule()
+    loadProduct({ has_stock_history: false })
+    renderForm('/products/7/edit')
+    const user = userEvent.setup()
+    await vi.waitFor(() => expect(screen.getByLabelText(/^name$/i)).toHaveValue('Shampoo'))
+    await user.selectOptions(screen.getByLabelText(/sold by/i), 'litre')
+    await user.click(screen.getByRole('button', { name: /save changes/i }))
+    await vi.waitFor(() => expect(productsApi.update).toHaveBeenCalledWith(
+      7, expect.objectContaining({ measure: 'litre' }),
+    ))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('disables "Piece" with a note when the product has fractional history', async () => {
+    withModule()
+    loadProduct({ measure: 'kg', has_stock_history: true, has_fractional_history: true })
+    renderForm('/products/7/edit')
+    await vi.waitFor(() => expect(screen.getByLabelText(/sold by/i)).toHaveValue('kg'))
+    expect(screen.getByRole('option', { name: /^piece$/i })).toBeDisabled()
+    expect(screen.getByText(/fractional quantities/i)).toBeInTheDocument()
   })
 })

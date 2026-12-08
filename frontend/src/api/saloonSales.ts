@@ -1,4 +1,5 @@
 import api from '@/lib/axios'
+import type { Qty } from '@/lib/quantity'
 import type { PaginatedResponse } from '@/types'
 
 export interface SaloonSale {
@@ -7,7 +8,7 @@ export interface SaloonSale {
   provider_name: string
   service_name: string
   product_name: string | null
-  product_quantity: number | null
+  product_quantity: Qty | null
   amount: string
   location_name: string
 }
@@ -20,7 +21,7 @@ export const saloonSalesApi = {
     provider_id: number
     saloon_service_id: number
     product_id?: number
-    product_quantity?: number
+    product_quantity?: Qty
     amount: number
     sale_date: string
   }) =>

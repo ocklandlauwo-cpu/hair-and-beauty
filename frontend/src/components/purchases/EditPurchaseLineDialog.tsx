@@ -8,6 +8,7 @@ import {
   correctionErrorMessage, isStaleStockError, reasonError, REASON_MAX, takeBackStatus, toAllocations, useInvalidateAfterCorrection,
   type TakeBackValue,
 } from './corrections'
+import { parseQty } from '@/lib/quantity'
 
 /** Edit a purchase line's quantity or unit cost. A reduction may need stock taken back from shops. */
 export default function EditPurchaseLineDialog({ purchaseId, item, onClose }: { purchaseId: number; item: PurchaseItem; onClose: () => void }) {
@@ -29,7 +30,7 @@ export default function EditPurchaseLineDialog({ purchaseId, item, onClose }: { 
     },
     onError: async (err) => {
       setErrors({ form: correctionErrorMessage(err, 'Could not update the line.') })
-      const remove = item.quantity - Number(quantity)
+      const remove = parseQty(item.quantity) - Number(quantity)
       if (!isStaleStockError(err) || remove < 1) return
       // The stock moved since it was checked: show fresh figures and ask again.
       try {
@@ -62,11 +63,11 @@ export default function EditPurchaseLineDialog({ purchaseId, item, onClose }: { 
     setErrors(next)
     if (Object.keys(next).length) return
 
-    if (q < item.quantity) {
+    if (q < parseQty(item.quantity)) {
       setChecking(true)
       try {
-        const a = (await purchasesApi.availability(purchaseId, item.id, item.quantity - q)).data.data
-        if (!a.needs_allocation && a.removable >= a.required) {
+        const a = (await purchasesApi.availability(purchaseId, item.id, parseQty(item.quantity) - q)).data.data
+        if (!a.needs_allocation && parseQty(a.removable) >= parseQty(a.required)) {
           save.mutate(basePayload())
         } else {
           setTakeBack({})

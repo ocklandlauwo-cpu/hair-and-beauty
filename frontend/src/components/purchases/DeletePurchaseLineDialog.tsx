@@ -8,6 +8,7 @@ import {
   correctionErrorMessage, dangerButton, isStaleStockError, reasonError, REASON_MAX, takeBackStatus, toAllocations, useInvalidateAfterCorrection,
   type TakeBackValue,
 } from './corrections'
+import { parseQty } from '@/lib/quantity'
 
 /**
  * Delete one purchase line; its quantity is taken back from the store, then from chosen shops.
@@ -30,7 +31,7 @@ export default function DeletePurchaseLineDialog({
 
   const availability = useQuery({
     queryKey: ['purchase-availability', purchaseId, item.id, item.quantity],
-    queryFn: () => purchasesApi.availability(purchaseId, item.id, item.quantity).then((r) => r.data.data),
+    queryFn: () => purchasesApi.availability(purchaseId, item.id, parseQty(item.quantity)).then((r) => r.data.data),
     enabled: !isLastLine,
     staleTime: 0,
     gcTime: 0,
@@ -72,7 +73,7 @@ export default function DeletePurchaseLineDialog({
   }
 
   const a = availability.data
-  const needsStep = !!a && (a.needs_allocation || a.removable < a.required)
+  const needsStep = !!a && (a.needs_allocation || parseQty(a.removable) < parseQty(a.required))
   const ready = !!a && (!needsStep || takeBackStatus(a, takeBack).valid)
 
   const submit = (e: React.FormEvent) => {

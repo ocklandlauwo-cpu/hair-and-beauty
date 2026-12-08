@@ -108,6 +108,7 @@ export const BUSINESS_MODULES = [
   { key: 'distribution', label: 'Store→shop distribution' },
   { key: 'expiry_tracking', label: 'Expiry tracking' },
   { key: 'wholesale_tier', label: 'Wholesale price tier' },
+  { key: 'measured_products', label: 'Products sold by measure' },
 ] as const
 
 export const PLAN_FEATURES = [

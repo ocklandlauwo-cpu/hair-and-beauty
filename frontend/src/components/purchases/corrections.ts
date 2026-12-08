@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Allocation, Availability } from '@/api/purchases'
+import { parseQty } from '@/lib/quantity'
 
 /** Corrections are allowed while purchase_date >= today (EAT) − 30 days. The server enforces it too. */
 export const CORRECTION_WINDOW_DAYS = 30
@@ -43,10 +44,10 @@ export interface TakeBackStatus {
 }
 
 export function takeBackStatus(a: Availability, value: TakeBackValue): TakeBackStatus {
-  const fromStore = Math.min(a.required, a.store.stock)
-  const remainder = a.required - fromStore
+  const fromStore = Math.min(parseQty(a.required), parseQty(a.store.stock))
+  const remainder = parseQty(a.required) - fromStore
   const allocated = a.shops.reduce((sum, s) => sum + (value[s.location_id] ?? 0), 0)
-  const insufficient = a.removable < a.required
+  const insufficient = parseQty(a.removable) < parseQty(a.required)
   return { fromStore, remainder, allocated, insufficient, valid: !insufficient && allocated === remainder }
 }
 

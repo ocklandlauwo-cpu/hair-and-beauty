@@ -1,4 +1,5 @@
 import api from '@/lib/axios'
+import type { Qty } from '@/lib/quantity'
 import type { PaginatedResponse, ApiResponse } from '@/types'
 
 export interface Sale {
@@ -19,7 +20,7 @@ export interface Sale {
 
 export interface SaleItem {
   product_id: number
-  quantity: number
+  quantity: Qty
   unit_price?: number
   batch_id?: number
 }
@@ -29,7 +30,7 @@ export interface SaleDetailItem {
   product_id: number
   product_name: string
   batch_id: number | null
-  quantity: number
+  quantity: Qty
   unit_price: string
   price_tier: string
 }
@@ -41,7 +42,7 @@ export interface SaleDetail extends Sale {
 export interface SalesAnalysisRow {
   product_id: number
   product_name: string
-  quantity_sold: number
+  quantity_sold: Qty
   shop: string
 }
 

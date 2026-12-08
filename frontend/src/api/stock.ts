@@ -1,4 +1,5 @@
 import api from '@/lib/axios'
+import type { Qty } from '@/lib/quantity'
 
 export interface StockRow {
   id: number  // synthetic: product_id (used as DataTable key)
@@ -8,7 +9,7 @@ export interface StockRow {
   location_id: number
   location_name: string
   location_type: string
-  current_stock: number
+  current_stock: Qty
 }
 
 export interface ExpiryAlert {
@@ -28,7 +29,7 @@ export interface LowStockAlert {
   location_id: number
   location_name: string
   location_type: 'store' | 'shop'
-  current_stock: number
+  current_stock: Qty
   avg_daily_sales: string
   days_of_cover: number | null
 }
@@ -38,7 +39,7 @@ export interface SlowStockAlert {
   product_name: string
   category_name: string | null
   retail_price: string
-  total_stock: number
+  total_stock: Qty
   days_since_last_sale: number | null
 }
 
@@ -56,7 +57,7 @@ export type MovementType =
 export interface StockMovement {
   id: number
   movement_type: MovementType
-  quantity: number
+  quantity: Qty
   created_at: string
 }
 
@@ -77,7 +78,7 @@ export interface StockMovementHistoryResponse {
 export interface AdjustPayload {
   product_id: number
   location_id: number
-  new_quantity: number
+  new_quantity: Qty
   notes?: string
 }
 
@@ -113,5 +114,5 @@ export const stockApi = {
   expiryAlerts: () => api.get<{ data: ExpiryAlert[] }>('/stock/alerts/expiry'),
   lowStockAlerts: () => api.get<{ data: LowStockAlert[] }>('/stock/alerts/low'),
   slowStockAlerts: () => api.get<{ data: SlowStockAlert[] }>('/stock/alerts/slow'),
-  adjust: (payload: AdjustPayload) => api.post<{ message: string; new_quantity: number }>('/stock/adjust', payload),
+  adjust: (payload: AdjustPayload) => api.post<{ message: string; new_quantity: Qty }>('/stock/adjust', payload),
 }

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { stockApi, movementMeta } from '@/api/stock'
 import Badge from '@/components/ui/Badge'
+import { parseQty } from '@/lib/quantity'
 
 export default function StockMovementHistoryPage() {
   const { productId, locationId } = useParams<{ productId: string; locationId: string }>()
@@ -57,7 +58,7 @@ export default function StockMovementHistoryPage() {
               <tbody className="divide-y divide-gray-50">
                 {data.data.map(m => {
                   const meta = movementMeta(m.movement_type)
-                  const isIncrease = meta.increase === null ? m.quantity > 0 : meta.increase
+                  const isIncrease = meta.increase === null ? parseQty(m.quantity) > 0 : meta.increase
                   return (
                     <tr key={m.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-5 py-3 text-gray-600">
@@ -69,7 +70,7 @@ export default function StockMovementHistoryPage() {
                         <Badge variant={isIncrease ? 'success' : 'danger'}>{meta.label}</Badge>
                       </td>
                       <td className={`px-5 py-3 text-right font-semibold ${isIncrease ? 'text-green-600' : 'text-red-500'}`}>
-                        {m.quantity > 0 ? `+${m.quantity}` : m.quantity}
+                        {parseQty(m.quantity) > 0 ? `+${m.quantity}` : m.quantity}
                       </td>
                     </tr>
                   )

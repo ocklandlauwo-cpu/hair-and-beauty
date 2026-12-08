@@ -18,7 +18,7 @@ export type PlanFeature =
   | 'ai_reports' | 'asked_products'
 
 export type BusinessModule =
-  | 'customers' | 'saloon_center' | 'attendance' | 'distribution' | 'expiry_tracking' | 'wholesale_tier'
+  | 'customers' | 'saloon_center' | 'attendance' | 'distribution' | 'expiry_tracking' | 'wholesale_tier' | 'measured_products'
 
 export type LimitName = 'shops' | 'users' | 'products'
 

@@ -9,6 +9,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
+import { parseQty } from '@/lib/quantity'
 
 type Tab = 'current' | 'inventory' | 'expiry' | 'low'
 const TABS: Tab[] = ['current', 'inventory', 'expiry', 'low']
@@ -41,7 +42,7 @@ function MovementsPanel({ productId, locationId }: { productId: number; location
         <tbody>
           {data.map(m => {
             const meta = movementMeta(m.movement_type)
-            const isIncrease = meta.increase === null ? m.quantity > 0 : meta.increase
+            const isIncrease = meta.increase === null ? parseQty(m.quantity) > 0 : meta.increase
             return (
               <tr key={m.id} className="border-b border-gray-100 last:border-0">
                 <td className="px-6 py-2 text-gray-500">
@@ -53,7 +54,7 @@ function MovementsPanel({ productId, locationId }: { productId: number; location
                   <Badge variant={isIncrease ? 'success' : 'danger'}>{meta.label}</Badge>
                 </td>
                 <td className={`px-6 py-2 font-semibold ${isIncrease ? 'text-green-600' : 'text-red-500'}`}>
-                  {m.quantity > 0 ? `+${m.quantity}` : m.quantity}
+                  {parseQty(m.quantity) > 0 ? `+${m.quantity}` : m.quantity}
                 </td>
               </tr>
             )
@@ -115,7 +116,7 @@ function MoveStockModal({ row, onClose }: MoveStockModalProps) {
     const n = Number(qty)
     if (!toLocationId) { setError('Select a destination shop.'); return }
     if (!qty || isNaN(n) || n < 1) { setError('Enter a valid quantity (1 or more).'); return }
-    if (n > row.current_stock) { setError(`Only ${row.current_stock} units available at ${row.location_name}.`); return }
+    if (n > parseQty(row.current_stock)) { setError(`Only ${row.current_stock} units available at ${row.location_name}.`); return }
     setError(null)
     mutation.mutate()
   }
@@ -248,13 +249,13 @@ function CurrentStockTable({ rows, isLoading, canTransfer, shopTransferLock }: {
                     <Badge>{row.location_type}</Badge>
                   </td>
                   <td className="px-4 py-3">
-                    <span className={row.current_stock < 0 ? 'font-medium text-red-600' : 'text-gray-700'}>
+                    <span className={parseQty(row.current_stock) < 0 ? 'font-medium text-red-600' : 'text-gray-700'}>
                       {row.current_stock}
                     </span>
                   </td>
                   {canTransfer && (
                     <td className="px-4 py-3">
-                      {row.current_stock > 0 && (
+                      {parseQty(row.current_stock) > 0 && (
                         <button
                           onClick={e => { e.stopPropagation(); setMovingRow(row) }}
                           disabled={row.location_type === 'shop' && !!shopTransferLock}
@@ -432,7 +433,7 @@ function InventoryTable({
                     <Badge>{row.location_type}</Badge>
                   </td>
                   <td className="px-4 py-3">
-                    <span className={row.current_stock < 0 ? 'font-semibold text-red-600' : 'font-medium text-gray-800'}>
+                    <span className={parseQty(row.current_stock) < 0 ? 'font-semibold text-red-600' : 'font-medium text-gray-800'}>
                       {row.current_stock}
                     </span>
                   </td>

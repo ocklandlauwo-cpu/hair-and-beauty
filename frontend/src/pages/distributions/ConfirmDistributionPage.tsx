@@ -2,6 +2,7 @@ import { useState, type SyntheticEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { distributionsApi } from '@/api/distributions'
+import { parseQty } from '@/lib/quantity'
 
 export default function ConfirmDistributionPage() {
   const { id } = useParams<{ id: string }>()
@@ -47,7 +48,7 @@ export default function ConfirmDistributionPage() {
     e.preventDefault()
     const items = (dist.items ?? []).map(item => ({
       distribution_item_id: item.id,
-      quantity_received: received[item.id] ?? item.quantity_sent,
+      quantity_received: received[item.id] ?? parseQty(item.quantity_sent),
     }))
     mutation.mutate({ items })
   }
@@ -67,8 +68,8 @@ export default function ConfirmDistributionPage() {
 
       <div className="space-y-3">
         {(dist.items ?? []).map(item => {
-          const qty = received[item.id] ?? item.quantity_sent
-          const hasDiscrepancy = qty !== item.quantity_sent
+          const qty = received[item.id] ?? parseQty(item.quantity_sent)
+          const hasDiscrepancy = qty !== parseQty(item.quantity_sent)
           return (
             <div
               key={item.id}
@@ -89,7 +90,7 @@ export default function ConfirmDistributionPage() {
               </div>
               {hasDiscrepancy && (
                 <span className="text-xs font-medium text-amber-600 whitespace-nowrap">
-                  {qty - item.quantity_sent > 0 ? '+' : ''}{qty - item.quantity_sent}
+                  {qty - parseQty(item.quantity_sent) > 0 ? '+' : ''}{qty - parseQty(item.quantity_sent)}
                 </span>
               )}
             </div>

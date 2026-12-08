@@ -159,3 +159,17 @@ it('switches to piece when a whole threshold is sent along with a decimal stored
     $this->patchJson("/api/v1/products/{$id}", ['measure' => 'piece', 'wholesale_threshold' => 3])
         ->assertOk()->assertJsonPath('data.measure', 'piece');
 });
+
+it('reports stock and fractional history on show', function () {
+    pmeasOn();
+    $admin = pmeasAdmin();
+    $id = pmeasProduct('kg');
+
+    $this->getJson("/api/v1/products/{$id}")
+        ->assertOk()->assertJsonPath('data.has_stock_history', false)->assertJsonPath('data.has_fractional_history', false);
+
+    pmeasMove($id, '0.5', $admin->id);
+
+    $this->getJson("/api/v1/products/{$id}")
+        ->assertOk()->assertJsonPath('data.has_stock_history', true)->assertJsonPath('data.has_fractional_history', true);
+});

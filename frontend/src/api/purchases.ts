@@ -1,11 +1,12 @@
 import api from '@/lib/axios'
+import type { Qty } from '@/lib/quantity'
 import type { PaginatedResponse, ApiResponse } from '@/types'
 
 export interface PurchaseItem {
   id: number
   product_id: number
   product_name: string
-  quantity: number
+  quantity: Qty
   unit_cost: string
   line_total: number
 }
@@ -34,7 +35,7 @@ export interface CreatePurchasePayload {
   notes?: string
   items: Array<{
     product_id: number
-    quantity: number
+    quantity: Qty
     unit_cost: number
     expiry_date?: string
     batch_number?: string
@@ -47,27 +48,27 @@ export interface ForecastRow {
   category_name: string | null
   latest_cost: string
   avg_daily_sales: string
-  current_stock: number
-  projected_need: number
-  suggested_purchase_qty: number
+  current_stock: Qty
+  projected_need: Qty
+  suggested_purchase_qty: Qty
 }
 
 /** A shop's share of a stock take-back. The store is always used first, automatically. */
 export interface Allocation {
   location_id: number
-  quantity: number
+  quantity: Qty
 }
 
 export interface Availability {
-  store: { location_id: number; name: string; stock: number }
-  shops: Array<{ location_id: number; name: string; stock: number }>
-  removable: number
-  required: number
+  store: { location_id: number; name: string; stock: Qty }
+  shops: Array<{ location_id: number; name: string; stock: Qty }>
+  removable: Qty
+  required: Qty
   needs_allocation: boolean
 }
 
 export interface UpdatePurchaseItemPayload {
-  quantity?: number
+  quantity?: Qty
   unit_cost?: number
   reason: string
   allocations?: Allocation[]
@@ -75,7 +76,7 @@ export interface UpdatePurchaseItemPayload {
 
 export interface AddPurchaseItemPayload {
   product_id: number
-  quantity: number
+  quantity: Qty
   unit_cost: number
   batch_number?: string
   expiry_date?: string
@@ -99,7 +100,7 @@ export interface LineSnapshot {
   id?: number
   product_id?: number
   batch_id?: number | null
-  quantity?: number
+  quantity?: Qty
   unit_cost?: string
 }
 
