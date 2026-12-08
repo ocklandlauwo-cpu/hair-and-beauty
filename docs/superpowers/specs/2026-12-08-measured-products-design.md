@@ -82,7 +82,7 @@ PostgreSQL returns `numeric` as strings (`"3.000"`). The API should send quantit
 
 ### Frontend
 
-- **Product form:** "Sold by" select (Piece / Kilogram / Litre / Metre), shown only when the module is on; disabled with a short note when the product already has stock movements.
+- **Product form:** "Sold by" select (Piece / Kilogram / Litre / Metre), shown only when the module is on; a confirmation dialog when changing the measure of a product with stock history; "Piece" disabled with a short note when the product has decimal quantities.
 - **Shared helpers:** `parseQty`, `formatQty(value, measure)` → `3`, `0.25 kg`, `1.5 L`, `2 m` (trailing zeros trimmed; pieces show no suffix, as today). Replace the integer parsing in the ~7 screens that use `parseInt`/whole-number steps for quantities.
 - **POS (SalesPage):** for a measured product the quantity input accepts decimals (`inputmode="decimal"`, step 0.001) and shows buttons **⅛ ¼ ½ 1** that set the quantity. A new line starts at 1, as today. The measure suffix (`kg`, `L`, `m`) is shown next to quantities; the free-text `unit` label keeps appearing only where it appears today. *(Claude's calls.)* **Sanity check (Claude's call):** if a measured line's quantity is more than the shop's current stock of that product, ask "Sell 35 kg? The shop has 10 kg." before adding it — this catches "35" typed for "0.35" without blocking sales.
 - Purchases, purchase corrections, distributions (send/confirm), stock adjustment, stock page, movement history, saloon product use, forecast, suggested movement, receipts, Excel/PDF exports: show and accept quantities with `formatQty`/decimal inputs for measured products.
