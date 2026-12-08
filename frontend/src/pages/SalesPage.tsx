@@ -6,7 +6,7 @@ import { salesApi, type Sale, type SaleDetail, type SalesAnalysisRow } from '@/a
 import { locationsApi } from '@/api/locations'
 import { usePermissions } from '@/hooks/usePermissions'
 import Badge from '@/components/ui/Badge'
-import { formatQty, toMilli } from '@/lib/quantity'
+import { formatQty, lineTotal } from '@/lib/quantity'
 
 const today = new Date()
 const defaultDateFrom = new Date(today.getFullYear(), today.getMonth(), 1).toISOString().split('T')[0]
@@ -41,7 +41,7 @@ function SaleItems({ id }: { id: number }) {
               {Number(item.unit_price).toLocaleString('en-US')}
             </td>
             <td className="px-4 py-2 text-right font-medium text-gray-800">
-              {(Math.round((toMilli(item.quantity) * Number(item.unit_price)) / 10) / 100).toLocaleString('en-US')}
+              {lineTotal(item.unit_price, item.quantity).toLocaleString('en-US')}
             </td>
             <td className="px-4 py-2">
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500 capitalize">

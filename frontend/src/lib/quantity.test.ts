@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatQty, isValidQty, parseQty, qtyInputProps, measureSuffix, PORTIONS, toMilli, fromMilli, qtyError } from './quantity'
+import { formatQty, isValidQty, parseQty, qtyInputProps, measureSuffix, PORTIONS, toMilli, fromMilli, qtyError, lineTotal } from './quantity'
 
 describe('formatQty', () => {
   it('trims trailing zeros and groups thousands', () => {
@@ -53,5 +53,19 @@ describe('toMilli / fromMilli / qtyError', () => {
     expect(qtyError('0.1234', 'kg')).toBe('Quantity must be more than 0, with at most 3 decimals')
     expect(qtyError('0', 'kg', true)).toBeNull()
     expect(qtyError('-1', 'piece', true)).toBe('Quantity must be a whole number of 0 or more')
+  })
+})
+
+describe('lineTotal', () => {
+  it.each([
+    [5, 0.435, 2.18],
+    [4.35, 0.5, 2.18],
+    [16.74, 0.25, 4.19],
+    [3000, 0.125, 375],
+    [333.33, 0.333, 111],
+    ['1500.00', '2.000', 3000],
+    [1000, 0, 0],
+  ])('%s x %s = %s', (price, qty, expected) => {
+    expect(lineTotal(price, qty)).toBe(expected)
   })
 })

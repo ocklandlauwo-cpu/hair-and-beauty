@@ -11,7 +11,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import { usePermissions } from '@/hooks/usePermissions'
 import { groupByType, LEGACY_PAYMENT_METHODS, paymentMethodsApi } from '@/api/paymentMethods'
-import { formatQty, isValidQty, measureSuffix, parseQty, PORTIONS, qtyInputProps } from '@/lib/quantity'
+import { formatQty, lineTotal, isValidQty, measureSuffix, parseQty, PORTIONS, qtyInputProps } from '@/lib/quantity'
 import { Modal, primaryButton, secondaryButton } from '@/components/platform/platformUi'
 
 
@@ -30,20 +30,12 @@ interface LineItem {
   priceOverridden: boolean
 }
 
-/** Money rounded half-up to 2 decimals, matching the server's line totals. */
-// Done in integers (cents x thousandths) so exact ties round up; BigInt because price (1e10 cents) x qty (1e12) exceeds 2^53.
-const lineAmount = (price: number, qty: number) => {
-  if (!(price > 0) || !(qty > 0)) return 0
-  const c = BigInt(Math.round(price * 100)) * BigInt(Math.round(qty * 1000))
-  return Number((c + 500n) / 1000n) / 100
-}
-
 /** Line pricing: wholesale at the threshold only with the wholesale_tier module (the server uses retail otherwise). */
 export function computeItem(product: Product, quantity: number, wholesaleTier = true): LineItem {
   const isWholesale = wholesaleTier && quantity >= parseQty(product.wholesale_threshold)
   const unitPrice = Number(isWholesale ? product.wholesale_price : product.retail_price)
   const qtyText = String(quantity)
-  return { product, quantity, qtyText, committedText: qtyText, confirmedQty: null, priceTier: isWholesale ? 'wholesale' : 'retail', unitPrice, lineTotal: lineAmount(unitPrice, quantity), priceOverridden: false }
+  return { product, quantity, qtyText, committedText: qtyText, confirmedQty: null, priceTier: isWholesale ? 'wholesale' : 'retail', unitPrice, lineTotal: lineTotal(unitPrice, quantity), priceOverridden: false }
 }
 
 export default function NewSalePage() {
@@ -142,7 +134,7 @@ export default function NewSalePage() {
   const withQty = (i: LineItem, text: string): LineItem => {
     const qty = parseQty(text)
     const priced = i.priceOverridden
-      ? { ...i, quantity: qty, lineTotal: lineAmount(i.unitPrice, qty) }
+      ? { ...i, quantity: qty, lineTotal: lineTotal(i.unitPrice, qty) }
       : { ...computeItem(i.product, qty, wholesaleTier), confirmedQty: i.confirmedQty, committedText: i.committedText }
     return { ...priced, qtyText: text }
   }
@@ -186,7 +178,7 @@ export default function NewSalePage() {
   const updatePrice = (idx: number, price: number) => setItems(prev => prev.map((i, j) => {
     if (j !== idx) return i
     const safePrice = isNaN(price) || price < 0 ? i.unitPrice : price
-    return { ...i, unitPrice: safePrice, lineTotal: lineAmount(safePrice, i.quantity), priceTier: 'custom', priceOverridden: true }
+    return { ...i, unitPrice: safePrice, lineTotal: lineTotal(safePrice, i.quantity), priceTier: 'custom', priceOverridden: true }
   }))
   const hasInvalidQty = items.some(i => !isValidQty(i.qtyText, i.product.measure))
 

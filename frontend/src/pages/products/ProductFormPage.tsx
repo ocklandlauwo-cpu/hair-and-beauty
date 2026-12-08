@@ -7,7 +7,7 @@ import { useEntitlements } from '@/hooks/useEntitlements'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useBusinessBrand, DEFAULT_WHOLESALE_THRESHOLD } from '@/hooks/useBusinessBrand'
 import { apiErrorMessage } from '@/lib/utils'
-import { measureSuffix, qtyInputProps, type Measure } from '@/lib/quantity'
+import { measureSuffix, parseQty, qtyInputProps, type Measure } from '@/lib/quantity'
 
 const MEASURE_OPTIONS: Array<{ value: Measure; label: string }> = [
   { value: 'piece', label: 'Piece' },
@@ -46,7 +46,7 @@ export default function ProductFormPage() {
   const [isActive, setIsActive] = useState(true)
   const [measure, setMeasure] = useState<Measure>('piece')
   // The payload held back while the measure-change confirmation is open.
-  const thresholdInput = qtyInputProps(measuredProducts ? measure : 'piece')
+  const thresholdInput = qtyInputProps(measure)
   const [pendingPayload, setPendingPayload] = useState<ProductPayload | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -67,7 +67,7 @@ export default function ProductFormPage() {
       setName(existing.name)
       setSku(existing.sku ?? '')
       setUnit(existing.unit ?? '')
-      setWholesaleThreshold(String(existing.wholesale_threshold))
+      setWholesaleThreshold(String(parseQty(existing.wholesale_threshold)))
       setWholesalePrice(existing.wholesale_price)
       setRetailPrice(existing.retail_price)
       setIsActive(existing.is_active)

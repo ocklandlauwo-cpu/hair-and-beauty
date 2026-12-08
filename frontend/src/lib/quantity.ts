@@ -61,3 +61,15 @@ export function qtyError(v: string, measure: Measure = 'piece', allowZero = fals
   if (measure === 'piece') return allowZero ? 'Quantity must be a whole number of 0 or more' : 'Quantity must be a whole number of at least 1'
   return allowZero ? 'Quantity must be 0 or more, with at most 3 decimals' : 'Quantity must be more than 0, with at most 3 decimals'
 }
+
+/**
+ * A line total in money, half-up to 2 decimals as the server computes it. Done in integers (cents x thousandths)
+ * so exact ties round up; BigInt because price (1e10 cents) x qty (1e12) exceeds 2^53.
+ */
+export function lineTotal(price: Qty, qty: Qty): number {
+  const p = parseQty(price)
+  const q = parseQty(qty)
+  if (!(p > 0) || !(q > 0)) return 0
+  const c = BigInt(Math.round(p * 100)) * BigInt(Math.round(q * 1000))
+  return Number((c + 500n) / 1000n) / 100
+}

@@ -10,7 +10,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import { usePermissions } from '@/hooks/usePermissions'
 import { apiErrorMessage } from '@/lib/utils'
-import { measureSuffix, qtyError, qtyInputProps, toMilli } from '@/lib/quantity'
+import { measureSuffix, qtyError, qtyInputProps, lineTotal } from '@/lib/quantity'
 
 interface LineItem {
   product: Product
@@ -26,11 +26,6 @@ interface LineItem {
  * - the store: distribution module, admin or store keeper
  * - a shop: a role in direct_purchase_roles; a seller only their own shop
  */
-/** Line total in TZS, half-up to 2 decimals (as the server computes it), without float drift on the quantity. */
-function lineTotal(quantity: string, unitCost: number): number {
-  return Math.round((toMilli(quantity) * unitCost) / 10) / 100
-}
-
 export function receiveOptions(
   locations: Location[],
   role: string | undefined,
@@ -218,7 +213,7 @@ export default function NewPurchasePage() {
                   <span className="text-sm font-medium">{item.product.name}</span>
                   <div className="flex items-center gap-3">
                     <span className="text-xs text-gray-500">
-                      Line total: <span className="font-medium text-gray-800">{lineTotal(item.quantity, item.unit_cost).toLocaleString('en-US')} TZS</span>
+                      Line total: <span className="font-medium text-gray-800">{lineTotal(item.unit_cost, item.quantity).toLocaleString('en-US')} TZS</span>
                     </span>
                     <button
                       type="button"
@@ -276,7 +271,7 @@ export default function NewPurchasePage() {
             <div className="rounded-lg border border-gray-200 p-4 text-right">
               <span className="text-sm text-gray-500">Total Cost: </span>
               <span className="text-lg font-semibold text-gray-900">
-                {(Math.round(items.reduce((sum, i) => sum + lineTotal(i.quantity, i.unit_cost) * 100, 0)) / 100).toLocaleString('en-US')} TZS
+                {(Math.round(items.reduce((sum, i) => sum + lineTotal(i.unit_cost, i.quantity) * 100, 0)) / 100).toLocaleString('en-US')} TZS
               </span>
             </div>
           </div>

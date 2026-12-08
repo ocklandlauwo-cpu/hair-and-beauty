@@ -191,4 +191,20 @@ describe('ProductFormPage sold-by measure', () => {
     expect(screen.getByRole('option', { name: /^piece$/i })).toBeDisabled()
     expect(screen.getByText(/fractional quantities/i)).toBeInTheDocument()
   })
+
+  it('shows the API threshold "15.000" as 15', async () => {
+    withModule()
+    loadProduct({ wholesale_threshold: '15.000' })
+    renderForm('/products/7/edit')
+    await vi.waitFor(() => expect(screen.getByLabelText(/wholesale qty threshold/i)).toHaveValue(15))
+    expect((screen.getByLabelText(/wholesale qty threshold/i) as HTMLInputElement).value).toBe('15')
+  })
+
+  it('keeps a decimal threshold step for a measured product after the module is switched off', async () => {
+    signIn('admin', makeEntitlements({ modules: ['customers', 'wholesale_tier'] }))
+    loadProduct({ measure: 'kg', wholesale_threshold: '2.500' })
+    renderForm('/products/7/edit')
+    await vi.waitFor(() => expect(screen.getByLabelText(/wholesale qty threshold/i)).toHaveValue(2.5))
+    expect(screen.getByLabelText(/wholesale qty threshold/i)).toHaveAttribute('step', '0.001')
+  })
 })
