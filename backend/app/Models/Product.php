@@ -6,10 +6,13 @@ use App\Models\Concerns\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Product extends Model
 {
     use BelongsToBusiness;
+
+    public const MEASURES = ['piece', 'kg', 'litre', 'metre'];
 
     protected $fillable = [
         'category_id', 'name', 'sku', 'unit', 'measure',
@@ -37,6 +40,32 @@ class Product extends Model
     public function batches(): HasMany
     {
         return $this->hasMany(Batch::class);
+    }
+
+    public function isMeasured(): bool
+    {
+        return $this->measure !== 'piece';
+    }
+
+    /** True when any recorded quantity of this product has a fractional part. */
+    public function hasFractionalHistory(): bool
+    {
+        $checks = [
+            ['stock_movements', 'quantity'],
+            ['purchase_items', 'quantity'],
+            ['distribution_items', 'quantity_sent'],
+            ['distribution_items', 'quantity_received'],
+            ['sale_items', 'quantity'],
+            ['saloon_sales', 'product_quantity'],
+        ];
+
+        foreach ($checks as [$table, $column]) {
+            if (DB::table($table)->where('product_id', $this->id)->whereRaw("{$column} <> trunc({$column})")->exists()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function priceTierFor(int $quantity): string

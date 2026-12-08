@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 class ProductController extends Controller
 {
-    private const FIELDS = ['id', 'category_id', 'name', 'sku', 'unit', 'wholesale_threshold',
+    private const FIELDS = ['id', 'category_id', 'name', 'sku', 'unit', 'measure', 'wholesale_threshold',
         'wholesale_price', 'retail_price', 'latest_cost', 'image_path', 'is_active'];
 
     public function index(Request $request): JsonResponse
@@ -72,7 +72,16 @@ class ProductController extends Controller
 
     public function update(UpdateProductRequest $request, Product $product): JsonResponse
     {
-        $product->update($request->validated());
+        $data = $request->validated();
+
+        if (($data['measure'] ?? $product->measure) === 'piece' && $product->measure !== 'piece' && $product->hasFractionalHistory()) {
+            return response()->json([
+                'message' => 'This product has quantities with decimals, so it cannot go back to pieces.',
+                'code' => 'measure_locked',
+            ], 422);
+        }
+
+        $product->update($data);
 
         return response()->json(['data' => $product->fresh()->only(self::FIELDS)]);
     }

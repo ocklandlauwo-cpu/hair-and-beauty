@@ -3,11 +3,14 @@
 namespace App\Http\Requests\Api\V1;
 
 use App\Http\Requests\Api\V1\Concerns\GuardsProductPrices;
+use App\Http\Requests\Api\V1\Concerns\ValidatesProductMeasure;
+use App\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateProductRequest extends FormRequest
 {
     use GuardsProductPrices;
+    use ValidatesProductMeasure;
 
     /** Sending any price field also needs products.set_prices. */
     public function authorize(): bool
@@ -24,11 +27,17 @@ class UpdateProductRequest extends FormRequest
             'name' => ['sometimes', 'string', 'max:200'],
             'sku' => ['nullable', 'string', 'max:50', "unique:products,sku,{$productId}"],
             'unit' => ['nullable', 'string', 'max:20'],
-            'wholesale_threshold' => ['nullable', 'integer', 'min:1'],
+            'measure' => $this->measureRules(),
+            'wholesale_threshold' => $this->thresholdRules(),
             'wholesale_price' => ['sometimes', 'numeric', 'min:0'],
             'retail_price' => ['sometimes', 'numeric', 'min:0'],
             'image_path' => ['nullable', 'string', 'max:255'],
             'is_active' => ['nullable', 'boolean'],
         ];
+    }
+
+    protected function boundProduct(): ?Product
+    {
+        return $this->route('product');
     }
 }
