@@ -18,14 +18,14 @@ class PurchaseCorrectionException extends RuntimeException
         return new self('correction_window_closed', 'This purchase is more than '.PurchaseCorrection::WINDOW_DAYS.' days old and can no longer be corrected.');
     }
 
-    public static function insufficientStock(int $removable, int $required, ?int $productId = null): self
+    public static function insufficientStock(string $removable, string $required, ?int $productId = null): self
     {
         $extra = ['removable' => $removable, 'required' => $required];
         if ($productId !== null) {
             $extra['product_id'] = $productId;
         }
 
-        return new self('insufficient_stock_for_correction', "Only {$removable} of the {$required} units are still in stock; the rest has been sold.", $extra);
+        return new self('insufficient_stock_for_correction', 'Only '.PurchaseCorrection::display($removable).' of the '.PurchaseCorrection::display($required).' units are still in stock; the rest has been sold.', $extra);
     }
 
     public static function allocationMismatch(string $message, array $details): self

@@ -214,9 +214,9 @@ test('a correction of a shop purchase reduces from that shop first', function ()
     $item = DB::table('purchase_items')->where('purchase_id', $p)->value('id');
 
     $avail = $this->getJson("/api/v1/purchases/{$p}/items/{$item}/availability?remove=9")->assertOk()->json('data');
-    expect($avail['store'])->toMatchArray(['location_id' => $f['shopA'], 'stock' => 7])
+    expect($avail['store'])->toMatchArray(['location_id' => $f['shopA'], 'stock' => '7.000'])
         ->and(collect($avail['shops'])->pluck('location_id')->all())->not->toContain($f['shopA'])
-        ->and(collect($avail['shops'])->firstWhere('location_id', $f['shopB'])['stock'])->toBe(3);
+        ->and(collect($avail['shops'])->firstWhere('location_id', $f['shopB'])['stock'])->toBe('3.000');
 
     // The receiving shop cannot also be named in the allocations.
     $this->patchJson("/api/v1/purchases/{$p}/items/{$item}", [

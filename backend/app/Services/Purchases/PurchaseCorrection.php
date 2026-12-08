@@ -11,6 +11,7 @@ use App\Models\PurchaseAdjustment;
 use App\Models\PurchaseItem;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Rules\Quantity;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -37,16 +38,26 @@ class PurchaseCorrection
 
     public const MOVEMENT_TYPE = 'purchase_correction';
 
-    /** What a removal of $remove units of this line's product would take, without changing anything. */
-    public function availability(PurchaseItem $item, int $remove): array
+    /**
+     * Quantities are numeric strings of scale 3 ("2.500"); compared with bccomp and summed with bcadd.
+     *
+     * What a removal of $remove units of this line's product would take, without changing anything.
+     */
+    public function availability(PurchaseItem $item, string $remove): array
     {
         $purchase = Purchase::findOrFail($item->purchase_id);
         $store = $this->storeFor($purchase);
 
-        return $this->availabilityFor($store, $item->product_id, $remove);
+        return $this->availabilityFor($store, $item->product_id, Quantity::normalize($remove));
     }
 
-    public function editLine(PurchaseItem $item, ?int $quantity, ?string $unitCost, string $reason, array $allocations, User $user): PurchaseItem
+    /** A quantity for a message: "2.500" -> "2.5", "5.000" -> "5". */
+    public static function display(string $quantity): string
+    {
+        return str_contains($quantity, '.') ? rtrim(rtrim($quantity, '0'), '.') : $quantity;
+    }
+
+    public function editLine(PurchaseItem $item, ?string $quantity, ?string $unitCost, string $reason, array $allocations, User $user): PurchaseItem
     {
         return DB::transaction(function () use ($item, $quantity, $unitCost, $reason, $allocations, $user) {
             $purchase = $this->lockPurchase($item->purchase_id);
@@ -54,26 +65,27 @@ class PurchaseCorrection
             $line = $this->lockLine($purchase, $item->id);
 
             $old = ['quantity' => $line->quantity, 'unit_cost' => $line->unit_cost];
-            $newQuantity = $quantity ?? $line->quantity;
-            $delta = $newQuantity - $line->quantity;
+            $newQuantity = $quantity !== null ? Quantity::normalize($quantity) : $line->quantity;
+            $delta = bcsub($newQuantity, $line->quantity, 3);
             $store = $this->storeFor($purchase);
             $record = null;
 
-            if ($delta < 0) {
-                $plan = $this->plan($store, $line->product_id, -$delta, $allocations);
-                $this->writeRemoval($purchase, $line->product_id, [[$line->batch_id, $line->unit_cost, -$delta]], $plan, $reason, $user);
+            if (bccomp($delta, '0', 3) < 0) {
+                $removal = bcmul($delta, '-1', 3);
+                $plan = $this->plan($store, $line->product_id, $removal, $allocations);
+                $this->writeRemoval($purchase, $line->product_id, [[$line->batch_id, $line->unit_cost, $removal]], $plan, $reason, $user);
                 $record = $plan;
             } elseif ($allocations !== []) {
                 throw PurchaseCorrectionException::allocationMismatch(
                     'Allocations are only accepted when stock is removed.',
-                    ['product_id' => $line->product_id, 'required' => 0, 'allocated' => $this->allocatedTotal($allocations)],
+                    ['product_id' => $line->product_id, 'required' => '0.000', 'allocated' => $this->allocatedTotal($allocations)],
                 );
             }
 
             $line->forceFill(['quantity' => $newQuantity, 'unit_cost' => $unitCost ?? $line->unit_cost])->save();
             $line->refresh();
 
-            if ($delta > 0) {
+            if (bccomp($delta, '0', 3) > 0) {
                 $this->writeMovement($purchase, $line->product_id, $store->id, $delta, $line->batch_id, $line->unit_cost, $reason, $user);
             }
 
@@ -84,7 +96,7 @@ class PurchaseCorrection
         });
     }
 
-    /** @param array{product_id:int, quantity:int, unit_cost:string|int|float, batch_number?:?string, expiry_date?:?string} $data */
+    /** @param array{product_id:int, quantity:string|int|float, unit_cost:string|int|float, batch_number?:?string, expiry_date?:?string} $data */
     public function addLine(Purchase $purchase, array $data, string $reason, User $user): PurchaseItem
     {
         return DB::transaction(function () use ($purchase, $data, $reason, $user) {
@@ -106,7 +118,7 @@ class PurchaseCorrection
                 'purchase_id' => $purchase->id,
                 'product_id' => $productId,
                 'batch_id' => $batchId,
-                'quantity' => (int) $data['quantity'],
+                'quantity' => Quantity::normalize($data['quantity']),
                 'unit_cost' => $data['unit_cost'],
             ]);
             // ↑ trg_update_latest_cost sets latest_cost to this line's cost; recomputed below.
@@ -149,7 +161,7 @@ class PurchaseCorrection
         });
     }
 
-    /** @param array<int|string, array<int, array{location_id:int, quantity:int}>> $allocationsByProduct keyed by product_id */
+    /** @param array<int|string, array<int, array{location_id:int, quantity:string}>> $allocationsByProduct keyed by product_id */
     public function deletePurchase(Purchase $purchase, string $reason, array $allocationsByProduct, User $user): void
     {
         DB::transaction(function () use ($purchase, $reason, $allocationsByProduct, $user) {
@@ -171,7 +183,7 @@ class PurchaseCorrection
             // Validate every product before writing anything (the transaction also rolls back on failure).
             $plans = [];
             foreach ($byProduct as $productId => $productLines) {
-                $plans[$productId] = $this->plan($store, (int) $productId, (int) $productLines->sum('quantity'), $allocationsByProduct[$productId] ?? []);
+                $plans[$productId] = $this->plan($store, (int) $productId, $productLines->reduce(fn (string $sum, PurchaseItem $l) => bcadd($sum, $l->quantity, 3), '0.000'), $allocationsByProduct[$productId] ?? []);
             }
 
             $record = [];
@@ -267,63 +279,69 @@ class PurchaseCorrection
             ?? Location::where('type', 'store')->orderBy('id')->firstOrFail();
     }
 
-    /** @return array<int, int> current stock of the product per location_id, all batches */
+    /** @return array<int, string> current stock of the product per location_id (scale 3), all batches */
     private function stockByLocation(int $productId): array
     {
         return StockMovement::query()
             ->where('product_id', $productId)
             ->groupBy('location_id')
-            ->selectRaw('location_id, SUM(quantity)::bigint AS stock')
+            ->selectRaw('location_id, SUM(quantity) AS stock')
             ->pluck('stock', 'location_id')
-            ->mapWithKeys(fn ($stock, $locationId) => [(int) $locationId => (int) $stock])
+            ->mapWithKeys(fn ($stock, $locationId) => [(int) $locationId => bcadd((string) $stock, '0', 3)])
             ->all();
     }
 
-    private function availabilityFor(Location $store, int $productId, int $remove): array
+    /** A stock figure with negatives shown as zero. */
+    private function floorZero(?string $stock): string
+    {
+        return $stock !== null && bccomp($stock, '0', 3) > 0 ? $stock : '0.000';
+    }
+
+    private function availabilityFor(Location $store, int $productId, string $remove): array
     {
         $stock = $this->stockByLocation($productId);
-        $storeStock = max(0, $stock[$store->id] ?? 0);
+        $storeStock = $this->floorZero($stock[$store->id] ?? null);
 
         $shops = Location::where('type', 'shop')->whereKeyNot($store->id)->orderBy('name')->get(['id', 'name'])
-            ->map(fn (Location $l) => ['location_id' => $l->id, 'name' => $l->name, 'stock' => max(0, $stock[$l->id] ?? 0)])
-            ->filter(fn ($s) => $s['stock'] > 0)
+            ->map(fn (Location $l) => ['location_id' => $l->id, 'name' => $l->name, 'stock' => $this->floorZero($stock[$l->id] ?? null)])
+            ->filter(fn ($s) => bccomp($s['stock'], '0', 3) > 0)
             ->values()
             ->all();
 
         return [
             'store' => ['location_id' => $store->id, 'name' => $store->name, 'stock' => $storeStock],
             'shops' => $shops,
-            'removable' => $storeStock + array_sum(array_column($shops, 'stock')),
+            'removable' => array_reduce(array_column($shops, 'stock'), fn (string $sum, string $s) => bcadd($sum, $s, 3), $storeStock),
             'required' => $remove,
-            'needs_allocation' => $remove > $storeStock,
+            'needs_allocation' => bccomp($remove, $storeStock, 3) > 0,
         ];
     }
 
     /**
      * Validate a removal of $remove units and decide where it comes from.
      *
-     * @return array{store: array{location_id:int, quantity:int}, shops: array<int, array{location_id:int, quantity:int}>}
+     * @return array{store: array{location_id:int, quantity:string}, shops: array<int, array{location_id:int, quantity:string}>}
      */
-    private function plan(Location $store, int $productId, int $remove, array $allocations): array
+    private function plan(Location $store, int $productId, string $remove, array $allocations): array
     {
         $a = $this->availabilityFor($store, $productId, $remove);
 
-        if ($a['removable'] < $remove) {
+        if (bccomp($a['removable'], $remove, 3) < 0) {
             throw PurchaseCorrectionException::insufficientStock($a['removable'], $remove, $productId);
         }
 
-        $fromStore = min($remove, $a['store']['stock']);
-        $remainder = $remove - $fromStore;
+        $fromStore = bccomp($remove, $a['store']['stock'], 3) < 0 ? $remove : $a['store']['stock'];
+        $remainder = bcsub($remove, $fromStore, 3);
         $shopStock = array_column($a['shops'], 'stock', 'location_id');
 
         $shops = [];
         foreach ($allocations as $allocation) {
             $locationId = (int) ($allocation['location_id'] ?? 0);
-            $quantity = (int) ($allocation['quantity'] ?? 0);
+            $quantity = Quantity::normalize($allocation['quantity'] ?? 0);
             $details = ['product_id' => $productId, 'location_id' => $locationId];
 
-            if ($quantity < 1) {
-                throw PurchaseCorrectionException::allocationMismatch('Each allocation must take at least 1 unit.', $details + ['reason' => 'invalid_quantity']);
+            if (bccomp($quantity, '0', 3) <= 0) {
+                throw PurchaseCorrectionException::allocationMismatch('Each allocation must take more than zero.', $details + ['reason' => 'invalid_quantity']);
             }
             if (isset($shops[$locationId])) {
                 throw PurchaseCorrectionException::allocationMismatch('A shop appears more than once in the allocations.', $details + ['reason' => 'duplicate_location']);
@@ -334,20 +352,20 @@ class PurchaseCorrection
             if (! Location::whereKey($locationId)->where('type', 'shop')->exists()) {
                 throw PurchaseCorrectionException::allocationMismatch('Allocations can only name shops of this business.', $details + ['reason' => 'unknown_location']);
             }
-            $available = $shopStock[$locationId] ?? 0;
-            if ($quantity > $available) {
+            $available = $shopStock[$locationId] ?? '0.000';
+            if (bccomp($quantity, $available, 3) > 0) {
                 throw PurchaseCorrectionException::allocationMismatch('An allocation is more than the shop has in stock.', $details + ['reason' => 'over_stock', 'stock' => $available, 'quantity' => $quantity]);
             }
 
             $shops[$locationId] = ['location_id' => $locationId, 'quantity' => $quantity];
         }
 
-        $allocated = array_sum(array_column($shops, 'quantity'));
-        if ($allocated !== $remainder) {
+        $allocated = $this->allocatedTotal($shops);
+        if (bccomp($allocated, $remainder, 3) !== 0) {
             throw PurchaseCorrectionException::allocationMismatch(
-                $remainder === 0
+                bccomp($remainder, '0', 3) === 0
                     ? 'The store holds enough stock; no shop allocations are needed.'
-                    : "The store holds {$fromStore} of the {$remove} units; the shop allocations must add up to {$remainder}.",
+                    : 'The store holds '.self::display($fromStore).' of the '.self::display($remove).' units; the shop allocations must add up to '.self::display($remainder).'.',
                 ['product_id' => $productId, 'reason' => 'total_mismatch', 'required' => $remainder, 'allocated' => $allocated],
             );
         }
@@ -362,25 +380,25 @@ class PurchaseCorrection
      */
     private function writeRemoval(Purchase $purchase, int $productId, array $lines, array $plan, string $reason, User $user): void
     {
-        $sources = array_filter([$plan['store'], ...$plan['shops']], fn ($s) => $s['quantity'] > 0);
+        $sources = array_filter([$plan['store'], ...$plan['shops']], fn ($s) => bccomp($s['quantity'], '0', 3) > 0);
         $sources = array_values($sources);
         $s = 0;
 
         foreach ($lines as [$batchId, $unitCost, $quantity]) {
-            $left = (int) $quantity;
-            while ($left > 0 && isset($sources[$s])) {
-                $take = min($left, $sources[$s]['quantity']);
-                $this->writeMovement($purchase, $productId, $sources[$s]['location_id'], -$take, $batchId, $unitCost, $reason, $user);
-                $left -= $take;
-                $sources[$s]['quantity'] -= $take;
-                if ($sources[$s]['quantity'] === 0) {
+            $left = Quantity::normalize($quantity);
+            while (bccomp($left, '0', 3) > 0 && isset($sources[$s])) {
+                $take = bccomp($left, $sources[$s]['quantity'], 3) < 0 ? $left : $sources[$s]['quantity'];
+                $this->writeMovement($purchase, $productId, $sources[$s]['location_id'], bcmul($take, '-1', 3), $batchId, $unitCost, $reason, $user);
+                $left = bcsub($left, $take, 3);
+                $sources[$s]['quantity'] = bcsub($sources[$s]['quantity'], $take, 3);
+                if (bccomp($sources[$s]['quantity'], '0', 3) === 0) {
                     $s++;
                 }
             }
         }
     }
 
-    private function writeMovement(Purchase $purchase, int $productId, int $locationId, int $quantity, ?int $batchId, string $unitCost, string $reason, User $user): void
+    private function writeMovement(Purchase $purchase, int $productId, int $locationId, string $quantity, ?int $batchId, string $unitCost, string $reason, User $user): void
     {
         StockMovement::create([
             'product_id' => $productId,
@@ -442,8 +460,8 @@ class PurchaseCorrection
         ];
     }
 
-    private function allocatedTotal(array $allocations): int
+    private function allocatedTotal(array $allocations): string
     {
-        return array_sum(array_map(fn ($a) => (int) ($a['quantity'] ?? 0), $allocations));
+        return array_reduce($allocations, fn (string $sum, $a) => bcadd($sum, Quantity::normalize($a['quantity'] ?? 0), 3), '0.000');
     }
 }

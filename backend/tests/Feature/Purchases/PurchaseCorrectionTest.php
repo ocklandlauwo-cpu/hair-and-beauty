@@ -107,7 +107,7 @@ test('increasing a line quantity adds the difference at the store', function () 
     Sanctum::actingAs($f['admin']);
 
     $this->patchJson("/api/v1/purchases/{$p}/items/{$item->id}", ['quantity' => 14, 'reason' => 'Delivery note says 14'])
-        ->assertOk()->assertJsonPath('data.quantity', 14);
+        ->assertOk()->assertJsonPath('data.quantity', '14.000');
 
     expect(pcStock($f['prod'], $f['store']))->toBe(14);
     $rows = pcCorrections($p);
@@ -167,9 +167,9 @@ test('allocations that do not add up to the remainder are refused', function () 
 
     $this->patchJson("/api/v1/purchases/{$p}/items/{$item->id}", [
         'quantity' => 5, 'reason' => 'Typo', 'allocations' => [['location_id' => $f['shopA'], 'quantity' => 2]],
-    ])->assertStatus(422)->assertJsonPath('code', 'allocation_mismatch')->assertJsonPath('details.required', 3)->assertJsonPath('details.allocated', 2);
+    ])->assertStatus(422)->assertJsonPath('code', 'allocation_mismatch')->assertJsonPath('details.required', '3.000')->assertJsonPath('details.allocated', '2.000');
 
-    expect(pcCorrections($p))->toHaveCount(0)->and(pcItem($p)->quantity)->toBe(10);
+    expect(pcCorrections($p))->toHaveCount(0)->and(pcItem($p)->quantity)->toBe('10.000');
 });
 
 test('an allocation above the shop stock is refused', function () {
@@ -217,8 +217,8 @@ test('a removal larger than all remaining stock is refused with removable and wr
         'reason' => 'Entered twice', 'allocations' => [['location_id' => $f['shopA'], 'quantity' => 1]],
     ])->assertStatus(422)
         ->assertJsonPath('code', 'insufficient_stock_for_correction')
-        ->assertJsonPath('removable', 5)
-        ->assertJsonPath('required', 10);
+        ->assertJsonPath('removable', '5.000')
+        ->assertJsonPath('required', '10.000');
 
     expect(pcCorrections($p))->toHaveCount(0)
         ->and(PurchaseItem::whereKey($item->id)->exists())->toBeTrue()
@@ -271,7 +271,7 @@ test('adding a line to an older purchase does not take over latest_cost', functi
 
     $this->postJson("/api/v1/purchases/{$older}/items", [
         'product_id' => $f['prod'], 'quantity' => 2, 'unit_cost' => 55, 'batch_number' => 'B-1', 'expiry_date' => '2027-06-30', 'reason' => 'Missed a line',
-    ])->assertCreated()->assertJsonPath('data.quantity', 2);
+    ])->assertCreated()->assertJsonPath('data.quantity', '2.000');
 
     // The insert trigger sets 55; the recompute restores the newer purchase's 60.
     expect(pcLatestCost($f['prod']))->toBe(60.0)
@@ -505,12 +505,12 @@ test('availability reports store and shop stock and whether allocations are need
 
     $data = $this->getJson("/api/v1/purchases/{$p}/items/{$item->id}/availability?remove=7")->assertOk()->json('data');
 
-    expect($data['store'])->toMatchArray(['location_id' => $f['store'], 'stock' => 4])
-        ->and($data['removable'])->toBe(10)
-        ->and($data['required'])->toBe(7)
+    expect($data['store'])->toMatchArray(['location_id' => $f['store'], 'stock' => '4.000'])
+        ->and($data['removable'])->toBe('10.000')
+        ->and($data['required'])->toBe('7.000')
         ->and($data['needs_allocation'])->toBeTrue();
     $shops = collect($data['shops'])->keyBy('location_id');
-    expect($shops[$f['shopA']])->toMatchArray(['stock' => 6])
+    expect($shops[$f['shopA']])->toMatchArray(['stock' => '6.000'])
         ->and($shops->has($f['store']))->toBeFalse()
         ->and(array_keys($data['shops'][0]))->toBe(['location_id', 'name', 'stock']);
 
@@ -538,7 +538,7 @@ test('a correction waits for the per-product advisory lock held by another trans
         $other->rollBack();
     }
 
-    expect(pcCorrections($p))->toHaveCount(0)->and(pcItem($p)->quantity)->toBe(10);
+    expect(pcCorrections($p))->toHaveCount(0)->and(pcItem($p)->quantity)->toBe('10.000');
 });
 
 test('two reductions against the same store stock: only the one that fits succeeds', function () {
@@ -553,5 +553,5 @@ test('two reductions against the same store stock: only the one that fits succee
 
     expect(fn () => $svc->editLine($lines[1]->fresh(), 1, null, 'Second', [], $f['admin']))
         ->toThrow(App\Services\Purchases\PurchaseCorrectionException::class);
-    expect(pcStock($f['prod'], $f['store']))->toBe(2)->and($lines[1]->fresh()->quantity)->toBe(5);
+    expect(pcStock($f['prod'], $f['store']))->toBe(2)->and($lines[1]->fresh()->quantity)->toBe('5.000');
 });

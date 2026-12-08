@@ -10,7 +10,9 @@ use App\Models\DistributionItem;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\StockMovement;
+use App\Rules\Quantity;
 use App\Support\BusinessContext;
+use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,8 +32,19 @@ class PurchaseController extends Controller
 
         return response()->json($purchases->through(fn ($p) => array_merge(
             $p->only(['id', 'purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes', 'deleted_at', 'delete_reason']),
-            ['total_amount' => $p->items->sum(fn ($i) => $i->quantity * (float) $i->unit_cost)],
+            ['total_amount' => $this->totalAmount($p->items)],
         )));
+    }
+
+    /** Sum of the lines' totals, each rounded half-up to 2 decimals; bcmath, no floats. */
+    private function totalAmount(iterable $items): string
+    {
+        $total = '0.00';
+        foreach ($items as $i) {
+            $total = bcadd($total, Money::lineTotal((string) $i->unit_cost, (string) $i->quantity), 2);
+        }
+
+        return $total;
     }
 
     public function forecast(Request $request): JsonResponse
@@ -108,7 +121,7 @@ class PurchaseController extends Controller
 
         return response()->json(['data' => array_merge(
             $purchase->only(['id', 'purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes', 'deleted_at', 'delete_reason']),
-            ['total_amount' => $purchase->items->sum(fn ($i) => $i->quantity * (float) $i->unit_cost)],
+            ['total_amount' => $this->totalAmount($purchase->items)],
             ['items' => $purchase->items->map(fn ($i) => [
                 'id'           => $i->id,
                 'product_id'   => $i->product_id,
@@ -116,7 +129,7 @@ class PurchaseController extends Controller
                 'batch_id'     => $i->batch_id,
                 'quantity'     => $i->quantity,
                 'unit_cost'    => $i->unit_cost,
-                'line_total'   => $i->quantity * (float) $i->unit_cost,
+                'line_total'   => Money::lineTotal((string) $i->unit_cost, (string) $i->quantity),
             ])],
         )]);
     }
@@ -150,6 +163,7 @@ class PurchaseController extends Controller
 
             $lines = [];
             foreach ($validated['items'] as $item) {
+                $quantity = Quantity::normalize($item['quantity']);
                 $batchId = $item['batch_id'] ?? null;
 
                 if ($batchId === null && (! empty($item['expiry_date']) || ! empty($item['batch_number']))) {
@@ -165,7 +179,7 @@ class PurchaseController extends Controller
                     'purchase_id' => $purchase->id,
                     'product_id' => $item['product_id'],
                     'batch_id' => $batchId,
-                    'quantity' => $item['quantity'],
+                    'quantity' => $quantity,
                     'unit_cost' => $item['unit_cost'],
                 ]);
                 // ↑ triggers fn_update_product_latest_cost() automatically
@@ -174,7 +188,7 @@ class PurchaseController extends Controller
                     'product_id' => $item['product_id'],
                     'location_id' => $stockLocation->id,
                     'movement_type' => 'purchase',
-                    'quantity' => $item['quantity'],
+                    'quantity' => $quantity,
                     'reference_type' => 'purchase',
                     'reference_id' => $purchase->id,
                     'batch_id' => $batchId,
@@ -182,7 +196,7 @@ class PurchaseController extends Controller
                     'performed_by' => $user->id,
                 ]);
 
-                $lines[] = ['product_id' => $item['product_id'], 'batch_id' => $batchId, 'quantity' => $item['quantity']];
+                $lines[] = ['product_id' => $item['product_id'], 'batch_id' => $batchId, 'quantity' => $quantity];
             }
 
             $distribution = $shop !== null
@@ -213,7 +227,7 @@ class PurchaseController extends Controller
      * The pending store → shop distribution for a purchase received into a shop, written as
      * DistributionController@store writes one (the store's distribution_out leaves at once).
      *
-     * @param  list<array{product_id:int, batch_id:?int, quantity:int}>  $lines
+     * @param  list<array{product_id:int, batch_id:?int, quantity:string}>  $lines
      */
     private function sendToShop(Purchase $purchase, int $storeId, int $shopId, array $lines, int $userId, ?string $supplier): Distribution
     {
@@ -239,7 +253,7 @@ class PurchaseController extends Controller
                 'product_id' => $line['product_id'],
                 'location_id' => $storeId,
                 'movement_type' => 'distribution_out',
-                'quantity' => -$line['quantity'],
+                'quantity' => bcmul($line['quantity'], '-1', 3),
                 'reference_type' => 'distribution',
                 'reference_id' => $distribution->id,
                 'batch_id' => $line['batch_id'],

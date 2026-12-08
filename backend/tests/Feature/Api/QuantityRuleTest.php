@@ -13,14 +13,12 @@ use Laravel\Sanctum\Sanctum;
 
 const QTY_ENDPOINTS = [
     'create purchase', 'add purchase line', 'edit purchase line', 'purchase correction allocations',
+    'delete purchase allocations',
     'create distribution', 'confirm distribution', 'stock adjust', 'sale', 'saloon sale',
 ];
 
 /** Endpoints whose controller/service still fails or truncates decimals: the accept row waits for that task (remove its entry there). */
 const QTY_ACCEPT_BLOCKED_BY = [
-    'add purchase line' => 'Task 5',
-    'edit purchase line' => 'Task 5',
-    'purchase correction allocations' => 'Task 5',
     'create distribution' => 'Task 6',
     'confirm distribution' => 'Task 6',
     'stock adjust' => 'Task 6',
@@ -32,6 +30,7 @@ const QTY_FIELD = [
     'add purchase line' => 'quantity',
     'edit purchase line' => 'quantity',
     'purchase correction allocations' => 'allocations.0.quantity',
+    'delete purchase allocations' => 'allocations.{product}.0.quantity',
     'create distribution' => 'items.0.quantity_sent',
     'confirm distribution' => 'items.0.quantity_received',
     'stock adjust' => 'new_quantity',
@@ -77,18 +76,41 @@ function qtyFixtures(string $measure): array
     return compact('store', 'shop', 'product', 'admin', 'seller', 'provider', 'service');
 }
 
-/** A whole-quantity purchase of the product, so there is a line to edit or correct. */
-function qtyPurchaseLine($test, array $f): array
+/** The purchase the last purchase-endpoint call worked on: [purchase id, line id] (null for other endpoints). */
+function qtyLastPurchase(?array $set = null): ?array
+{
+    static $last = null;
+    if ($set !== null) {
+        $last = $set;
+    }
+
+    return $last;
+}
+
+/**
+ * A purchase of 5 into the store, so there is a line to edit or correct. With $allocateQty the store
+ * is then drawn down to hold exactly 5 - $allocateQty, so removing the line needs $allocateQty from the shop.
+ */
+function qtyPurchaseLine($test, array $f, ?string $allocateQty = null): array
 {
     $response = $test->postJson('/api/v1/purchases', [
-        'location_id' => $f['shop'], 'purchase_date' => today()->toDateString(),
+        'location_id' => $f['store'], 'purchase_date' => today()->toDateString(),
         'items' => [['product_id' => $f['product'], 'quantity' => 5, 'unit_cost' => 500]],
     ])->assertCreated();
     $purchaseId = $response->json('data.id');
 
     DB::statement("SELECT set_config('app.role', 'admin', false)");
     $line = DB::table('purchase_items')->where('purchase_id', $purchaseId)->value('id');
+    if ($allocateQty !== null) {
+        $stock = (string) DB::table('stock_movements')->where('product_id', $f['product'])->where('location_id', $f['store'])->sum('quantity');
+        DB::table('stock_movements')->insert([
+            'product_id' => $f['product'], 'location_id' => $f['store'], 'movement_type' => 'adjustment',
+            'quantity' => bcsub(bcsub('5', $allocateQty, 3), $stock, 3), 'reference_type' => 'test', 'reference_id' => 1,
+            'unit_cost' => 500, 'performed_by' => $f['admin']->id, 'created_at' => now(),
+        ]);
+    }
     DB::unprepared('RESET app.role');
+    qtyLastPurchase([$purchaseId, $line]);
 
     return [$purchaseId, $line];
 }
@@ -132,10 +154,16 @@ function qtyCall($test, string $endpoint, array $f, string $qty)
 
             return $test->patchJson("/api/v1/purchases/{$purchase}/items/{$line}", ['quantity' => $qty, 'reason' => 'test']);
         case 'purchase correction allocations':
-            [$purchase, $line] = qtyPurchaseLine($test, $f);
+            [$purchase, $line] = qtyPurchaseLine($test, $f, $qty);
 
             return $test->deleteJson("/api/v1/purchases/{$purchase}/items/{$line}", [
                 'reason' => 'test', 'allocations' => [['location_id' => $f['shop'], 'quantity' => $qty]],
+            ]);
+        case 'delete purchase allocations':
+            [$purchase] = qtyPurchaseLine($test, $f, $qty);
+
+            return $test->deleteJson("/api/v1/purchases/{$purchase}", [
+                'reason' => 'test', 'allocations' => [$f['product'] => [['location_id' => $f['shop'], 'quantity' => $qty]]],
             ]);
         case 'create distribution':
             return $test->postJson('/api/v1/distributions', [
@@ -178,8 +206,9 @@ it('refuses 1.5 of a piece product on every endpoint', function (string $endpoin
 
     $response = qtyCall($this, $endpoint, $f, '1.5');
 
-    $response->assertStatus(422)->assertJsonValidationErrors(QTY_FIELD[$endpoint]);
-    expect($response->json('errors')[QTY_FIELD[$endpoint]][0])->toContain('whole numbers only');
+    $field = str_replace('{product}', (string) $f['product'], QTY_FIELD[$endpoint]);
+    $response->assertStatus(422)->assertJsonValidationErrors($field);
+    expect($response->json('errors')[$field][0])->toContain('whole numbers only');
 })->with(QTY_ENDPOINTS);
 
 it('accepts 0.125 of a kg product on every endpoint', function (string $endpoint) {
@@ -191,8 +220,29 @@ it('accepts 0.125 of a kg product on every endpoint', function (string $endpoint
     $response = qtyCall($this, $endpoint, $f, '0.125');
     expect($response->status())->toBeIn([200, 201]);
 
-    // The sale endpoints must STORE the decimal, not just accept it.
+    // The endpoints must STORE the decimal, not just accept it.
     DB::statement("SELECT set_config('app.role', 'admin', false)");
+    $correction = fn (int $location) => DB::table('stock_movements')->where('movement_type', 'purchase_correction')
+        ->where('reference_type', 'purchase')->where('reference_id', qtyLastPurchase()[0] ?? 0)->where('location_id', $location)->sum('quantity');
+    if ($endpoint === 'create purchase') {
+        $id = $response->json('data.id');
+        expect(DB::table('purchase_items')->where('purchase_id', $id)->value('quantity'))->toBe('0.125')
+            ->and(DB::table('stock_movements')->where('reference_type', 'purchase')->where('reference_id', $id)->value('quantity'))->toBe('0.125');
+    }
+    if ($endpoint === 'add purchase line') {
+        [$purchase] = qtyLastPurchase();
+        expect(DB::table('purchase_items')->where('purchase_id', $purchase)->where('id', $response->json('data.id'))->value('quantity'))->toBe('0.125')
+            ->and(DB::table('stock_movements')->where('reference_type', 'purchase')->where('reference_id', $purchase)->where('movement_type', 'purchase')->orderByDesc('id')->value('quantity'))->toBe('0.125');
+    }
+    if ($endpoint === 'edit purchase line') {
+        [$purchase, $line] = qtyLastPurchase();
+        expect(DB::table('purchase_items')->where('id', $line)->value('quantity'))->toBe('0.125')
+            ->and((string) $correction($f['store']))->toBe('-4.875');
+    }
+    if (in_array($endpoint, ['purchase correction allocations', 'delete purchase allocations'], true)) {
+        expect((string) $correction($f['shop']))->toBe('-0.125')
+            ->and((string) $correction($f['store']))->toBe('-4.875');
+    }
     if ($endpoint === 'sale') {
         $id = $response->json('data.id');
         expect(DB::table('sale_items')->where('sale_id', $id)->value('quantity'))->toBe('0.125')

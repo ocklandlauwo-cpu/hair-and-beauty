@@ -19,20 +19,33 @@ abstract class PurchaseCorrectionRequest extends FormRequest
         return ['reason' => ['required', 'string', 'max:500']];
     }
 
+    /** @var array<int, array{measure: string, name: string}>|null every needed product's measure, loaded once per request */
+    private ?array $measures = null;
+
     /**
      * Measure of the product an allocation row belongs to: the key of
      * allocations.{productId}.N.quantity (delete purchase), else the product of the route's line.
+     * One query per request, however many allocation rows there are.
      *
      * @return array{measure: string, name: string}|string
      */
     public function lineMeasure(string $attribute): array|string
     {
         $parts = explode('.', $attribute);
-        $productId = count($parts) === 4
-            ? (int) $parts[1]
-            : (int) DB::table('purchase_items')->where('id', (int) $this->route('item'))->value('product_id');
+        $byProductKey = count($parts) === 4;
 
-        return Quantity::productInfo([$productId])[$productId] ?? 'piece';
+        $this->measures ??= $byProductKey
+            ? Quantity::productInfo(array_keys((array) $this->input('allocations', [])))
+            : DB::table('purchase_items')
+                ->join('products', 'products.id', '=', 'purchase_items.product_id')
+                ->where('purchase_items.id', (int) $this->route('item'))
+                ->get(['products.id', 'products.measure', 'products.name'])
+                ->mapWithKeys(fn ($p) => [(int) $p->id => ['measure' => $p->measure, 'name' => $p->name]])
+                ->all();
+
+        return $byProductKey
+            ? ($this->measures[(int) $parts[1]] ?? 'piece')
+            : (reset($this->measures) ?: 'piece');
     }
 
     /** [{location_id, quantity}] under $prefix ('allocations' or 'allocations.*'). */

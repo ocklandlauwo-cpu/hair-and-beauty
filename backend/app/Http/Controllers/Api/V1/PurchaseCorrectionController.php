@@ -11,7 +11,9 @@ use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseAdjustment;
 use App\Models\PurchaseItem;
+use App\Rules\Quantity;
 use App\Services\Purchases\PurchaseCorrection;
+use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -31,7 +33,7 @@ class PurchaseCorrectionController extends Controller
 
         $line = $this->corrections->editLine(
             $line,
-            isset($v['quantity']) ? (int) $v['quantity'] : null,
+            isset($v['quantity']) ? Quantity::normalize($v['quantity']) : null,
             isset($v['unit_cost']) ? (string) $v['unit_cost'] : null,
             $v['reason'],
             $v['allocations'] ?? [],
@@ -124,9 +126,11 @@ class PurchaseCorrectionController extends Controller
     public function availability(Request $request, int $purchase, int $item): JsonResponse
     {
         abort_unless($request->user()->hasPermission('purchases.correct'), 403);
-        $request->validate(['remove' => ['required', 'integer', 'min:1']]);
+        $line = $this->line($purchase, $item);
+        $info = Quantity::productInfo([$line->product_id])[$line->product_id] ?? 'piece';
+        $request->validate(['remove' => ['required', 'bail', 'numeric', new Quantity(fn () => $info)]]);
 
-        return response()->json(['data' => $this->corrections->availability($this->line($purchase, $item), $request->integer('remove'))]);
+        return response()->json(['data' => $this->corrections->availability($line, Quantity::normalize($request->input('remove')))]);
     }
 
     private function purchase(int $id): Purchase
@@ -151,7 +155,7 @@ class PurchaseCorrectionController extends Controller
             'batch_id' => $line->batch_id,
             'quantity' => $line->quantity,
             'unit_cost' => $line->unit_cost,
-            'line_total' => $line->quantity * (float) $line->unit_cost,
+            'line_total' => Money::lineTotal((string) $line->unit_cost, (string) $line->quantity),
         ];
     }
 }

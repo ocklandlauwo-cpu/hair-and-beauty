@@ -20,7 +20,6 @@ class StockMovement extends Model
     protected function casts(): array
     {
         return [
-            'quantity' => 'integer',
             'unit_cost' => 'decimal:2',
         ];
     }
