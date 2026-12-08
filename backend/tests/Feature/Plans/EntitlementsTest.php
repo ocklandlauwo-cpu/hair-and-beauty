@@ -97,7 +97,7 @@ it('takes modules from the business, dropping unknown keys', function () {
         ->and($e->hasModule('attendance'))->toBeFalse()
         ->and($e->hasModule('bogus'))->toBeFalse();
 
-    expect(Entitlements::for(Business::findOrFail(1))->modules())->toBe(Business::MODULES);
+    expect(Entitlements::for(Business::findOrFail(1))->modules())->toBe(array_values(array_diff(Business::MODULES, ['measured_products'])));
 });
 
 it('counts active shops, active users and all products', function () {
@@ -290,7 +290,7 @@ it('exposes entitlements on /me with the agreed shape', function () {
     expect(array_keys($ent))->toBe(['plan', 'features', 'modules', 'limits', 'direct_purchase_roles', 'locked'])
         ->and($ent['plan'])->toBe(['code' => 'professional', 'name' => 'Professional'])
         ->and($ent['features'])->toEqualCanonicalizing(Plan::FEATURES)
-        ->and($ent['modules'])->toBe(Business::MODULES)
+        ->and($ent['modules'])->toBe(array_values(array_diff(Business::MODULES, ['measured_products'])))
         ->and(array_keys($ent['limits']))->toBe(['shops', 'users', 'products'])
         ->and(array_keys($ent['limits']['shops']))->toBe(['max', 'used'])
         ->and($ent['direct_purchase_roles'])->toBe(['admin', 'store_keeper'])

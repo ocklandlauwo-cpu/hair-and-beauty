@@ -115,7 +115,7 @@ test('increasing a line quantity adds the difference at the store', function () 
         ->and((int) $rows[0]->quantity)->toBe(4)
         ->and((int) $rows[0]->location_id)->toBe($f['store'])
         ->and((float) $rows[0]->unit_cost)->toBe(50.0)
-        ->and(DB::table('purchase_items')->where('id', $item->id)->value('quantity'))->toBe(14);
+        ->and(DB::table('purchase_items')->where('id', $item->id)->value('quantity'))->toBe('14.000');
 });
 
 test('reducing within store stock removes only at the store', function () {
@@ -281,7 +281,7 @@ test('adding a line to an older purchase does not take over latest_cost', functi
     $batch = DB::table('batches')->where('id', $line->batch_id)->first();
     expect($batch->batch_number)->toBe('B-1')
         ->and(DB::table('stock_movements')->where('reference_type', 'purchase')->where('reference_id', $older)
-            ->where('movement_type', 'purchase')->where('batch_id', $line->batch_id)->value('quantity'))->toBe(2);
+            ->where('movement_type', 'purchase')->where('batch_id', $line->batch_id)->value('quantity'))->toBe('2.000');
 });
 
 // ── Delete purchase ─────────────────────────────────────────────────────────

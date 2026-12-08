@@ -163,13 +163,13 @@ it('gives a new product the business default threshold unless one is sent', func
     ] + $extra)->assertCreated()->json('data.wholesale_threshold');
 
     // No setting: 12.
-    expect($product())->toBe(12);
+    expect($product())->toBe('12.000');
 
     $this->putJson('/api/v1/business/settings', ['default_wholesale_threshold' => 30])->assertOk();
 
-    expect($product())->toBe(30)
-        ->and($product(['wholesale_threshold' => null]))->toBe(30)
-        ->and($product(['wholesale_threshold' => 5]))->toBe(5);
+    expect($product())->toBe('30.000')
+        ->and($product(['wholesale_threshold' => null]))->toBe('30.000')
+        ->and($product(['wholesale_threshold' => 5]))->toBe('5.000');
 });
 
 // ── Logo ───────────────────────────────────────────────────────────────────

@@ -336,7 +336,7 @@ test('a batch_id of another product is refused on that item', function () {
     ]))->assertCreated()->json('data.id');
     // The admin's shop purchase is sent on as a pending distribution carrying the batch.
     $distribution = DB::table('distributions')->where('purchase_id', $id)->value('id');
-    expect(DB::table('distribution_items')->where('distribution_id', $distribution)->where('batch_id', $ownBatch)->sum('quantity_sent'))->toBe(2);
+    expect(DB::table('distribution_items')->where('distribution_id', $distribution)->where('batch_id', $ownBatch)->sum('quantity_sent'))->toBe('2.000');
 });
 
 /**

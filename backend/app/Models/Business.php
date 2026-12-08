@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Storage;
 
 class Business extends Model
 {
-    public const MODULES = ['customers', 'saloon_center', 'attendance', 'distribution', 'expiry_tracking', 'wholesale_tier'];
+    public const MODULES = ['customers', 'saloon_center', 'attendance', 'distribution', 'expiry_tracking', 'wholesale_tier', 'measured_products'];
 
     /** New products' wholesale threshold when the business has not set its own (Project 4). */
     public const DEFAULT_WHOLESALE_THRESHOLD = 12;

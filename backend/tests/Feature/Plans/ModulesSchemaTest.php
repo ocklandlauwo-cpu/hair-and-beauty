@@ -6,8 +6,8 @@ use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 
 it('gives Hair & Beauty every module', function () {
-    expect(Business::findOrFail(1)->modules)->toEqualCanonicalizing(Business::MODULES)
-        ->and(Business::MODULES)->toBe(['customers', 'saloon_center', 'attendance', 'distribution', 'expiry_tracking', 'wholesale_tier']);
+    expect(Business::findOrFail(1)->modules)->toEqualCanonicalizing(array_values(array_diff(Business::MODULES, ['measured_products'])))
+        ->and(Business::MODULES)->toBe(['customers', 'saloon_center', 'attendance', 'distribution', 'expiry_tracking', 'wholesale_tier', 'measured_products']);
 });
 
 it('gives the professional plan the two new features', function () {

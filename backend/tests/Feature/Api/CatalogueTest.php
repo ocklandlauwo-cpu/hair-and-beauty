@@ -31,7 +31,7 @@ it('admin can create a product', function () {
     ])
         ->assertCreated()
         ->assertJsonPath('data.name', 'Shea Butter 250ml')
-        ->assertJsonPath('data.wholesale_threshold', 12)
+        ->assertJsonPath('data.wholesale_threshold', '12.000')
         ->assertJsonPath('data.latest_cost', '0.00');
 });
 

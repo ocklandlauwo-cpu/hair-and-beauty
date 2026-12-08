@@ -12,7 +12,7 @@ class Product extends Model
     use BelongsToBusiness;
 
     protected $fillable = [
-        'category_id', 'name', 'sku', 'unit',
+        'category_id', 'name', 'sku', 'unit', 'measure',
         'wholesale_threshold', 'wholesale_price', 'retail_price',
         'latest_cost', 'image_path', 'is_active',
     ];
@@ -20,7 +20,7 @@ class Product extends Model
     protected function casts(): array
     {
         return [
-            'wholesale_threshold' => 'integer',
+            'wholesale_threshold' => 'decimal:3',
             'wholesale_price' => 'decimal:2',
             'retail_price' => 'decimal:2',
             'latest_cost' => 'decimal:2',
