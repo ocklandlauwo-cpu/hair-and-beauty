@@ -25,12 +25,12 @@ const staleError = Object.assign(new Error('422'), {
   response: { status: 422, data: { code: 'allocation_mismatch', message: 'An allocation is more than the shop has in stock.' } },
 })
 
-function setup() {
+function setup(line: typeof item | (Omit<typeof item, 'quantity'> & { quantity: string }) = item) {
   const onClose = vi.fn()
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <EditPurchaseLineDialog purchaseId={3} item={item} onClose={onClose} />
+      <EditPurchaseLineDialog purchaseId={3} item={line} onClose={onClose} />
     </QueryClientProvider>,
   )
   return { onClose }
@@ -116,5 +116,30 @@ describe('EditPurchaseLineDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(purchasesApi.updateItem).toHaveBeenCalledWith(3, 55, { quantity: 9, reason: 'One too many' })
+  })
+
+  // The API returns quantities as numeric strings ("3.000").
+  const stringItem = { ...item, quantity: '3.000' }
+
+  it('does not send the quantity on a cost-only edit of a line whose quantity is "3.000"', async () => {
+    const user = userEvent.setup()
+    const { onClose } = setup(stringItem)
+    await user.clear(screen.getByLabelText('Unit cost (TZS)'))
+    await user.type(screen.getByLabelText('Unit cost (TZS)'), '1200')
+    await user.type(screen.getByLabelText('Reason'), 'Typo in cost')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(purchasesApi.updateItem).toHaveBeenCalledWith(3, 55, { unit_cost: 1200, reason: 'Typo in cost' })
+  })
+
+  it('refuses a no-op edit of a line whose quantity is "3.000"', async () => {
+    const user = userEvent.setup()
+    setup(stringItem)
+    await user.clear(screen.getByLabelText('Quantity'))
+    await user.type(screen.getByLabelText('Quantity'), '3')
+    await user.type(screen.getByLabelText('Reason'), 'Nothing really')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Change the quantity or the unit cost.')).toBeInTheDocument()
+    expect(purchasesApi.updateItem).not.toHaveBeenCalled()
   })
 })

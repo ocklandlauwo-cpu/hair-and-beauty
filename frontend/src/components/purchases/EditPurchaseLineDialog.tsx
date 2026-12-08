@@ -43,7 +43,7 @@ export default function EditPurchaseLineDialog({ purchaseId, item, onClose }: { 
 
   const basePayload = (): UpdatePurchaseItemPayload => {
     const payload: UpdatePurchaseItemPayload = { reason: reason.trim() }
-    if (Number(quantity) !== item.quantity) payload.quantity = Number(quantity)
+    if (Number(quantity) !== parseQty(item.quantity)) payload.quantity = Number(quantity)
     if (Number(unitCost) !== Number(item.unit_cost)) payload.unit_cost = Number(unitCost)
     return payload
   }
@@ -57,7 +57,7 @@ export default function EditPurchaseLineDialog({ purchaseId, item, onClose }: { 
     if (unitCost.trim() === '' || !Number.isFinite(c) || c < 0) next.unitCost = 'Unit cost must be 0 or more'
     const re = reasonError(reason)
     if (re) next.reason = re
-    if (!next.quantity && !next.unitCost && q === item.quantity && c === Number(item.unit_cost)) {
+    if (!next.quantity && !next.unitCost && q === parseQty(item.quantity) && c === Number(item.unit_cost)) {
       next.form = 'Change the quantity or the unit cost.'
     }
     setErrors(next)
