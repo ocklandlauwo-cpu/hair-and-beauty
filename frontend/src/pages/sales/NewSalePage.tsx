@@ -11,23 +11,34 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import { usePermissions } from '@/hooks/usePermissions'
 import { groupByType, LEGACY_PAYMENT_METHODS, paymentMethodsApi } from '@/api/paymentMethods'
-import { parseQty } from '@/lib/quantity'
+import { formatQty, isValidQty, measureSuffix, parseQty, PORTIONS, qtyInputProps } from '@/lib/quantity'
+import { Modal, primaryButton, secondaryButton } from '@/components/platform/platformUi'
 
 
 interface LineItem {
   product: Product
   quantity: number
+  /** What the seller typed (so "0." and "0.1" can be entered); `quantity` is its numeric value. */
+  qtyText: string
+  /** The last quantity text that was accepted (or confirmed); cancelling the stock prompt restores it. */
+  committedText: string
+  /** The over-stock quantity the seller already confirmed, so it is asked only once per value. */
+  confirmedQty: number | null
   priceTier: 'wholesale' | 'retail' | 'custom'
   unitPrice: number
   lineTotal: number
   priceOverridden: boolean
 }
 
+/** Money rounded half-up to 2 decimals, matching the server's line totals. */
+const lineAmount = (price: number, qty: number) => Math.round((price * qty + Number.EPSILON) * 100) / 100
+
 /** Line pricing: wholesale at the threshold only with the wholesale_tier module (the server uses retail otherwise). */
 export function computeItem(product: Product, quantity: number, wholesaleTier = true): LineItem {
   const isWholesale = wholesaleTier && quantity >= parseQty(product.wholesale_threshold)
   const unitPrice = Number(isWholesale ? product.wholesale_price : product.retail_price)
-  return { product, quantity, priceTier: isWholesale ? 'wholesale' : 'retail', unitPrice, lineTotal: unitPrice * quantity, priceOverridden: false }
+  const qtyText = String(quantity)
+  return { product, quantity, qtyText, committedText: qtyText, confirmedQty: null, priceTier: isWholesale ? 'wholesale' : 'retail', unitPrice, lineTotal: lineAmount(unitPrice, quantity), priceOverridden: false }
 }
 
 export default function NewSalePage() {
@@ -58,6 +69,8 @@ export default function NewSalePage() {
   const [items, setItems] = useState<LineItem[]>([])
   const [productSearch, setProductSearch] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // The stock prompt: a measured line whose committed quantity is more than the location holds.
+  const [stockPrompt, setStockPrompt] = useState<{ idx: number; qty: number; stock: number } | null>(null)
 
   const { data: products } = useQuery({
     queryKey: ['products', 'search', productSearch],
@@ -120,20 +133,79 @@ export default function NewSalePage() {
   })
 
   const addProduct = (p: Product) => { setItems(prev => [...prev, computeItem(p, 1, wholesaleTier)]); setProductSearch('') }
-  const updateQty = (idx: number, qty: number) => setItems(prev => prev.map((i, j) => {
+  /** Typing: updates the line live; the stock prompt waits until the value is committed (blur, portion tap or submit). */
+  const updateQty = (idx: number, text: string) => setItems(prev => prev.map((i, j) => {
     if (j !== idx) return i
-    if (i.priceOverridden) return { ...i, quantity: qty, lineTotal: i.unitPrice * qty }
-    return computeItem(i.product, qty, wholesaleTier)
+    const qty = parseQty(text)
+    const next = i.priceOverridden
+      ? { ...i, quantity: qty, lineTotal: lineAmount(i.unitPrice, qty) }
+      : { ...computeItem(i.product, qty, wholesaleTier), confirmedQty: i.confirmedQty, committedText: i.committedText }
+    return { ...next, qtyText: text }
   }))
+  const overStock = (item: LineItem): number | null => {
+    if (item.product.measure === 'piece' || !isValidQty(item.qtyText, item.product.measure)) return null
+    const stock = stockAtLocation?.get(item.product.id)
+    if (stock === undefined || item.quantity <= stock || item.confirmedQty === item.quantity) return null
+    return stock
+  }
+  /** Commit point: blur of the quantity field, or a portion tap. */
+  const commitQty = (idx: number, source: LineItem[] = items) => {
+    const item = source[idx]
+    if (!item) return false
+    const stock = overStock(item)
+    if (stock === null) {
+      if (isValidQty(item.qtyText, item.product.measure)) setItems(prev => prev.map((i, j) => j === idx ? { ...i, committedText: i.qtyText } : i))
+      return true
+    }
+    setStockPrompt({ idx, qty: item.quantity, stock })
+    return false
+  }
+  const setPortion = (idx: number, value: number) => {
+    const text = String(value)
+    const next = items.map((i, j) => {
+      if (j !== idx) return i
+      const qty = parseQty(text)
+      const priced = i.priceOverridden
+        ? { ...i, quantity: qty, lineTotal: lineAmount(i.unitPrice, qty) }
+        : { ...computeItem(i.product, qty, wholesaleTier), confirmedQty: i.confirmedQty, committedText: i.committedText }
+      return { ...priced, qtyText: text }
+    })
+    setItems(next)
+    commitQty(idx, next)
+  }
+  const confirmStockPrompt = () => {
+    if (!stockPrompt) return
+    const { idx, qty } = stockPrompt
+    setItems(prev => prev.map((i, j) => j === idx ? { ...i, confirmedQty: qty, committedText: i.qtyText } : i))
+    setStockPrompt(null)
+  }
+  const cancelStockPrompt = () => {
+    if (!stockPrompt) return
+    const { idx } = stockPrompt
+    setItems(prev => prev.map((i, j) => {
+      if (j !== idx) return i
+      const qty = parseQty(i.committedText)
+      const restored = i.priceOverridden
+        ? { ...i, quantity: qty, lineTotal: lineAmount(i.unitPrice, qty) }
+        : { ...computeItem(i.product, qty, wholesaleTier), confirmedQty: i.confirmedQty }
+      return { ...restored, qtyText: i.committedText, committedText: i.committedText }
+    }))
+    setStockPrompt(null)
+  }
   const updatePrice = (idx: number, price: number) => setItems(prev => prev.map((i, j) => {
     if (j !== idx) return i
     const safePrice = isNaN(price) || price < 0 ? i.unitPrice : price
-    return { ...i, unitPrice: safePrice, lineTotal: safePrice * i.quantity, priceTier: 'custom', priceOverridden: true }
+    return { ...i, unitPrice: safePrice, lineTotal: lineAmount(safePrice, i.quantity), priceTier: 'custom', priceOverridden: true }
   }))
+  const hasInvalidQty = items.some(i => !isValidQty(i.qtyText, i.product.measure))
 
   const handleSubmit = (e: React.SyntheticEvent) => {
     e.preventDefault()
     if (items.length === 0) { setError('Add at least one product.'); return }
+    if (hasInvalidQty) { setError('Enter a valid quantity for every line.'); return }
+    // Enter in a quantity field submits without a blur, so check the over-stock lines here too.
+    const pendingIdx = items.findIndex(i => overStock(i) !== null)
+    if (pendingIdx >= 0) { commitQty(pendingIdx); return }
     if (isAdmin && !locationId) { setError('Select a location for this sale.'); return }
     if (!paymentMethod) { setError('Choose a payment method.'); return }
     mutation.mutate({
@@ -220,14 +292,38 @@ export default function NewSalePage() {
                       )}
                     </td>
                     <td className="px-4 py-2 text-center">
-                      <input
-                        type="number"
-                        min={1}
-                        value={item.quantity}
-                        onChange={e => updateQty(idx, Number(e.target.value))}
-                        aria-label={`Quantity for ${item.product.name}`}
-                        className="w-16 rounded border border-gray-300 h-8 px-2 text-center text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
-                      />
+                      {item.product.measure === 'piece' ? (
+                        <input
+                          type="number"
+                          {...qtyInputProps('piece')}
+                          value={item.qtyText}
+                          onChange={e => updateQty(idx, e.target.value)}
+                          aria-label={`Quantity for ${item.product.name}`}
+                          className="w-16 rounded border border-gray-300 h-8 px-2 text-center text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
+                        />
+                      ) : (
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-center gap-1">
+                            <input
+                              type="text"
+                              inputMode={qtyInputProps(item.product.measure).inputMode}
+                              value={item.qtyText}
+                              onChange={e => updateQty(idx, e.target.value)}
+                              onBlur={() => commitQty(idx)}
+                              aria-label={`Quantity for ${item.product.name}`}
+                              aria-invalid={!isValidQty(item.qtyText, item.product.measure)}
+                              className="w-20 rounded border border-gray-300 h-8 px-2 text-center text-sm focus:outline-none focus:ring-1 focus:ring-primary-600 aria-[invalid=true]:border-red-500"
+                            />
+                            <span className="text-xs text-gray-500">{measureSuffix(item.product.measure)}</span>
+                          </div>
+                          <div className="flex justify-center gap-1">
+                            {PORTIONS.map(p => (
+                              <button key={p.label} type="button" onClick={() => setPortion(idx, p.value)}
+                                className="rounded border border-gray-200 px-1.5 text-xs text-gray-600 hover:bg-gray-50">{p.label}</button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-2 text-right">
                       <input
@@ -312,11 +408,26 @@ export default function NewSalePage() {
 
       <div className="flex gap-3">
         <button type="button" onClick={() => navigate('/sales')} className="rounded-md border border-gray-200 px-4 h-10 text-sm hover:bg-gray-50">Cancel</button>
-        <button type="submit" disabled={mutation.isPending || items.length === 0}
+        <button type="submit" disabled={mutation.isPending || items.length === 0 || hasInvalidQty}
           className="flex-1 rounded-md bg-primary-600 h-10 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50">
           {mutation.isPending ? 'Recording…' : `Record Sale — ${total.toLocaleString('en-US')} TZS`}
         </button>
       </div>
+      {stockPrompt && (() => {
+        const item = items[stockPrompt.idx]
+        const suffix = measureSuffix(item?.product.measure)
+        return (
+          <Modal title="Check quantity" onClose={cancelStockPrompt}>
+            <p className="text-sm text-gray-700">
+              {`Sell ${formatQty(stockPrompt.qty)} ${suffix}? The shop has ${formatQty(stockPrompt.stock)} ${suffix}.`}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={cancelStockPrompt} className={secondaryButton}>Cancel</button>
+              <button type="button" onClick={confirmStockPrompt} className={primaryButton}>Sell anyway</button>
+            </div>
+          </Modal>
+        )
+      })()}
     </form>
   )
 }
