@@ -63,6 +63,7 @@ function gatingExpected(): array
         'PUT clients/{client}' => $clients,
         'PATCH clients/{client}' => $clients,
         'DELETE clients/{client}' => $clients,
+        'POST sms/customers' => $clients,
         'GET saloon-services' => $saloon,
         'POST saloon-services' => $saloon,
         'PUT saloon-services/{saloon_service}' => $saloon,

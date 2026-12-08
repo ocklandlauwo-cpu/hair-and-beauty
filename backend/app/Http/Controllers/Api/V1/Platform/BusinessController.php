@@ -8,6 +8,7 @@ use App\Http\Requests\Api\V1\Platform\UpdateBusinessRequest;
 use App\Models\Business;
 use App\Models\Location;
 use App\Models\SubscriptionEntry;
+use App\Services\Sms\SmsBalance;
 use App\Models\User;
 use App\Services\Platform\CreateBusiness;
 use App\Support\BusinessContext;
@@ -73,6 +74,7 @@ class BusinessController extends Controller
             ->map(fn (SubscriptionEntry $e) => $e->toPlatformArray());
 
         return response()->json(['data' => $this->summary($business) + [
+            'sms' => SmsBalance::for($business)->toArray(),
             'email' => $business->contact_email,
             'address' => $business->address,
             'tin' => $business->tin,

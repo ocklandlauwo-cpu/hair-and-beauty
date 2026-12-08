@@ -69,6 +69,7 @@ final class Permissions
 
         'clients.create' => ['label' => 'Add clients', 'group' => 'Customers', 'allowed_bases' => self::ADMIN_SELLER],
         'clients.manage' => ['label' => 'Edit and delete clients', 'group' => 'Customers', 'allowed_bases' => self::ADMIN_ONLY],
+        'sms.send' => ['label' => 'Send SMS to customers', 'group' => 'Customers', 'allowed_bases' => self::ADMIN_ONLY],
 
         'expenses.record' => ['label' => 'Record expenses', 'group' => 'Money', 'allowed_bases' => self::ANY_BASE],
         'expenses.view_all' => ['label' => 'View the expenses of every shop', 'group' => 'Money', 'allowed_bases' => self::ADMIN_KEEPER, 'fixed_by_base' => true],
@@ -100,7 +101,7 @@ final class Permissions
             'purchases.view', 'purchases.record', 'purchases.correct',
             'stock.view', 'stock.adjust', 'distributions.create', 'distributions.confirm', 'distributions.revert',
             'products.manage', 'products.set_prices', 'batches.manage', 'categories.manage', 'providers.manage',
-            'clients.create', 'clients.manage',
+            'clients.create', 'clients.manage', 'sms.send',
             'expenses.record', 'expenses.view_all', 'reconciliations.submit', 'reconciliations.verify', 'bank.manage',
             'reports.pnl', 'reports.sales', 'reports.download', 'reports.insights', 'dashboard.business',
             'users.manage', 'roles.manage', 'attendance.clock', 'attendance.view_all',

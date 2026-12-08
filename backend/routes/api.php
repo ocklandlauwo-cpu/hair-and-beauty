@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\BankController;
 use App\Http\Controllers\Api\V1\BatchController;
 use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\ClientController;
+use App\Http\Controllers\Api\V1\SmsController;
 use App\Http\Controllers\Api\V1\CancelDistributionController;
 use App\Http\Controllers\Api\V1\ConfirmDistributionController;
 use App\Http\Controllers\Api\V1\RevertDistributionController;
@@ -146,6 +147,10 @@ Route::prefix('v1')->name('v1.')->group(function () {
 
         // POS (client_id on POST /sales needs the customers module: checked in StoreSaleRequest)
         Route::apiResource('/clients', ClientController::class)->only(['index', 'store', 'update', 'destroy'])->middleware('module:customers');
+        // SMS (Beem): usage and history for administrators; sending to customers needs sms.send
+        Route::get('/sms/usage', [SmsController::class, 'usage'])->name('sms.usage');
+        Route::get('/sms/messages', [SmsController::class, 'messages'])->name('sms.messages');
+        Route::post('/sms/customers', [SmsController::class, 'sendToCustomers'])->middleware('module:customers')->name('sms.customers');
         Route::get('/sales/analysis', [SaleController::class, 'analysis'])->name('sales.analysis');
         Route::apiResource('/sales', SaleController::class)->only(['index', 'show']);
         Route::post('/sales/{sale}/revert', RevertSaleController::class)->name('sales.revert');
