@@ -178,8 +178,8 @@ it('suggests a whole-number movement for a measured product', function () {
     $f = msfFixtures();
     $now = now();
     $deficit = DB::table('locations')->insertGetId(['name' => 'MDef'.uniqid(), 'type' => 'shop', 'geofence_radius_m' => 100, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
-    // Source shop: 30.5 kg, no sales. Deficit shop: 9 kg sold in 90 days (0.1/day -> target 3 kg), 0.5 kg on hand.
-    foreach ([[$f['shop'], '30.5'], [$deficit, '0.5']] as [$loc, $qty]) {
+    // Source shop: 30.5 kg, no sales. Deficit shop: 9 kg sold in 90 days (0.1/day -> target 3 kg), 0.7 kg on hand (shortfall 2.3: CEIL gives 3, ROUND would give 2).
+    foreach ([[$f['shop'], '30.5'], [$deficit, '0.7']] as [$loc, $qty]) {
         DB::table('stock_movements')->insert([
             'product_id' => $f['product'], 'location_id' => $loc, 'movement_type' => 'distribution_in', 'quantity' => $qty,
             'reference_type' => 'test', 'reference_id' => 3, 'unit_cost' => 500, 'performed_by' => $f['admin']->id, 'created_at' => $now,
@@ -191,7 +191,7 @@ it('suggests a whole-number movement for a measured product', function () {
         ->firstWhere('product_id', $f['product']);
 
     expect($row['to_location_id'])->toBe($deficit)
-        ->and($row['suggested_qty'])->toBe(3); // shortfall 3 - 0.5 = 2.5 -> 3
+        ->and($row['suggested_qty'])->toBe(3); // shortfall 3 - 0.7 = 2.3 -> 3 (round() would give 2)
 });
 
 it('reports units sold of a measured product as a decimal', function () {
