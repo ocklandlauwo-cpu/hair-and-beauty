@@ -28,7 +28,7 @@ class StoreDistributionRequest extends FormRequest
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'items.*.batch_id' => ['nullable', 'integer', 'exists:batches,id'],
-            'items.*.quantity_sent' => ['required', 'numeric', new Quantity(Quantity::forItems())],
+            'items.*.quantity_sent' => ['required', 'bail', 'numeric', new Quantity(Quantity::forItems())],
         ];
     }
 }

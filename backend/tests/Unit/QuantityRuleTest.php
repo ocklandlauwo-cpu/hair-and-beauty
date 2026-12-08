@@ -40,3 +40,19 @@ it('names the product in the message', function () {
 
     expect($messages)->toBe(['Shampoo: whole numbers only.']);
 });
+
+it('accepts the ".5" and "5." forms that numeric accepts', function (string $value, string $measure, bool $fails) {
+    expect(qtyFails($value, $measure))->toBe($fails);
+})->with([
+    'kg .5 passes' => ['.5', 'kg', false],
+    'piece 5. passes' => ['5.', 'piece', false],
+    'piece .5 fails as fractional' => ['.5', 'piece', true],
+    'kg .1234 fails on decimals' => ['.1234', 'kg', true],
+    'lone dot fails' => ['.', 'kg', true],
+]);
+
+it('reports a non-numeric value once', function () {
+    $response = validator(['quantity' => 'abc'], ['quantity' => ['required', 'bail', 'numeric', new Quantity('kg')]]);
+
+    expect($response->errors()->get('quantity'))->toHaveCount(1);
+});

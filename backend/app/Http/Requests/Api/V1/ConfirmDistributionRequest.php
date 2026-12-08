@@ -20,7 +20,7 @@ class ConfirmDistributionRequest extends FormRequest
         return [
             'items' => ['required', 'array', 'min:1'],
             'items.*.distribution_item_id' => ['required', 'integer', 'exists:distribution_items,id'],
-            'items.*.quantity_received' => ['required', 'numeric', new Quantity(Quantity::forDistributionItems(), allowZero: true)],
+            'items.*.quantity_received' => ['required', 'bail', 'numeric', new Quantity(Quantity::forDistributionItems(), allowZero: true)],
         ];
     }
 }

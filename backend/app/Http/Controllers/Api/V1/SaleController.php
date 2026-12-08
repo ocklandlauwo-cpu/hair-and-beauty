@@ -10,6 +10,8 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Rules\Quantity;
+use App\Support\Money;
 use App\Support\Permissions;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
@@ -83,7 +85,7 @@ class SaleController extends Controller
             'data' => collect($rows->items())->map(fn ($row) => [
                 'product_id'    => $row->product_id,
                 'product_name'  => $row->product_name,
-                'quantity_sold' => (int) $row->quantity_sold,
+                'quantity_sold' => $row->quantity_sold,
                 'shop'          => $shopLabel ?? 'All Shops',
             ]),
             'meta' => [
@@ -139,7 +141,7 @@ class SaleController extends Controller
             if ($product === null) {
                 continue; // store() answers the missing product
             }
-            $defaultPrice = $wholesale ? $product->priceFor($item['quantity']) : $product->retail_price;
+            $defaultPrice = $wholesale ? $product->priceFor(Quantity::normalize($item['quantity'])) : $product->retail_price;
             if (bccomp((string) $item['unit_price'], (string) $defaultPrice, 2) !== 0) {
                 return 'sales.price_override';
             }
@@ -170,19 +172,20 @@ class SaleController extends Controller
 
             foreach ($validated['items'] as $item) {
                 $product = Product::findOrFail($item['product_id']);
-                $priceTier = $wholesale ? $product->priceTierFor($item['quantity']) : 'retail';
-                $defaultPrice = $wholesale ? $product->priceFor($item['quantity']) : $product->retail_price;
+                $quantity = Quantity::normalize($item['quantity']);
+                $priceTier = $wholesale ? $product->priceTierFor($quantity) : 'retail';
+                $defaultPrice = $wholesale ? $product->priceFor($quantity) : $product->retail_price;
                 $costFloor = (float) ($product->latest_cost ?? 0);
                 $unitPrice = (isset($item['unit_price']) && $item['unit_price'] !== null)
                     ? max((float) $item['unit_price'], $costFloor)
                     : $defaultPrice;
-                $lineTotal = bcmul((string) $unitPrice, (string) $item['quantity'], 2);
+                $lineTotal = Money::lineTotal((string) $unitPrice, $quantity);
                 $totalAmount = bcadd($totalAmount, $lineTotal, 2);
 
                 $itemsToInsert[] = [
                     'product_id' => $item['product_id'],
                     'batch_id' => $item['batch_id'] ?? null,
-                    'quantity' => $item['quantity'],
+                    'quantity' => $quantity,
                     'unit_price' => $unitPrice,
                     'unit_cost' => $product->latest_cost,
                     'price_tier' => $priceTier,
@@ -208,7 +211,7 @@ class SaleController extends Controller
                     'product_id' => $itemData['product_id'],
                     'location_id' => $locationId,
                     'movement_type' => 'sale',
-                    'quantity' => -$itemData['quantity'],
+                    'quantity' => bcmul($itemData['quantity'], '-1', 3),
                     'reference_type' => 'sale',
                     'reference_id' => $sale->id,
                     'batch_id' => $itemData['batch_id'],

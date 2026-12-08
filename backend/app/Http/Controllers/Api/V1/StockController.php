@@ -138,7 +138,7 @@ class StockController extends Controller
         $data = $request->validate([
             'product_id'   => ['required', 'integer', 'exists:products,id'],
             'location_id'  => ['required', 'integer', 'exists:locations,id'],
-            'new_quantity' => ['required', 'numeric', new Quantity(fn () => Quantity::productInfo([$request->input('product_id')])[(int) $request->input('product_id')] ?? 'piece', allowZero: true)],
+            'new_quantity' => ['required', 'bail', 'numeric', new Quantity(Quantity::forItems(), allowZero: true)],
             'notes'        => ['nullable', 'string', 'max:255'],
         ]);
 

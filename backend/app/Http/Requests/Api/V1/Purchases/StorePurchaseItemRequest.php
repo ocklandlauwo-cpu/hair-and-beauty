@@ -13,7 +13,7 @@ class StorePurchaseItemRequest extends PurchaseCorrectionRequest
     {
         return [
             'product_id' => ['required', 'integer', 'exists:products,id'],
-            'quantity' => ['required', 'numeric', new Quantity(Quantity::forItems())],
+            'quantity' => ['required', 'bail', 'numeric', new Quantity(Quantity::forItems())],
             'unit_cost' => ['required', 'numeric', 'min:0', 'max:9999999999.99'],
             'batch_number' => ['nullable', 'string', 'max:50'],
             'expiry_date' => ['nullable', 'date'],

@@ -51,7 +51,7 @@ it('sums quantity across all shops when no location filter is applied, excluding
     $rows = collect($response->json('data'));
     $alphaRow = $rows->firstWhere('product_id', $f['alpha']);
 
-    expect($alphaRow['quantity_sold'])->toBe(7); // 5 (shop A) + 2 (shop B), 100 reverted excluded
+    expect($alphaRow['quantity_sold'])->toBe('7.000'); // 5 (shop A) + 2 (shop B), 100 reverted excluded
     expect($alphaRow['shop'])->toBe('All Shops');
 });
 
@@ -65,7 +65,7 @@ it('location_id filter narrows totals to that shop and labels the shop by name',
 
     $alphaRow = collect($response->json('data'))->firstWhere('product_id', $f['alpha']);
 
-    expect($alphaRow['quantity_sold'])->toBe(5); // only shop A's non-reverted sale
+    expect($alphaRow['quantity_sold'])->toBe('5.000'); // only shop A's non-reverted sale
     expect($alphaRow['shop'])->toBe($shopAName);
 });
 
@@ -91,7 +91,7 @@ it('date range filter excludes sales outside the window', function () {
 
     $betaRow = collect($response->json('data'))->firstWhere('product_id', $f['beta']);
 
-    expect($betaRow['quantity_sold'])->toBe(3); // only today's 3, the 50-sold-60-days-ago is excluded
+    expect($betaRow['quantity_sold'])->toBe('3.000'); // only today's 3, the 50-sold-60-days-ago is excluded
 });
 
 it('results are sorted by product name A-Z', function () {

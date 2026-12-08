@@ -25,7 +25,7 @@ class StoreSaloonSaleRequest extends FormRequest
             'saloon_service_id' => ['required', 'integer', 'exists:saloon_services,id'],
             // Optional product used (only kept for services with uses_product); never affects stock
             'product_id'        => ['nullable', 'integer', 'exists:products,id'],
-            'product_quantity'  => ['nullable', 'required_with:product_id', 'numeric', new Quantity(Quantity::forItems())],
+            'product_quantity'  => ['nullable', 'required_with:product_id', 'bail', 'numeric', new Quantity(Quantity::forItems())],
             'amount'            => ['required', 'numeric', 'min:0.01'],
             'sale_date'         => ['required', 'date'],
         ];

@@ -24,8 +24,6 @@ const QTY_ACCEPT_BLOCKED_BY = [
     'create distribution' => 'Task 6',
     'confirm distribution' => 'Task 6',
     'stock adjust' => 'Task 6',
-    'sale' => 'Task 4',
-    'saloon sale' => 'Task 4',
 ];
 
 /** Field the 422 must name for each endpoint. */
@@ -73,7 +71,7 @@ function qtyFixtures(string $measure): array
 
     DB::statement("SELECT set_config('app.role', 'admin', false)");
     $provider = DB::table('providers')->insertGetId(['name' => 'QProvider', 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
-    $service = DB::table('saloon_services')->insertGetId(['name' => 'QService', 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
+    $service = DB::table('saloon_services')->insertGetId(['name' => 'QService', 'uses_product' => true, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now]);
     DB::unprepared('RESET app.role');
 
     return compact('store', 'shop', 'product', 'admin', 'seller', 'provider', 'service');
@@ -190,5 +188,18 @@ it('accepts 0.125 of a kg product on every endpoint', function (string $endpoint
     }
     $f = qtyFixtures('kg');
 
-    expect(qtyCall($this, $endpoint, $f, '0.125')->status())->toBeIn([200, 201]);
+    $response = qtyCall($this, $endpoint, $f, '0.125');
+    expect($response->status())->toBeIn([200, 201]);
+
+    // The sale endpoints must STORE the decimal, not just accept it.
+    DB::statement("SELECT set_config('app.role', 'admin', false)");
+    if ($endpoint === 'sale') {
+        $id = $response->json('data.id');
+        expect(DB::table('sale_items')->where('sale_id', $id)->value('quantity'))->toBe('0.125')
+            ->and(DB::table('stock_movements')->where('reference_type', 'sale')->where('reference_id', $id)->value('quantity'))->toBe('-0.125');
+    }
+    if ($endpoint === 'saloon sale') {
+        expect(DB::table('saloon_sales')->where('id', $response->json('data.id'))->value('product_quantity'))->toBe('0.125');
+    }
+    DB::unprepared('RESET app.role');
 })->with(QTY_ENDPOINTS);

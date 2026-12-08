@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreSaloonSaleRequest;
 use App\Models\SaloonSale;
 use App\Models\SaloonService;
+use App\Rules\Quantity;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -70,7 +71,7 @@ class SaloonSaleController extends Controller
             'provider_id'       => $validated['provider_id'],
             'saloon_service_id' => $validated['saloon_service_id'],
             'product_id'        => $productId,
-            'product_quantity'  => $productId ? $validated['product_quantity'] : null,
+            'product_quantity'  => $productId ? Quantity::normalize($validated['product_quantity']) : null,
             'amount'            => $validated['amount'],
             'sale_date'         => $validated['sale_date'],
             'created_by'        => $user->id,

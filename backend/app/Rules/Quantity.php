@@ -60,6 +60,12 @@ final class Quantity implements ValidationRule
         return $text !== null && self::fraction($text) === '';
     }
 
+    /** A validated quantity as a 3-decimal string ("0.125"), whatever JSON type it arrived as. */
+    public static function normalize(mixed $value): string
+    {
+        return bcadd(self::decimalText($value) ?? '0', '0', 3);
+    }
+
     /** The value as plain decimal text ("-12.50"), or null when it is not a plain number. */
     private static function decimalText(mixed $value): ?string
     {
@@ -72,11 +78,18 @@ final class Quantity implements ValidationRule
             }
             $value = rtrim(rtrim(sprintf('%.10F', $value), '0'), '.');
         }
-        if (! is_string($value) || ! preg_match('/^-?\d+(\.\d+)?$/', trim($value))) {
+        if (! is_string($value)) {
             return null;
         }
 
-        return trim($value);
+        // Laravel's `numeric` accepts ".5" and "5."; normalise them to "0.5" and "5".
+        $text = trim($value);
+        if (! preg_match('/^-?(\d+\.?\d*|\.\d+)$/', $text)) {
+            return null;
+        }
+        $text = preg_replace('/^(-?)\./', '${1}0.', $text);
+
+        return rtrim($text, '.');
     }
 
     /** Fractional digits without trailing zeros ("2.500" -> "5"). */

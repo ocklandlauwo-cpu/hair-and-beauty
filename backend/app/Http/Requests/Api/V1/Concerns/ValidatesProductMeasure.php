@@ -36,7 +36,7 @@ trait ValidatesProductMeasure
     protected function thresholdRules(): array
     {
         return [
-            'nullable', 'numeric', 'gt:0',
+            'nullable', 'bail', 'numeric', 'gt:0',
             new Quantity(fn () => $this->input('measure') ?? $this->boundProduct()?->measure ?? 'piece'),
         ];
     }

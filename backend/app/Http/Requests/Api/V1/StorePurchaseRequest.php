@@ -49,7 +49,7 @@ class StorePurchaseRequest extends FormRequest
             'notes' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
-            'items.*.quantity' => ['required', 'numeric', new Quantity(Quantity::forItems())],
+            'items.*.quantity' => ['required', 'bail', 'numeric', new Quantity(Quantity::forItems())],
             'items.*.unit_cost' => ['required', 'numeric', 'min:0'],
             'items.*.batch_id' => ['nullable', 'integer', 'exists:batches,id'],
             'items.*.batch_number' => ['nullable', 'string', 'max:50'],

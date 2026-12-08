@@ -68,12 +68,12 @@ class Product extends Model
         return false;
     }
 
-    public function priceTierFor(int $quantity): string
+    public function priceTierFor(string $quantity): string
     {
-        return $quantity >= $this->wholesale_threshold ? 'wholesale' : 'retail';
+        return bccomp($quantity, (string) $this->wholesale_threshold, 3) >= 0 ? 'wholesale' : 'retail';
     }
 
-    public function priceFor(int $quantity): float|string
+    public function priceFor(string $quantity): float|string
     {
         return $this->priceTierFor($quantity) === 'wholesale'
             ? $this->wholesale_price

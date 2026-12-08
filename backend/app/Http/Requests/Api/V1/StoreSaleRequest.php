@@ -25,7 +25,7 @@ class StoreSaleRequest extends FormRequest
             'location_id' => ['nullable', 'integer', 'exists:locations,id'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
-            'items.*.quantity' => ['required', 'numeric', new Quantity(Quantity::forItems())],
+            'items.*.quantity' => ['required', 'bail', 'numeric', new Quantity(Quantity::forItems())],
             'items.*.unit_price' => ['nullable', 'numeric', 'min:0'],
             'items.*.batch_id' => ['nullable', 'integer', 'exists:batches,id'],
         ];

@@ -42,7 +42,7 @@ abstract class PurchaseCorrectionRequest extends FormRequest
             $prefix => ['nullable', 'array'],
             "{$prefix}.*" => ['array'],
             "{$prefix}.*.location_id" => ['required', 'integer'],
-            "{$prefix}.*.quantity" => ['required', 'numeric', new Quantity($this->lineMeasure(...))],
+            "{$prefix}.*.quantity" => ['required', 'bail', 'numeric', new Quantity($this->lineMeasure(...))],
         ];
     }
 }
