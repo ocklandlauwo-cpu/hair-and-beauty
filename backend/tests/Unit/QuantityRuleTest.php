@@ -29,6 +29,10 @@ it('judges quantities by measure and decimals', function (mixed $value, string $
     'negative fails with allowZero' => ['-1', 'kg', true, true],
     'text fails' => ['abc', 'kg', false, true],
     'exponent fails' => ['1e3', 'kg', false, true],
+    'max numeric(12,3) passes' => ['999999999.999', 'kg', false, false],
+    'above max fails' => ['1000000000', 'kg', false, true],
+    'piece above max fails' => ['1000000000', 'piece', false, true],
+    'huge int fails' => [PHP_INT_MAX, 'piece', false, true],
 ]);
 
 it('names the product in the message', function () {
@@ -55,4 +59,13 @@ it('reports a non-numeric value once', function () {
     $response = validator(['quantity' => 'abc'], ['quantity' => ['required', 'bail', 'numeric', new Quantity('kg')]]);
 
     expect($response->errors()->get('quantity'))->toHaveCount(1);
+});
+
+it('names the product when a quantity is too large', function () {
+    $messages = [];
+    (new Quantity(fn () => ['measure' => 'kg', 'name' => 'Braids']))->validate('items.0.quantity', '1000000000', function (string $m) use (&$messages) {
+        $messages[] = $m;
+    });
+
+    expect($messages)->toBe(['Braids: too large.']);
 });

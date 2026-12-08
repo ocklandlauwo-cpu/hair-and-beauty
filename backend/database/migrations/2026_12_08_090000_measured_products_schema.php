@@ -22,6 +22,8 @@ return new class extends Migration
     public function up(): void
     {
         DB::transaction(function () {
+            // Fail the deploy cleanly if a long query holds a table, rather than queueing requests behind the ACCESS EXCLUSIVE lock.
+            DB::statement("SET LOCAL lock_timeout = '10s'");
             $grants = $this->captureGrants();
             $this->dropViewsAndFunction();
 

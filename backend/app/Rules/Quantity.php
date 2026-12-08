@@ -47,6 +47,13 @@ final class Quantity implements ValidationRule
             return;
         }
 
+        // numeric(12,3) holds at most 999,999,999.999.
+        if (bccomp($text, '999999999.999', 3) > 0) {
+            $fail("{$name}: too large.");
+
+            return;
+        }
+
         if (($measure ?? 'piece') === 'piece' && ! self::isWhole($text)) {
             $fail("{$name}: whole numbers only.");
         }

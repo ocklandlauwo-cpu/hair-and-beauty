@@ -114,13 +114,14 @@ class DistributionController extends Controller
             $surpluses = [];
 
             foreach ($productRows as $r) {
-                $avgDaily = (float) $r->avg_daily_sales;
-                $stock = (float) $r->current_stock;
-                $daysOfCover = $avgDaily > 0 ? $stock / $avgDaily : null;
+                $avgDaily = (string) $r->avg_daily_sales;
+                $stock = (string) $r->current_stock;
+                $hasSales = bccomp($avgDaily, '0', 12) > 0;
+                $daysOfCover = $hasSales ? bcdiv($stock, $avgDaily, 10) : null;
 
-                if ($avgDaily > 0 && $daysOfCover <= 15) {
+                if ($hasSales && bccomp($daysOfCover, '15', 10) <= 0) {
                     $deficits[] = ['row' => $r, 'days' => $daysOfCover];
-                } elseif ($stock > 0 && ($avgDaily === 0.0 || $daysOfCover >= 60)) {
+                } elseif (bccomp($stock, '0', 12) > 0 && (! $hasSales || bccomp($daysOfCover, '60', 10) >= 0)) {
                     $surpluses[] = ['row' => $r, 'days' => $daysOfCover];
                 }
             }
@@ -129,20 +130,29 @@ class DistributionController extends Controller
                 continue;
             }
 
-            usort($deficits, fn ($a, $b) => $a['days'] <=> $b['days']);
-            usort($surpluses, fn ($a, $b) => ($b['days'] ?? PHP_FLOAT_MAX) <=> ($a['days'] ?? PHP_FLOAT_MAX));
+            // No sales means no days figure: such a source sorts as the most over-stocked.
+            usort($deficits, fn ($a, $b) => bccomp($a['days'], $b['days'], 10));
+            usort($surpluses, fn ($a, $b) => match (true) {
+                $a['days'] === $b['days'] => 0,
+                $b['days'] === null => -1,
+                $a['days'] === null => 1,
+                default => bccomp($b['days'], $a['days'], 10),
+            });
 
             $dest = $deficits[0]['row'];
             $src = $surpluses[0]['row'];
 
-            $targetSrc = (float) $src->avg_daily_sales * 30;
-            $excessSrc = (float) $src->current_stock - $targetSrc;
+            $excessSrc = bcsub((string) $src->current_stock, bcmul((string) $src->avg_daily_sales, '30', 10), 10);
+            $shortfallDest = bcsub(bcmul((string) $dest->avg_daily_sales, '30', 10), (string) $dest->current_stock, 10);
 
-            $targetDest = (float) $dest->avg_daily_sales * 30;
-            $shortfallDest = $targetDest - (float) $dest->current_stock;
-
-            // Whole numbers, rounded up; the 6-decimal round first drops float noise (9.0000001 must not become 10).
-            $qty = (int) ceil(round(max(min($excessSrc, $shortfallDest), 0), 6));
+            // Whole numbers, rounded up; rounding to 6 decimals first drops noise (9.0000001 must not become 10).
+            $want = bccomp($excessSrc, $shortfallDest, 10) < 0 ? $excessSrc : $shortfallDest;
+            $qty = 0;
+            if (bccomp($want, '0', 10) > 0) {
+                $rounded = bcadd($want, '0.0000005', 6);
+                $whole = bcadd($rounded, '0', 0);
+                $qty = (int) (bccomp($rounded, $whole, 6) > 0 ? bcadd($whole, '1', 0) : $whole);
+            }
 
             if ($qty > 0) {
                 $suggestions[] = [
@@ -152,10 +162,10 @@ class DistributionController extends Controller
                     'category_name' => $src->category_name,
                     'from_location_id' => (int) $src->location_id,
                     'from_location_name' => $src->location_name,
-                    'from_days_of_cover' => $surpluses[0]['days'] !== null ? (int) round($surpluses[0]['days']) : null,
+                    'from_days_of_cover' => $surpluses[0]['days'] !== null ? (int) bcadd($surpluses[0]['days'], '0.5', 0) : null,
                     'to_location_id' => (int) $dest->location_id,
                     'to_location_name' => $dest->location_name,
-                    'to_days_of_cover' => (int) round($deficits[0]['days']),
+                    'to_days_of_cover' => (int) bcadd($deficits[0]['days'], '0.5', 0),
                     'suggested_qty' => $qty,
                 ];
             }
