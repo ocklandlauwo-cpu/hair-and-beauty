@@ -91,14 +91,20 @@ class ChartController extends Controller
         $from = $request->input('from', now()->subYear()->startOfMonth()->toDateString());
         $to   = $request->input('to',   now()->toDateString());
 
+        // purchases has no total column: a purchase's value is the sum of its lines.
         $rows = DB::select("
-            SELECT TO_CHAR(purchase_date, 'YYYY-MM')  AS month,
-                   TO_CHAR(purchase_date, 'Mon YYYY') AS month_label,
-                   COALESCE(SUM(total_amount), 0)::numeric AS total,
+            SELECT TO_CHAR(p.purchase_date, 'YYYY-MM')  AS month,
+                   TO_CHAR(p.purchase_date, 'Mon YYYY') AS month_label,
+                   COALESCE(SUM(li.total), 0)::numeric AS total,
                    COUNT(*)::int AS count
-            FROM purchases
-            WHERE purchase_date::date BETWEEN ? AND ? AND deleted_at IS NULL
-            GROUP BY TO_CHAR(purchase_date, 'YYYY-MM'), TO_CHAR(purchase_date, 'Mon YYYY')
+            FROM purchases p
+            LEFT JOIN (
+                SELECT purchase_id, SUM(quantity * unit_cost) AS total
+                FROM purchase_items
+                GROUP BY purchase_id
+            ) li ON li.purchase_id = p.id
+            WHERE p.purchase_date::date BETWEEN ? AND ? AND p.deleted_at IS NULL
+            GROUP BY TO_CHAR(p.purchase_date, 'YYYY-MM'), TO_CHAR(p.purchase_date, 'Mon YYYY')
             ORDER BY month
         ", [$from, $to]);
 
