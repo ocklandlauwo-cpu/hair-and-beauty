@@ -1,4 +1,5 @@
 import api from '@/lib/axios'
+import type { SmsUsage } from '@/api/sms'
 import type { AccessStatus, ApiResponse, BusinessAccess, Role, User } from '@/types'
 
 export const PAYMENT_METHODS = ['cash', 'bank', 'mpesa', 'tigo_pesa', 'airtel_money', 'halopesa', 'other'] as const
@@ -85,6 +86,8 @@ export interface PlatformBusinessDetail extends PlatformBusiness {
   entries: PlatformEntry[]
   modules: string[]
   limits: Record<'shops' | 'users' | 'products', { max: number | null; used: number }>
+  /** This month's SMS usage (absent from an older backend). */
+  sms?: SmsUsage
 }
 
 export interface PlatformPlan {

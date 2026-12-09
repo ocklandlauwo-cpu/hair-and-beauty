@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Package, Boxes, Truck, ShoppingCart, CreditCard, FileText,
   Users, TrendingUp, ClipboardCheck, Clock, Receipt, UserRound, Tag, BarChart2,
   BrainCircuit, TrendingDown, ChevronDown, Trophy, Zap, Settings, RefreshCw,
-  FileBarChart, Scissors, Landmark, BadgeCheck, Lock, SlidersHorizontal, ShieldCheck,
+  FileBarChart, MessageSquare, Scissors, Landmark, BadgeCheck, Lock, SlidersHorizontal, ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -89,6 +89,7 @@ const allEntries: TopLevelEntry[] = [
       { kind: 'link', to: '/products',   label: 'Products',   icon: Package },
       { kind: 'link', to: '/categories', label: 'Categories', icon: Tag, perm: 'categories.manage' },
       { kind: 'link', to: '/clients',          label: 'Clients',          icon: UserRound, modules: ['customers'] },
+      { kind: 'link', to: '/sms',              label: 'Send SMS',         icon: MessageSquare, modules: ['customers'], perm: 'sms.send' },
       { kind: 'link', to: '/providers',        label: 'Providers',        icon: UserRound, perm: 'providers.manage' },
       { kind: 'link', to: '/saloon-services',  label: 'Saloon Services',  icon: Scissors, modules: ['saloon_center'], perm: 'saloon.manage' },
       { kind: 'link', to: '/saloon-tools',     label: 'Saloon Tools',     icon: Boxes, modules: ['saloon_center'], perm: 'saloon.manage' },

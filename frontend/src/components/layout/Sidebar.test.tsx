@@ -46,7 +46,7 @@ describe('Sidebar entitlements', () => {
   it('hides items whose module is off', async () => {
     renderSidebar('admin', starterEntitlements())
     await openAll()
-    for (const name of ['Saloon Center', 'Distributions', 'Clients', 'Attendance', 'Saloon Services', 'Saloon Tools', 'Top Client Spend']) {
+    for (const name of ['Saloon Center', 'Distributions', 'Clients', 'Send SMS', 'Attendance', 'Saloon Services', 'Saloon Tools', 'Top Client Spend']) {
       expect(screen.queryByRole('link', { name })).toBeNull()
     }
   })
@@ -86,6 +86,18 @@ describe('Sidebar entitlements', () => {
     for (const name of ['Purchases', 'Categories', 'P&L Report']) {
       expect(screen.getByRole('link', { name })).toBeInTheDocument()
     }
+  })
+
+  it('shows Send SMS only with sms.send and the Customers module', async () => {
+    renderSidebar('admin', makeEntitlements(), ['sms.send'])
+    await openAll()
+    expect(screen.getByRole('link', { name: 'Send SMS' })).toHaveAttribute('href', '/sms')
+  })
+
+  it('hides Send SMS without sms.send', async () => {
+    renderSidebar('admin', makeEntitlements(), ['clients.manage'])
+    await openAll()
+    expect(screen.queryByRole('link', { name: 'Send SMS' })).toBeNull()
   })
 
   it('shows Roles to the built-in Administrator', async () => {

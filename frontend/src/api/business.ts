@@ -41,7 +41,12 @@ export interface BusinessSettingsUpdate {
   display_name?: string | null
   default_wholesale_threshold?: number
   direct_purchase_roles?: DirectPurchaseRole[]
+  sms_summary_frequency?: SmsSummaryFrequency
+  /** Active built-in Administrators with a phone; needed (1+) unless the frequency is off. */
+  sms_summary_recipients?: number[]
 }
+
+export type SmsSummaryFrequency = 'off' | 'daily' | 'weekly' | 'monthly'
 
 export const businessApi = {
   // This endpoint returns the payload unwrapped (no `data` envelope).

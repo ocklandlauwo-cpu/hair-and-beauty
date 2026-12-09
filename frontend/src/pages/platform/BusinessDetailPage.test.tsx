@@ -108,6 +108,14 @@ describe('BusinessDetailPage', () => {
     expect(screen.getByTestId('ends-at')).toHaveTextContent('2027-11-25')
   })
 
+  it('shows the business SMS usage', async () => {
+    vi.mocked(platformApi.business).mockResolvedValue({ data: { data: {
+      ...detail, sms: { enabled: true, allowance: 40, allowance_used: 28, topups: [{ entry_id: 1, quantity: 100, used: 0, left: 100, period_end: '2026-12-31' }], left: 112 },
+    } } } as never)
+    setup()
+    expect(await screen.findByText('SMS this month: 28 of 40 used · 100 top-up left')).toBeInTheDocument()
+  })
+
   it('lists entries with voided ones struck through', async () => {
     setup()
     const voided = (await screen.findByText(/Typo/)).closest('tr')!

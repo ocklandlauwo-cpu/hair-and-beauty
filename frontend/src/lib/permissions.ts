@@ -11,6 +11,7 @@ export const PERMISSION_KEYS = [
   'reports.pnl', 'reports.sales', 'reports.download', 'reports.insights', 'dashboard.business',
   'users.manage', 'roles.manage', 'attendance.clock', 'attendance.view_all',
   'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage',
+  'sms.send',
 ] as const
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number]

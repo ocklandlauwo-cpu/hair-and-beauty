@@ -33,6 +33,7 @@ import ExpensesPage from '@/pages/ExpensesPage'
 import PnlPage from '@/pages/PnlPage'
 import NewsPage from '@/pages/NewsPage'
 import ClientsPage from '@/pages/ClientsPage'
+import SendSmsPage from '@/pages/SendSmsPage'
 import CategoriesPage from '@/pages/CategoriesPage'
 import GraphicalViewPage from '@/pages/GraphicalViewPage'
 import SlowProductsPage from '@/pages/ai-reports/SlowProductsPage'
@@ -96,7 +97,10 @@ export const router = createBrowserRouter([
           // Plan features and business modules: a locked or disabled screen renders the upgrade page
           {
             element: <EntitlementRoute modules={['customers']} />,
-            children: [{ path: 'clients', element: <ClientsPage /> }],
+            children: [
+              { path: 'clients', element: <ClientsPage /> },
+              { element: <PermissionRoute perm="sms.send" />, children: [{ path: 'sms', element: <SendSmsPage /> }] },
+            ],
           },
           {
             element: <EntitlementRoute modules={['distribution']} />,

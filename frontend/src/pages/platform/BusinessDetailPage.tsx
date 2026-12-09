@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
+import { smsUsageLine } from '@/api/sms'
 import { platformApi, type PlatformBusinessUser } from '@/api/platform'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
@@ -98,6 +99,13 @@ export default function BusinessDetailPage() {
       </section>
 
       <ModulesUsageCard key={b.modules.join()} businessId={b.id} modules={b.modules} limits={b.limits} />
+
+      {b.sms && (
+        <section className="space-y-1 rounded-2xl border border-warm-200 bg-white p-5">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">SMS</h2>
+          <p className="text-sm text-gray-800">{smsUsageLine(b.sms)}</p>
+        </section>
+      )}
 
       <LocationsCard businessId={b.id} locations={b.locations} />
 

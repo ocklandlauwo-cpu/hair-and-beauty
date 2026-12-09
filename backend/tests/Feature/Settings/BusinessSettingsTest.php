@@ -520,6 +520,23 @@ it('returns display_name and logo_url in the /auth/me business block', function 
         ->assertJsonPath('data.business.default_wholesale_threshold', 6);
 });
 
+it('returns the stored SMS summary settings in the /auth/me business block', function () {
+    $admin = bsAdmin();
+    bsAs($admin);
+
+    $this->getJson('/api/v1/auth/me')
+        ->assertOk()
+        ->assertJsonPath('data.business.sms_summary', ['frequency' => 'off', 'recipients' => []]);
+
+    DB::table('businesses')->where('id', 1)->update([
+        'settings' => DB::raw("settings || '{\"sms_summary_frequency\":\"weekly\",\"sms_summary_recipients\":[".$admin->id."]}'::jsonb"),
+    ]);
+
+    $this->getJson('/api/v1/auth/me')
+        ->assertOk()
+        ->assertJsonPath('data.business.sms_summary', ['frequency' => 'weekly', 'recipients' => [$admin->id]]);
+});
+
 // ── Reports ────────────────────────────────────────────────────────────────
 
 it('brands the PDF and email report views with the business display name and logo', function () {

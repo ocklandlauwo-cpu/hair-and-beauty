@@ -62,6 +62,7 @@ export interface User {
     display_name?: string
     logo_url?: string | null
     default_wholesale_threshold?: number
+    sms_summary?: { frequency: 'off' | 'daily' | 'weekly' | 'monthly'; recipients: number[] }
     access?: BusinessAccess
     entitlements?: BusinessEntitlements
   } | null

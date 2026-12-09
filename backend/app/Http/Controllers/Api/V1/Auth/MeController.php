@@ -47,6 +47,11 @@ class MeController extends Controller
             'display_name' => $business->displayName(),
             'logo_url' => $business->logoUrl(),
             'default_wholesale_threshold' => $business->defaultWholesaleThreshold(),
+            // Stored SMS summary settings, so the settings card can show what is saved.
+            'sms_summary' => [
+                'frequency' => $business->settings['sms_summary_frequency'] ?? 'off',
+                'recipients' => array_values(array_filter((array) ($business->settings['sms_summary_recipients'] ?? []), 'is_int')),
+            ],
             'access' => AccessStatus::for($business)->toArray(),
             'entitlements' => Entitlements::for($business)->toArray(),
         ] : null];

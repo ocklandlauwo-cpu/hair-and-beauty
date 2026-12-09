@@ -7,6 +7,7 @@ import { apiErrorMessage } from '@/lib/utils'
 import type { BusinessEntitlements, DirectPurchaseRole, User } from '@/types'
 import BrandingCard from './settings/BrandingCard'
 import PaymentMethodsCard from './settings/PaymentMethodsCard'
+import SmsCard from './settings/SmsCard'
 
 const ROLES: { value: DirectPurchaseRole; label: string }[] = [
   { value: 'admin', label: 'Admin' },
@@ -54,6 +55,7 @@ export default function BusinessSettingsPage() {
 
       <BrandingCard />
       <PaymentMethodsCard />
+      <SmsCard />
 
       <form
         onSubmit={(e) => { e.preventDefault(); save.mutate() }}
