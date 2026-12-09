@@ -47,7 +47,7 @@ export const smsApi = {
 const GSM_BASIC = new Set(
   "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà",
 )
-const GSM_EXTENSION = new Set('^{}\[~]|€\f')
+const GSM_EXTENSION = new Set('^{}\\[~]|€\f')
 
 /** SMS segments a text costs (mirror of backend SmsSegments::count). Empty text is 0. */
 export function smsSegments(text: string): number {

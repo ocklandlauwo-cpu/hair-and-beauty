@@ -126,4 +126,16 @@ describe('SmsCard', () => {
     expect(items[2]).toHaveTextContent('2 SMS')
     expect(items[2]).toHaveTextContent('sent')
   })
+
+  it('says the list cannot be loaded when roles are refused, and keeps saved recipients', async () => {
+    setup({ sms_summary: { frequency: 'weekly', recipients: [1] } })
+    vi.mocked(rolesApi.list).mockRejectedValue({ response: { status: 403, data: { message: 'Forbidden' } } })
+    vi.mocked(businessApi.updateSettings).mockResolvedValue({ data: { data: { settings: {}, entitlements: {} } } } as never)
+    expect(await screen.findByText("Can't load the Administrator list (needs Users or Roles access)")).toBeInTheDocument()
+    expect(screen.queryByText(/No Administrator has a phone number/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Save SMS settings' }))
+    await vi.waitFor(() => expect(businessApi.updateSettings).toHaveBeenCalledWith({
+      sms_summary_frequency: 'weekly', sms_summary_recipients: [1],
+    }))
+  })
 })

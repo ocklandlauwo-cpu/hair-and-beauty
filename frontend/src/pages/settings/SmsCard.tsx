@@ -120,7 +120,10 @@ export default function SmsCard() {
 
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-gray-700">Send the summary to</legend>
-          {admins.length === 0 && (
+          {(roles.isError || users.isError) && (
+            <p className="text-xs text-gray-500">Can't load the Administrator list (needs Users or Roles access)</p>
+          )}
+          {!roles.isError && !users.isError && admins.length === 0 && (
             <p className="text-xs text-gray-500">No Administrator has a phone number yet. Add one on the Users page.</p>
           )}
           {admins.map(a => (

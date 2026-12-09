@@ -17,6 +17,11 @@ describe('smsSegments (mirror of the backend rule)', () => {
     expect(smsSegments('a'.repeat(159) + '€')).toBe(2)
     expect(smsSegments('a'.repeat(158) + '€')).toBe(1)
   })
+  it('a backslash is a GSM extension character (counts twice, not UCS-2)', () => {
+    expect(smsSegments('\\'.repeat(80))).toBe(1)
+    expect(smsSegments('\\'.repeat(81))).toBe(2)
+    expect(smsSegments('a'.repeat(99) + '\\')).toBe(1)
+  })
   it('a non-GSM character switches to UCS-2 (70 / 67)', () => {
     expect(smsSegments('ç' + 'a'.repeat(69))).toBe(1)
     expect(smsSegments('ç' + 'a'.repeat(70))).toBe(2)
