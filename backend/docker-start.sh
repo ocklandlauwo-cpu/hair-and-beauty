@@ -35,6 +35,6 @@ echo "[start] launching on port ${PORT}"
 export PHP_CLI_SERVER_WORKERS=4
 # Laravel scheduler (SMS summaries). A failed run must never stop the web server: the loop ignores the
 # exit code, and set -e does not apply inside the background subshell's loop body (|| true).
-( while true; do gosu www-data php artisan schedule:run --no-interaction >> /proc/1/fd/1 2>&1 || true; sleep 60; done ) &
+( while true; do gosu www-data php artisan schedule:run --no-interaction 2>&1 || true; sleep 60; done ) &
 
 exec gosu www-data php -S 0.0.0.0:${PORT} -t public/

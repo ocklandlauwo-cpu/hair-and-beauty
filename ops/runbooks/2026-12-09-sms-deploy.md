@@ -10,10 +10,10 @@ Automatic on deploy. `docker-start.sh` runs `db:bootstrap`, `migrate --force --d
 
 | Change | Detail |
 |---|---|
-| Migration `2026_12_09_090000_create_sms_tables` | Two new tenant tables, `sms_messages` and `sms_charges` (business_id, row level security, composite foreign keys). Additive: no existing table is touched. Also the new permission `sms.send`. |
+| Migration `2026_12_09_090000_create_sms_tables` | Two new tenant tables, `sms_messages` and `sms_charges` (business_id, row level security, composite foreign keys). Additive: no existing table is touched. (The permission `sms.send` is defined in code, not in the migration; it is admin-only.) |
 | Scheduler loop | `docker-start.sh` now runs `php artisan schedule:run` every 60 seconds as `www-data`, in the background. A failed run never stops the web server. Its output goes to the backend logs. |
 | Schedule | Only `sms:send-summaries` (every minute, no overlap, 5 minute lock). Summaries are sent only between 07:00 and 23:00 Africa/Dar_es_Salaam. A send that stayed pending is recovered on every run. |
-| Old report emails | The `reports:send-*` schedules are removed. **Weekly and monthly report emails are no longer sent**; the SMS summaries replace them. |
+| Old report emails | The `reports:send-*` commands stay in the code but are no longer scheduled. Production never ran the scheduler, so nothing changes for report emails: they were not sent before and are not now. |
 | Config | `services.beem` reads `BEEM_API_URL` (default `https://apisms.beem.africa/v1/send`), `BEEM_API_KEY`, `BEEM_SECRET_KEY`, `BEEM_SENDER_ID`. Without the keys SMS is disabled and the screens say so. |
 
 The scheduler's mutex lives in the cache, which is the `database` store, so it needs the cache table (already present).
@@ -70,6 +70,12 @@ SELECT (SELECT count(*) FROM migrations WHERE migration = '2026_12_08_090000_mea
        (SELECT count(*) FROM pg_tables WHERE tablename IN ('sms_messages', 'sms_charges')) AS sms_tables;
 ```
 
+**Cache store.** The scheduler's `withoutOverlapping(5)` lock needs a shared cache. `config/cache.php` defaults to `CACHE_STORE=database`; check that the backend Variables do not set `CACHE_STORE` to `array` or `file`, and that the cache tables exist (created by migration `0001_01_01_000001_create_cache_table`). Expected `2`:
+
+```sql
+SELECT count(*) FROM pg_tables WHERE tablename IN ('cache', 'cache_locks');
+```
+
 ## Step 4. Deploy
 
 ```bash
@@ -106,7 +112,6 @@ Use the frontend's public address. Reload first.
 2. **One customer SMS.** Open Send SMS to customers, select **one customer whose phone is your own test phone** (create a test customer with your number if needed), write a short message, send. Your phone receives it from `INVITEEY` within a minute; the message shows as sent in the history and usage goes up by the number of segments.
 3. **Top-up.** As Super Admin, open a **test business** and add a **10-SMS top-up**. As that business's administrator, usage reflects the extra 10 (allowance plus 10).
 4. **Daily summary.** As Hair & Beauty administrator, set **Daily summary** on for **one** Administrator (with a valid phone). Confirm the summary SMS arrives **the next day at 07:00 EAT** (not earlier; nothing is sent before 07:00). Check the SMS history for it.
-5. **No weekly or monthly emails.** Over the following week and at the next month start, confirm no weekly or monthly report emails arrive (they are replaced by the SMS summaries).
 
 ## If the deploy fails or must be undone
 
@@ -116,7 +121,7 @@ In Railway → backend service → Variables, **remove `BEEM_API_KEY`** and rede
 
 ### Code rollback
 
-Safe. The migration only adds two tables (`sms_messages`, `sms_charges`) and a permission; the previous code ignores them. Redeploy the previous deployment of **both** services (Railway → service → Deployments → the last good one → ⋮ → Redeploy). Do **not** run `migrate:rollback`; leave the tables in place. Note that the previous code still contains the weekly and monthly report email schedules but has no scheduler loop, so those emails would not be sent either.
+Safe. The migration only adds two tables (`sms_messages`, `sms_charges`) ; the previous code ignores them. Redeploy the previous deployment of **both** services (Railway → service → Deployments → the last good one → ⋮ → Redeploy). Do **not** run `migrate:rollback`; leave the tables in place.
 
 ### Restore the backup
 
