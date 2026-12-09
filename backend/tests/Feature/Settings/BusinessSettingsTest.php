@@ -27,7 +27,7 @@ function bsPin(): void
         'plan_id' => Plan::where('code', 'professional')->value('id'),
         'modules' => json_encode(Business::MODULES),
         'trial_ends_at' => now()->addDays(30)->toDateString(),
-        'settings' => DB::raw("settings - 'display_name' - 'default_wholesale_threshold' - 'logo_path'"),
+        'settings' => DB::raw("settings - 'display_name' - 'default_wholesale_threshold' - 'logo_path' - 'sms_summary_frequency' - 'sms_summary_recipients'"),
     ]);
 }
 
@@ -148,6 +148,61 @@ it('refuses settings without settings.manage', function () {
         ->assertForbidden()
         ->assertJson(['code' => 'permission_denied', 'permission' => 'settings.manage']);
     expect(bsSettings())->not->toHaveKey('display_name');
+});
+
+// ── SMS summary (SMS Task 5) ─────────────────────────────────────────────────
+
+it('saves the SMS summary frequency and recipients and returns them', function () {
+    $admin = bsAdmin();
+    $other = User::factory()->admin()->create(['business_id' => 1, 'phone' => '0712 555 '.random_int(100, 999)]);
+    bsAs($admin);
+
+    $this->putJson('/api/v1/business/settings', ['sms_summary_frequency' => 'weekly', 'sms_summary_recipients' => [$other->id]])
+        ->assertOk()
+        ->assertJsonPath('data.settings.sms_summary_frequency', 'weekly')
+        ->assertJsonPath('data.settings.sms_summary_recipients', [$other->id]);
+
+    // Turning it off keeps the recipients; recipients alone may change while it is on.
+    $this->putJson('/api/v1/business/settings', ['sms_summary_frequency' => 'off'])->assertOk();
+    expect(bsSettings())->toMatchArray(['sms_summary_frequency' => 'off', 'sms_summary_recipients' => [$other->id]]);
+
+    $this->putJson('/api/v1/business/settings', ['sms_summary_frequency' => 'off', 'sms_summary_recipients' => []])->assertOk();
+    expect(bsSettings()['sms_summary_recipients'])->toBe([]);
+});
+
+it('validates the SMS summary settings', function (Closure $body, string $errorKey) {
+    bsAs(bsAdmin());
+
+    $errors = $this->putJson('/api/v1/business/settings', $body())->assertStatus(422)->json('errors');
+
+    expect(array_keys($errors))->toContain($errorKey);
+})->with([
+    'unknown frequency' => [fn () => ['sms_summary_frequency' => 'hourly'], 'sms_summary_frequency'],
+    'on without recipients' => [fn () => ['sms_summary_frequency' => 'daily', 'sms_summary_recipients' => []], 'sms_summary_recipients'],
+    'on, none stored' => [fn () => ['sms_summary_frequency' => 'daily'], 'sms_summary_recipients'],
+    'a seller' => [fn () => ['sms_summary_frequency' => 'daily', 'sms_summary_recipients' => [
+        User::factory()->seller()->create(['business_id' => 1, 'phone' => '0712 556 '.random_int(100, 999)])->id,
+    ]], 'sms_summary_recipients'],
+    'an admin without a phone' => [fn () => ['sms_summary_frequency' => 'daily', 'sms_summary_recipients' => [
+        User::factory()->admin()->create(['business_id' => 1, 'phone' => null])->id,
+    ]], 'sms_summary_recipients'],
+    'an inactive admin' => [fn () => ['sms_summary_frequency' => 'daily', 'sms_summary_recipients' => [
+        User::factory()->admin()->create(['business_id' => 1, 'phone' => '0712 557 '.random_int(100, 999), 'is_active' => false])->id,
+    ]], 'sms_summary_recipients'],
+    'another business admin' => [fn () => ['sms_summary_frequency' => 'daily', 'sms_summary_recipients' => [
+        bsNewBusiness()[1]->id,
+    ]], 'sms_summary_recipients'],
+    'not a list of ids' => [fn () => ['sms_summary_recipients' => ['abc']], 'sms_summary_recipients.0'],
+]);
+
+it('refuses to clear the recipients while summaries are on', function () {
+    $admin = User::factory()->admin()->create(['business_id' => 1, 'phone' => '0712 558 '.random_int(100, 999)]);
+    bsAs($admin);
+    $this->putJson('/api/v1/business/settings', ['sms_summary_frequency' => 'daily', 'sms_summary_recipients' => [$admin->id]])->assertOk();
+
+    $this->putJson('/api/v1/business/settings', ['sms_summary_recipients' => []])
+        ->assertStatus(422)->assertJsonValidationErrors('sms_summary_recipients');
+    expect(bsSettings()['sms_summary_recipients'])->toBe([$admin->id]);
 });
 
 // ── Product default threshold ──────────────────────────────────────────────

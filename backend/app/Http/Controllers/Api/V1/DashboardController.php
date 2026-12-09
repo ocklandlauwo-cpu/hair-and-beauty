@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\BusinessContext;
+use App\Support\GrossProfit;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -89,22 +90,14 @@ class DashboardController extends Controller
         $lowStockAlerts = DB::table('v_low_stock_alerts')->when($locationId, $atShop('location_id'))->count();
 
         // ── Profit: sum((unit_price - unit_cost) × quantity) ────────────
-        $profitToday = (float) DB::table('sale_items')
-            ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+        $profitToday = GrossProfit::sum(fn ($q) => $q
             ->when($locationId, $atShop('sales.location_id'))
-            ->whereDate('sales.sale_date', today())
-            ->where('sales.is_reverted', false)
-            ->selectRaw('COALESCE(SUM((sale_items.unit_price - sale_items.unit_cost) * sale_items.quantity), 0) as total')
-            ->value('total');
+            ->whereDate('sales.sale_date', today()));
 
-        $profitMonth = (float) DB::table('sale_items')
-            ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+        $profitMonth = GrossProfit::sum(fn ($q) => $q
             ->when($locationId, $atShop('sales.location_id'))
             ->whereYear('sales.sale_date', $year)
-            ->whereMonth('sales.sale_date', $month)
-            ->where('sales.is_reverted', false)
-            ->selectRaw('COALESCE(SUM((sale_items.unit_price - sale_items.unit_cost) * sale_items.quantity), 0) as total')
-            ->value('total');
+            ->whereMonth('sales.sale_date', $month));
 
         // ── Per-shop breakdowns ─────────────────────────────────────────
         $salesTodayByShop = DB::select("

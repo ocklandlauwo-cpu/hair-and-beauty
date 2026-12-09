@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\BusinessContext;
 use App\Support\Sms\SmsPhone;
 use App\Support\Sms\SmsSegments;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Throwable;
@@ -28,6 +29,9 @@ use Throwable;
  */
 final class SmsSender
 {
+    /** A `pending` row older than this was interrupted (Beem's own timeout is 15 seconds). */
+    public const STALE_MINUTES = 5;
+
     public function __construct(private readonly BeemClient $beem) {}
 
     /**
@@ -138,7 +142,7 @@ final class SmsSender
 
         BusinessContext::run($b, fn () => DB::transaction(function () use ($accepted, $failed, $result) {
             if ($accepted !== []) {
-                SmsMessage::whereIn('id', $accepted)->update([
+                SmsMessage::whereIn('id', $accepted)->where('status', 'pending')->update([
                     'status' => 'sent',
                     'attempts' => DB::raw('attempts + 1'),
                     'provider_ref' => $result->requestId,
@@ -147,7 +151,7 @@ final class SmsSender
             }
             if ($failed !== []) {
                 SmsCharge::whereIn('sms_message_id', $failed)->delete();
-                SmsMessage::whereIn('id', $failed)->update([
+                SmsMessage::whereIn('id', $failed)->where('status', 'pending')->update([
                     'status' => 'failed',
                     'attempts' => DB::raw('attempts + 1'),
                     'provider_ref' => $result->requestId,
@@ -157,5 +161,35 @@ final class SmsSender
         }));
 
         return new SendOutcome(count($accepted), count($failed), $skipped, count($accepted) * $segments, $claimed['ids']);
+    }
+
+    /**
+     * Recovers sends interrupted after the claim (process killed before Beem answered): `pending`
+     * rows last touched more than STALE_MINUTES ago become `failed` ("Send interrupted",
+     * attempts + 1) and their charges are deleted, so the SMS count comes back. A summary
+     * expired this way is then retried by sms:send-summaries like any failed one.
+     *
+     * @return int the number of rows expired
+     */
+    public function expireStale(Business $b, Carbon $now): int
+    {
+        $cutoff = $now->copy()->subMinutes(self::STALE_MINUTES)->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s');
+
+        return BusinessContext::run($b, fn () => DB::transaction(function () use ($cutoff) {
+            $ids = SmsMessage::where('status', 'pending')->where('updated_at', '<', $cutoff)
+                ->lockForUpdate()->pluck('id')->all();
+            if ($ids === []) {
+                return 0;
+            }
+
+            SmsCharge::whereIn('sms_message_id', $ids)->delete();
+            SmsMessage::whereIn('id', $ids)->update([
+                'status' => 'failed',
+                'error' => 'Send interrupted',
+                'attempts' => DB::raw('attempts + 1'),
+            ]);
+
+            return count($ids);
+        }));
     }
 }

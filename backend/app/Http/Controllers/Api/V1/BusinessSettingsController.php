@@ -4,9 +4,13 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Business;
+use App\Models\Role;
+use App\Models\User;
 use App\Services\BusinessLogo;
+use App\Services\Sms\SalesSummary;
 use App\Support\BusinessContext;
 use App\Support\Permissions;
+use App\Support\Sms\SmsPhone;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,12 +21,18 @@ use Illuminate\Validation\ValidationException;
 /**
  * A business admin's settings (businesses.settings) and logo. Other settings keys are kept.
  *
- * PUT takes any of direct_purchase_roles, display_name and default_wholesale_threshold; only the
- * keys sent change (at least one is required).
+ * PUT takes any of direct_purchase_roles, display_name, default_wholesale_threshold,
+ * sms_summary_frequency (off|daily|weekly|monthly) and sms_summary_recipients (user ids); only the
+ * keys sent change (at least one is required). Summary recipients must be active users of this
+ * business on the built-in Administrator role with a valid phone, and a frequency other than off
+ * needs at least one (the stored value counts for the key not sent).
  */
 class BusinessSettingsController extends Controller
 {
-    private const KEYS = ['direct_purchase_roles', 'display_name', 'default_wholesale_threshold'];
+    private const KEYS = [
+        'direct_purchase_roles', 'display_name', 'default_wholesale_threshold',
+        'sms_summary_frequency', 'sms_summary_recipients',
+    ];
 
     public function update(Request $request): JsonResponse
     {
@@ -45,7 +55,11 @@ class BusinessSettingsController extends Controller
             'direct_purchase_roles.*' => ['required', 'string', 'distinct', Rule::in(Entitlements::DIRECT_PURCHASE_ROLES)],
             'display_name' => ['sometimes', 'nullable', 'string', 'max:100'],
             'default_wholesale_threshold' => ['sometimes', 'required', 'integer', 'min:1', 'max:10000'],
+            'sms_summary_frequency' => ['sometimes', 'required', 'string', Rule::in(SalesSummary::FREQUENCIES)],
+            'sms_summary_recipients' => ['sometimes', 'present', 'array', 'max:50'],
+            'sms_summary_recipients.*' => ['integer', 'distinct'],
         ]);
+        $this->validateSummaryRecipients($validated);
 
         $changes = [];
         if (array_key_exists('direct_purchase_roles', $validated)) {
@@ -57,6 +71,12 @@ class BusinessSettingsController extends Controller
         }
         if (array_key_exists('default_wholesale_threshold', $validated)) {
             $changes['default_wholesale_threshold'] = (int) $validated['default_wholesale_threshold'];
+        }
+        if (array_key_exists('sms_summary_frequency', $validated)) {
+            $changes['sms_summary_frequency'] = $validated['sms_summary_frequency'];
+        }
+        if (array_key_exists('sms_summary_recipients', $validated)) {
+            $changes['sms_summary_recipients'] = array_map('intval', array_values($validated['sms_summary_recipients']));
         }
 
         // Platform table without RLS: always the caller's own business. One statement, so a
@@ -75,6 +95,45 @@ class BusinessSettingsController extends Controller
             'business' => self::branding($business),
             'entitlements' => Entitlements::for($business)->toArray(),
         ]]);
+    }
+
+    /**
+     * Each recipient sent must be an active built-in Administrator of this business with a valid
+     * phone; a frequency other than off (sent, or else stored) needs at least one recipient (sent,
+     * or else stored).
+     */
+    private function validateSummaryRecipients(array $validated): void
+    {
+        if (! array_key_exists('sms_summary_frequency', $validated) && ! array_key_exists('sms_summary_recipients', $validated)) {
+            return;
+        }
+
+        $stored = Business::findOrFail(BusinessContext::id())->settings ?? [];
+        $frequency = $validated['sms_summary_frequency'] ?? ($stored['sms_summary_frequency'] ?? 'off');
+        $ids = array_map('intval', $validated['sms_summary_recipients'] ?? ($stored['sms_summary_recipients'] ?? []));
+
+        if (array_key_exists('sms_summary_recipients', $validated) && $ids !== []) {
+            // Users are tenant rows: RLS and the business scope keep this to the caller's business.
+            $adminRole = Role::where('base_role', 'admin')->where('is_builtin', true)->value('id');
+            $allowed = $adminRole === null ? [] : User::whereIn('id', $ids)
+                ->where('is_active', true)
+                ->where('role_id', $adminRole)
+                ->get(['id', 'phone'])
+                ->filter(fn (User $u) => SmsPhone::normalize($u->phone) !== null)
+                ->pluck('id')->all();
+
+            if (array_diff($ids, $allowed) !== []) {
+                throw ValidationException::withMessages([
+                    'sms_summary_recipients' => ['Summary recipients must be active Administrators with a phone number.'],
+                ]);
+            }
+        }
+
+        if ($frequency !== 'off' && $ids === []) {
+            throw ValidationException::withMessages([
+                'sms_summary_recipients' => ['Choose at least one Administrator to receive the summary.'],
+            ]);
+        }
     }
 
     /** POST /business/logo (multipart, field `logo`). */
