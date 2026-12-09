@@ -264,6 +264,81 @@ it('does not re-check a skipped summary after 23:00', function () {
     expect(collect(sscRows($b))->where('kind', 'summary')->pluck('status')->all())->toBe(['skipped']);
 });
 
+it('sends nothing before 07:00, even when a summary is due', function () {
+    sscAt('2026-12-09 01:00');
+    $b = sscBusiness();
+    sscEnable($b, [sscAdmin($b, '0712 111 111')]);
+    sscBeem();
+
+    sscRun();
+
+    Http::assertNothingSent();
+    expect(sscRows($b))->toBe([]);
+
+    sscAt('2026-12-09 07:00');
+    sscRun();
+
+    Http::assertSent(fn ($req) => str_contains($req['message'], 'Tue 8 Dec'));
+    expect(collect(sscRows($b))->pluck('period_key')->all())->toBe(['daily:2026-12-08']);
+});
+
+it('does not retry a failed summary from 23:00, and moves on to the new period at 07:00', function () {
+    sscAt('2026-12-09 22:55');
+    $b = sscBusiness();
+    sscEnable($b, [sscAdmin($b, '0712 111 121')]);
+    Http::fake(['beem.test/*' => Http::sequence()
+        ->push(['message' => 'boom'], 500)
+        ->push(['successful' => true, 'request_id' => 'req-s', 'valid' => 1, 'invalid' => 0], 200)]);
+
+    sscRun();                       // attempt 1 fails at 22:55
+    sscAt('2026-12-09 23:05');
+    sscRun();                       // outside 07:00-23:00: no retry
+    Http::assertSentCount(1);
+
+    sscAt('2026-12-10 07:00');
+    sscRun();                       // the latest period is now 9 Dec: send that, not the old retry
+
+    Http::assertSentCount(2);
+    expect(collect(sscRows($b))->map(fn ($m) => [$m->period_key, $m->status, $m->attempts])->all())
+        ->toBe([['daily:2026-12-08', 'failed', 1], ['daily:2026-12-09', 'sent', 1]]);
+});
+
+it('retries a failed summary at 07:00 the next morning while it is still the latest period', function () {
+    sscAt('2026-12-07 22:55');      // Monday: the weekly summary for 30 Nov-6 Dec
+    $b = sscBusiness();
+    sscEnable($b, [sscAdmin($b, '0712 111 131')], 'weekly');
+    Http::fake(['beem.test/*' => Http::sequence()
+        ->push(['message' => 'boom'], 500)
+        ->push(['successful' => true, 'request_id' => 'req-s', 'valid' => 1, 'invalid' => 0], 200)]);
+
+    sscRun();
+    sscAt('2026-12-07 23:05');
+    sscRun();
+    sscAt('2026-12-08 06:59');
+    sscRun();
+    Http::assertSentCount(1);
+
+    sscAt('2026-12-08 07:00');
+    sscRun();
+
+    Http::assertSentCount(2);
+    expect(collect(sscRows($b))->map(fn ($m) => [$m->period_key, $m->status, $m->attempts])->all())
+        ->toBe([['weekly:2026-11-30', 'failed', 1], ['weekly:2026-11-30', 'sent', 2]]);
+});
+
+it('still expires interrupted sends outside the sending hours', function () {
+    sscAt('2026-12-09 02:00');
+    $b = sscBusiness();
+    $id = BusinessContext::run($b, fn () => DB::table('sms_messages')->insertGetId([
+        'kind' => 'customer', 'phone' => '255712111141', 'message' => 'x', 'segments' => 1,
+        'status' => 'pending', 'attempts' => 0, 'created_at' => now()->subMinutes(10), 'updated_at' => now()->subMinutes(10),
+    ]));
+
+    sscRun();
+
+    expect(collect(sscRows($b))->firstWhere('id', $id)->status)->toBe('failed');
+});
+
 it('does nothing for a Starter business', function () {
     sscAt('2026-12-09 07:00');
     $b = sscBusiness('starter');
@@ -351,6 +426,7 @@ it('schedules sms:send-summaries every minute and no longer the email reports', 
     expect($summary)->not->toBeNull()
         ->and($summary->expression)->toBe('* * * * *')
         ->and($summary->withoutOverlapping)->toBeTrue()
+        ->and($summary->expiresAt)->toBe(5)
         ->and(implode("\n", $commands))->not->toContain('reports:send-weekly')
         ->and(implode("\n", $commands))->not->toContain('reports:send-monthly');
 });

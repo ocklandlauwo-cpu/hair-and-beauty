@@ -23,11 +23,13 @@ use Throwable;
  * Runs every minute. For each business it first expires interrupted sends (SmsSender::expireStale),
  * then, when the business has a summary frequency and SMS is enabled, sends the latest due
  * summary period to each chosen Administrator who still is one, is active and has a phone.
+ * Summaries are sent, retried and re-checked only from 07:00 to before 23:00 (Africa/Dar_es_Salaam);
+ * outside those hours a run only expires interrupted sends.
  *
  * Per recipient the latest summary row of (period_key, phone) decides:
  *   none                                                      → send
  *   failed, attempts < 3, >= 10 min since it was last touched → send again (new row, attempts carried on)
- *   skipped, still the same day before 23:00, >= 60 min since → re-check: send if enough is left,
+ *   skipped, still the same day, >= 60 min since              → re-check: send if enough is left,
  *                                                               otherwise only touch the skipped row
  *   pending / sent / anything else                            → nothing
  * Not enough SMS left writes a `skipped` row ("Summary not sent: no SMS left this month.").
@@ -42,7 +44,10 @@ class SendSmsSummariesCommand extends Command
 
     public const RECHECK_MINUTES = 60;
 
-    public const RECHECK_UNTIL_HOUR = 23;
+    /** Summaries go out from SEND_FROM_HOUR:00 up to (not including) SEND_UNTIL_HOUR:00, local time. */
+    public const SEND_FROM_HOUR = SalesSummary::DUE_HOUR;
+
+    public const SEND_UNTIL_HOUR = 23;
 
     public const SKIPPED_ERROR = 'Summary not sent: no SMS left this month.';
 
@@ -67,7 +72,7 @@ class SendSmsSummariesCommand extends Command
 
                 $frequency = $business->settings['sms_summary_frequency'] ?? 'off';
                 $period = SalesSummary::periodFor(is_string($frequency) ? $frequency : 'off', $now);
-                if ($period !== null) {
+                if ($period !== null && $this->inSendingHours($now)) {
                     $this->sendSummary($business, $period, $now);
                 }
             } catch (Throwable $e) {
@@ -78,6 +83,13 @@ class SendSmsSummariesCommand extends Command
         }
 
         return $failed ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function inSendingHours(Carbon $now): bool
+    {
+        $hour = $now->copy()->setTimezone(SmsBalance::TIMEZONE)->hour;
+
+        return $hour >= self::SEND_FROM_HOUR && $hour < self::SEND_UNTIL_HOUR;
     }
 
     /** @param  array{key: string, from: Carbon, to: Carbon, label: string}  $period */
@@ -113,8 +125,7 @@ class SendSmsSummariesCommand extends Command
             } elseif ($last->status === 'failed' && $last->attempts < self::MAX_ATTEMPTS && $since >= self::RETRY_MINUTES) {
                 $due[$phone] = $last->attempts;
             } elseif ($last->status === 'skipped' && $since >= self::RECHECK_MINUTES
-                && $last->updated_at->copy()->setTimezone(SmsBalance::TIMEZONE)->isSameDay($local)
-                && $local->lte($local->copy()->setTime(self::RECHECK_UNTIL_HOUR, 0))) {
+                && $last->updated_at->copy()->setTimezone(SmsBalance::TIMEZONE)->isSameDay($local)) {
                 $due[$phone] = $last->attempts;
                 $recheck[] = $last->id;
             }

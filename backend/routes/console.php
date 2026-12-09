@@ -12,4 +12,6 @@ Artisan::command('inspire', function () {
 // commands but not scheduled: they never ran in production and stay off (SMS project).
 
 // SMS sales summaries: due from 07:00 Africa/Dar_es_Salaam; every run catches up the latest period.
-Schedule::command('sms:send-summaries')->everyMinute()->withoutOverlapping();
+// The overlap lock expires after 5 minutes (not the default 24 h), so a killed run cannot block
+// the next ones for a day; the unique index on claimed summaries already prevents double sends.
+Schedule::command('sms:send-summaries')->everyMinute()->withoutOverlapping(5);
