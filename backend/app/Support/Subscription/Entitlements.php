@@ -6,6 +6,7 @@ use App\Models\Business;
 use App\Models\Plan;
 use App\Models\SubscriptionEntry;
 use App\Models\User;
+use App\Models\Vehicle;
 use App\Support\BusinessContext;
 use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -36,6 +37,12 @@ final class Entitlements
 
     public const LIMITS = ['shops', 'users', 'products'];
 
+    /** Limit names reported per business type. */
+    private const LIMITS_BY_TYPE = [
+        'retail' => ['shops', 'users', 'products'],
+        'vehicle' => ['vehicles', 'users'],
+    ];
+
     public const DIRECT_PURCHASE_ROLES = ['admin', 'store_keeper', 'seller'];
 
     public const DEFAULT_DIRECT_PURCHASE_ROLES = ['admin', 'store_keeper'];
@@ -44,7 +51,7 @@ final class Entitlements
     private const ADDON_FOR_LIMIT = ['shops' => 'branch', 'users' => 'user'];
 
     /** Limit name → plan column. */
-    private const PLAN_COLUMN = ['shops' => 'max_shops', 'users' => 'max_users', 'products' => 'max_products'];
+    private const PLAN_COLUMN = ['shops' => 'max_shops', 'users' => 'max_users', 'products' => 'max_products', 'vehicles' => 'max_vehicles'];
 
     /** @var array<string, int>|null */
     private ?array $usage = null;
@@ -318,10 +325,18 @@ final class Entitlements
         ];
     }
 
+    /** @return list<string> limit names that apply to a business type */
+    public static function limitsFor(string $businessType): array
+    {
+        return self::LIMITS_BY_TYPE[$businessType] ?? self::LIMITS_BY_TYPE['retail'];
+    }
+
     /** @return array<string, array{max: ?int, used: int}> */
     public function limits(): array
     {
-        return array_combine(self::LIMITS, array_map(fn (string $name) => $this->limit($name), self::LIMITS));
+        $names = self::limitsFor($this->business->business_type ?? 'retail');
+
+        return array_combine($names, array_map(fn (string $name) => $this->limit($name), $names));
     }
 
     /** Plan maximum plus active add-ons; null = unlimited. With no plan at all (no active plan exists) only add-ons count. */
@@ -354,17 +369,21 @@ final class Entitlements
             return $this->usage;
         }
 
-        $row = BusinessContext::run($this->business, fn () => DB::selectOne('
+        $counted = implode(', ', array_map(fn (string $s) => "'{$s}'", Vehicle::COUNTED));
+
+        $row = BusinessContext::run($this->business, fn () => DB::selectOne("
             SELECT
-                (SELECT count(*) FROM locations WHERE business_id = :b1 AND type = \'shop\' AND is_active) AS shops,
+                (SELECT count(*) FROM locations WHERE business_id = :b1 AND type = 'shop' AND is_active) AS shops,
                 (SELECT count(*) FROM users WHERE business_id = :b2 AND is_active) AS users,
-                (SELECT count(*) FROM products WHERE business_id = :b3) AS products
-        ', ['b1' => $this->business->id, 'b2' => $this->business->id, 'b3' => $this->business->id]));
+                (SELECT count(*) FROM products WHERE business_id = :b3) AS products,
+                (SELECT count(*) FROM vehicles WHERE business_id = :b4 AND status IN ({$counted})) AS vehicles
+        ", ['b1' => $this->business->id, 'b2' => $this->business->id, 'b3' => $this->business->id, 'b4' => $this->business->id]));
 
         return $this->usage = [
             'shops' => (int) $row->shops,
             'users' => (int) $row->users,
             'products' => (int) $row->products,
+            'vehicles' => (int) $row->vehicles,
         ];
     }
 }
