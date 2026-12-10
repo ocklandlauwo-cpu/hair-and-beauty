@@ -11,12 +11,14 @@ class Business extends Model
 {
     public const MODULES = ['customers', 'saloon_center', 'attendance', 'distribution', 'expiry_tracking', 'wholesale_tier', 'measured_products'];
 
+    public const TYPES = ['retail', 'vehicle'];
+
     /** New products' wholesale threshold when the business has not set its own (Project 4). */
     public const DEFAULT_WHOLESALE_THRESHOLD = 12;
 
     protected $fillable = [
         'name', 'slug', 'industry', 'contact_phone', 'contact_email', 'is_active',
-        'owner_name', 'address', 'tin', 'plan_id', 'trial_ends_at', 'modules', 'settings',
+        'owner_name', 'address', 'tin', 'plan_id', 'business_type', 'trial_ends_at', 'modules', 'settings',
     ];
 
     protected function casts(): array
@@ -27,6 +29,11 @@ class Business extends Model
             'modules' => 'array',
             'settings' => 'array',
         ];
+    }
+
+    public function isVehicle(): bool
+    {
+        return $this->business_type === 'vehicle';
     }
 
     public function users(): HasMany

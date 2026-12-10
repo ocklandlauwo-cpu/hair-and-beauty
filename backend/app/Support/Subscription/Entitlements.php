@@ -117,7 +117,7 @@ final class Entitlements
     private static function build(Business $business, Carbon $today): self
     {
         $plan = $business->plan_id === null
-            ? Plan::where('is_active', true)->orderBy('monthly_price')->orderBy('id')->first()
+            ? Plan::where('is_active', true)->where('business_type', $business->business_type ?? 'retail')->orderBy('monthly_price')->orderBy('id')->first()
             : Plan::find($business->plan_id);
 
         return new self($business, $plan, self::activeAddons($business, $today->toDateString()));
@@ -182,7 +182,7 @@ final class Entitlements
     /** Name of the cheapest active plan that includes $feature, or null. */
     public function requiredPlanFor(string $feature): ?string
     {
-        $this->activePlans ??= Plan::where('is_active', true)->orderBy('monthly_price')->orderBy('id')->get(['id', 'name', 'features']);
+        $this->activePlans ??= Plan::where('is_active', true)->where('business_type', $this->business->business_type ?? 'retail')->orderBy('monthly_price')->orderBy('id')->get(['id', 'name', 'features']);
 
         return $this->activePlans->first(fn (Plan $p) => in_array($feature, $p->features ?? [], true))?->name;
     }

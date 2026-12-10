@@ -15,9 +15,11 @@ class Plan extends Model
         'ai_reports', 'asked_products',
     ];
 
+    public const TYPES = ['retail', 'vehicle'];
+
     protected $fillable = [
         'code', 'name', 'monthly_price', 'annual_price', 'max_shops', 'max_users',
-        'max_products', 'sms_per_month', 'features', 'is_active',
+        'max_products', 'sms_per_month', 'features', 'is_active', 'business_type', 'max_vehicles',
     ];
 
     protected function casts(): array
@@ -28,6 +30,7 @@ class Plan extends Model
             'max_shops' => 'integer',
             'max_users' => 'integer',
             'max_products' => 'integer',
+            'max_vehicles' => 'integer',
             'sms_per_month' => 'integer',
             'features' => 'array',
             'is_active' => 'boolean',

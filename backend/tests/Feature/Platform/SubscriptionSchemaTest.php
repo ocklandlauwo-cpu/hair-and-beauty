@@ -22,7 +22,7 @@ function subscriptionEntryRow(array $overrides = []): array
 }
 
 test('the three plans are seeded with the price sheet values', function () {
-    $plans = Plan::orderBy('id')->get()->keyBy('code');
+    $plans = Plan::where('business_type', 'retail')->orderBy('id')->get()->keyBy('code');
 
     expect($plans->keys()->all())->toBe(['starter', 'business', 'professional']);
 
