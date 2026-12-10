@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 function fleetBusiness(): Business
 {
-    return Business::create(['name' => 'Fleet Test', 'slug' => 'fleet-test-'.uniqid(), 'owner_name' => 'Owner', 'industry' => 'vehicle']);
+    return Business::create(['name' => 'Fleet Test', 'slug' => 'fleet-test-'.uniqid(), 'owner_name' => 'Owner', 'industry' => 'vehicle', 'business_type' => 'vehicle']);
 }
 
 /** Runs $fn in a business context inside a transaction that is always rolled back. */
@@ -75,7 +75,6 @@ it('keeps every fleet table tenant-isolated', function () {
     $b = fleetBusiness();
 
     $ids = BusinessContext::run($a, function () use ($a) {
-        DB::beginTransaction();
         $t = fleetType();
         $v = fleetVehicle($t);
         $d = fleetDriver();
@@ -87,9 +86,6 @@ it('keeps every fleet table tenant-isolated', function () {
             'size_bytes' => 10, 'path' => 'x/'.uniqid(), 'created_at' => now(), 'updated_at' => now(),
         ]);
         expect((int) DB::table('vehicles')->where('id', $v)->value('business_id'))->toBe($a->id);
-        // Visible to the owning business inside the transaction; keep the rows for the other-business check.
-        DB::commit();
-
         return compact('t', 'v', 'd', 'g', 'as', 'sc', 'doc');
     });
 
