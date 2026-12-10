@@ -55,6 +55,8 @@ Railway → backend service → Variables. Add:
 
 Then check Settings: App Sleeping **off**, replicas **1**.
 
+**Logging.** Summary failures are only logged, and Railway shows only what goes to stderr. Check the backend Variables send logs there: `LOG_CHANNEL=stderr`, or `LOG_CHANNEL=stack` together with `LOG_STACK=stderr` (`config/logging.php` defaults to `stack` with `LOG_STACK=single`, a file Railway does not show). Without it a failing summary is invisible.
+
 ## Step 3. Pre-check (owner connection)
 
 ```bash
@@ -88,7 +90,7 @@ Watch Railway → backend service → Deployments → the new one → logs. Succ
 - `INFO  Running migrations.` then `2026_12_09_090000_create_sms_tables ... DONE`;
 - `[start] launching on port ...`.
 
-If the migration fails, its transaction rolled back and nothing changed; Railway keeps the previous backend. Send the error to the developer.
+The migration waits at most 10 seconds for table locks (`lock_timeout`). If it fails, its transaction rolled back and nothing changed; Railway keeps the previous backend. If the error mentions a lock timeout, redeploy at a quieter moment; otherwise send the error to the developer.
 
 ## Step 5. Verify
 

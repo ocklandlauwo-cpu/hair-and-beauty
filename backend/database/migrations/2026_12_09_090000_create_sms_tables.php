@@ -37,6 +37,8 @@ return new class extends Migration
         $db = $this->db();
 
         $db->transaction(function () use ($db) {
+            // Fail the deploy cleanly if a long query holds a table, rather than queueing requests behind the lock.
+            $db->statement("SET LOCAL lock_timeout = '10s'");
             $this->assertUpPreflight($db);
 
             $expr = self::CURRENT_BUSINESS;
