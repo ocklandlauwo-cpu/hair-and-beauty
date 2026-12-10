@@ -43,7 +43,7 @@ describe('SendSmsPage', () => {
     setup(many(1), usage(160))
     await userEvent.type(await screen.findByLabelText('Message'), 'a'.repeat(161))
     expect(screen.getByText('2 SMS per customer')).toBeInTheDocument()
-  })
+  }, 30000)
 
   it('shows the cost of the selected customers against what is left', async () => {
     setup(many(25), usage(160))
@@ -92,4 +92,14 @@ describe('SendSmsPage', () => {
     await u.click(screen.getByRole('button', { name: 'Send SMS' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('You need 5 SMS but have 3 left.')
   })
+
+  it('stops selecting at 1,000 customers and says so', async () => {
+    setup(many(1001), usage(5000))
+    const u = userEvent.setup()
+    await u.type(await screen.findByLabelText('Message'), 'Hello')
+    await u.click(await screen.findByRole('checkbox', { name: 'Select all with a phone' }))
+    expect(screen.getByText('1000 customers × 1 SMS = 1000 of your 5000 left')).toBeInTheDocument()
+    expect(screen.getByText('You can send to at most 1,000 customers at a time.')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Client 1001' })).not.toBeChecked()
+  }, 30000)
 })

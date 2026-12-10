@@ -4,6 +4,9 @@ import { smsApi, smsSegments, type SmsSendResult } from '@/api/sms'
 import { clientsApi, type Client } from '@/api/clients'
 import { apiErrorMessage } from '@/lib/utils'
 
+/** The backend accepts at most this many customers per send. */
+const MAX_CUSTOMERS = 1000
+
 const hasPhone = (c: Client) => !!c.phone?.trim()
 
 /** Text a message to selected customers (sms.send + Customers module). */
@@ -45,12 +48,15 @@ export default function SendSmsPage() {
 
   const toggle = (id: number) => setSelected(prev => {
     const next = new Set(prev)
-    if (!next.delete(id)) next.add(id)
+    if (!next.delete(id) && next.size < MAX_CUSTOMERS) next.add(id)
     return next
   })
   const togglePage = () => setSelected(prev => {
     const next = new Set(prev)
-    for (const c of selectable) allOnPage ? next.delete(c.id) : next.add(c.id)
+    for (const c of selectable) {
+      if (allOnPage) next.delete(c.id)
+      else if (next.size < MAX_CUSTOMERS) next.add(c.id)
+    }
     return next
   })
 
@@ -114,6 +120,9 @@ export default function SendSmsPage() {
         <p className="text-sm text-gray-700">
           {selected.size} {selected.size === 1 ? 'customer' : 'customers'} × {segments} SMS = {needed} of your {left} left
         </p>
+      )}
+      {selected.size >= MAX_CUSTOMERS && (
+        <p className="text-sm text-amber-700">You can send to at most 1,000 customers at a time.</p>
       )}
       {short && <p className="text-sm text-red-600">You need {needed} SMS but have {left} left.</p>}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
