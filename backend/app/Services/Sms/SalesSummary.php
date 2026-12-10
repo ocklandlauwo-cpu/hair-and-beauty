@@ -62,7 +62,7 @@ final class SalesSummary
 
     /**
      * `{Business}: {period} Sales TZS {total} ({count} sales), profit TZS {profit}. Top shop: {shop}.`
-     * Sales = total_amount - discount_amount of non-reverted sales in the period; profit as the
+     * Sales = total_amount (already net of the discount, as the dashboard sums it) of non-reverted sales in the period; profit as the
      * dashboard computes it. The top shop is left out for a business with one active shop, or
      * when nothing was sold.
      *
@@ -79,7 +79,7 @@ final class SalesSummary
                 ->whereBetween('sales.sale_date', [$from, $to]);
 
             $totals = DB::table('sales')->tap($inPeriod)
-                ->selectRaw('COALESCE(SUM(sales.total_amount - sales.discount_amount), 0) AS total, COUNT(*) AS n')
+                ->selectRaw('COALESCE(SUM(sales.total_amount), 0) AS total, COUNT(*) AS n')
                 ->first();
 
             $profit = GrossProfit::sum($inPeriod);
@@ -90,8 +90,9 @@ final class SalesSummary
             if ($shops > 1 && (int) $totals->n > 0) {
                 $topShop = DB::table('sales')->tap($inPeriod)
                     ->join('locations as l', fn ($j) => $j->on('l.id', '=', 'sales.location_id')->on('l.business_id', '=', 'sales.business_id'))
+                    ->where('l.type', 'shop')->where('l.is_active', true)
                     ->groupBy('l.id', 'l.name')
-                    ->orderByRaw('SUM(sales.total_amount - sales.discount_amount) DESC')
+                    ->orderByRaw('SUM(sales.total_amount) DESC')
                     ->orderBy('l.name')
                     ->value('l.name');
             }

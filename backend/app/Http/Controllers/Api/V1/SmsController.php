@@ -61,8 +61,15 @@ class SmsController extends Controller
         $recipients = [];
         $duplicates = [];
         $seen = [];
+        $missing = 0;
         foreach ($ids as $id) {
             $client = $clients->get($id);
+            if ($client === null) {
+                // Deleted between validation and now: nothing to text, nothing charged.
+                $missing++;
+
+                continue;
+            }
             $phone = SmsPhone::normalize($client->phone);
             if ($phone !== null && isset($seen[$phone])) {
                 $duplicates[] = [$client->id, $phone];
@@ -109,7 +116,7 @@ class SmsController extends Controller
         return response()->json(['data' => [
             'sent' => $outcome->sent,
             'failed' => $outcome->failed,
-            'skipped' => $outcome->skipped + count($duplicateIds),
+            'skipped' => $outcome->skipped + count($duplicateIds) + $missing,
             'segments_charged' => $outcome->segmentsCharged,
             'message_ids' => array_merge($outcome->messageIds, $duplicateIds),
         ]], 201);

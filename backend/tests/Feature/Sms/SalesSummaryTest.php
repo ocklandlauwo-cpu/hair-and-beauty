@@ -41,7 +41,7 @@ function ssSale(Business $b, int $shop, string $date, int $qty, int $price, int 
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $sale = DB::table('sales')->insertGetId([
-            'location_id' => $shop, 'sold_by' => $user, 'payment_method' => 'nmb', 'total_amount' => $qty * $price,
+            'location_id' => $shop, 'sold_by' => $user, 'payment_method' => 'nmb', 'total_amount' => $qty * $price - $discount,
             'discount_amount' => $discount, 'is_reverted' => $reverted, 'sale_date' => $date, 'created_at' => now(), 'updated_at' => now(),
         ]);
         DB::table('sale_items')->insert([
@@ -112,6 +112,29 @@ it('writes the summary with sales after discount, gross profit and the top shop'
     $text = SalesSummary::text($b, SalesSummary::periodFor('daily', ssAt('2026-12-09 07:00')));
 
     expect($text)->toBe('Mama Shop: Tue 8 Dec Sales TZS 1,240,000 (2 sales), profit TZS 310,000. Top shop: Kariakoo.');
+});
+
+it('sums the stored net total once (subtotal 10,000, discount 1,000 -> 9,000)', function () {
+    $b = ssBusiness();
+    $shop = ssLocation($b, 'Kariakoo');
+    ssSale($b, $shop, '2026-12-08', 1, 10000, 4000, discount: 1000);
+
+    $text = SalesSummary::text($b, SalesSummary::periodFor('daily', ssAt('2026-12-09 07:00')));
+
+    expect($text)->toContain('Sales TZS 9,000 (1 sales)');
+});
+
+it('never names a non-shop location as the top shop', function () {
+    $b = ssBusiness();
+    $store = ssLocation($b, 'Main Store', 'store');
+    $kariakoo = ssLocation($b, 'Kariakoo');
+    ssLocation($b, 'Mbezi');
+    ssSale($b, $store, '2026-12-08', 10, 100000, 1000);
+    ssSale($b, $kariakoo, '2026-12-08', 1, 1000, 500);
+
+    $text = SalesSummary::text($b, SalesSummary::periodFor('daily', ssAt('2026-12-09 07:00')));
+
+    expect($text)->toEndWith('Top shop: Kariakoo.');
 });
 
 it('uses the display name and leaves out the top shop for a one-shop business', function () {
