@@ -199,3 +199,14 @@ it('does not see another business vehicle or driver', function () {
     $this->postJson('/api/v1/assignments', ['vehicle_id' => $ov->id, 'driver_id' => $od->id, 'starts_on' => asgToday()])
         ->assertStatus(422)->assertJsonValidationErrors(['vehicle_id', 'driver_id']);
 });
+
+it('refuses an end reason longer than the column allows', function () {
+    $b = fltBusiness();
+    $v = fltVehicle($b, fltType($b), 'AS9', 'assigned');
+    $a = asgRaw($b, $v, asgDriver($b, '255700000199'), '2026-01-01');
+    fltActAs($b);
+
+    $this->postJson("/api/v1/assignments/{$a->id}/end", ['ends_on' => asgToday(), 'reason' => str_repeat('a', 256)])
+        ->assertStatus(422)->assertJsonValidationErrors('reason');
+    $this->postJson("/api/v1/assignments/{$a->id}/end", ['ends_on' => asgToday(), 'reason' => str_repeat('a', 255)])->assertOk();
+});

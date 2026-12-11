@@ -112,6 +112,12 @@ ls -la /var/www/html/storage/app/public      # logos and fleet-docs, both owned 
 
 `public/storage` must be a directory (not itself a link) and must contain only `logos`.
 
+Upload limits (the image sets `upload_max_filesize=6M` and `post_max_size=8M` in `conf.d/uploads.ini`; fleet documents allow up to 5 MB). In the same shell:
+
+```bash
+php -i | grep -E 'upload_max_filesize|post_max_size'    # expect 6M and 8M
+```
+
 ## Step 5. Smoke test
 
 Use the frontend's public address. Reload first. Use a browser private window for the test business so you do not sign out of your Super Admin session.
@@ -127,7 +133,13 @@ Use the frontend's public address. Reload first. Use a browser private window fo
    - upload a **licence photo** on the driver and **open it** (it displays; this proves `fleet-docs` is writable and served through the logged-in API);
    - **assign** the driver to the vehicle, then **end** the assignment.
 6. **Documents are never public.** The upload creates a folder per business under `fleet-docs`. Request `GET https://<backend>/storage/fleet-docs/<business_id>/` (the business id is shown on the Super Admin business page, or in the SQL result of `SELECT id FROM businesses WHERE name = 'ZZ Test Fleet'`). Expected **404**. Also try `https://<backend>/storage/fleet-docs/<business_id>/<file>` with a real file name: also 404.
-7. **Retail URLs are closed to a vehicle business.** While logged in as the test administrator, open `https://<backend>/api/v1/stock` in the same browser session or call it with the admin's token: expected **403**. (A 401 means you are not logged in as that user; log in and retry.)
+7. **Retail URLs are closed to a vehicle business.** The API uses Bearer tokens (no cookies), so opening `/api/v1/stock` in a tab always answers 401 and proves nothing. While logged in as the test administrator, open the browser DevTools Console on the frontend page and run (the token is stored under Local Storage key `auth_token`; replace `<backend>` with the backend address, the same host the frontend's `VITE_API_URL` points at):
+
+   ```js
+   fetch('https://<backend>/api/v1/stock', { headers: { Authorization: 'Bearer ' + localStorage.getItem('auth_token'), Accept: 'application/json' } }).then(r => r.json().then(b => console.log(r.status, b)))
+   ```
+
+   Expected status **403** with `code: "business_type_mismatch"`. (A 401 means the token is missing or expired: log in again and retry.)
 8. **Clean up.** As Super Admin, **deactivate** the test business. Do not delete rows from the database by hand.
 
 ## If the deploy fails or must be undone
@@ -138,7 +150,7 @@ Safe **while no vehicle business exists** (that is, before step 4 of the smoke t
 
 **After a real vehicle business exists**, do not roll the code back: the previous code does not know the new tables and the vehicle business would break. Keep the tables (they are additive and harmless) and **roll forward**: send the error to the developer and ship a fix.
 
-A redeploy of the previous image will not recreate the old whole-volume `public/storage` link by itself; the previous `docker-start.sh` runs `storage:link`, which does recreate it on its next start. If logos break after a rollback, restart the backend once.
+A redeploy of the previous image will not recreate the old whole-volume `public/storage` link by itself; the previous `docker-start.sh` runs `storage:link`, which does recreate it on its next start. After the old `storage:link --force` runs, the real `public/storage` directory (with its `logos` link) is left in place, so logos keep working and no restart is needed.
 
 ### If the logo is broken after the deploy
 

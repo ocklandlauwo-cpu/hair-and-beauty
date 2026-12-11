@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod/v4'
-import { ADDON_TYPES, PAYMENT_METHODS, type AddonType, type PaymentMethod } from '@/api/platform'
+import { ADDON_TYPES, PAYMENT_METHODS, type AddonType, type BusinessType, type PaymentMethod } from '@/api/platform'
 import { Field, Modal, PAYMENT_METHOD_LABEL, apiErrorMessage, inputClass, primaryButton, secondaryButton, todayStr } from './platformUi'
 import { useEntryMutation } from './useEntryMutation'
 
@@ -24,11 +24,13 @@ const schema = z
 type FormValues = z.infer<typeof schema>
 
 /** An add-on raises a limit. It never extends access. */
-export default function AddAddonDialog({ businessId, onClose }: { businessId: number; onClose: () => void }) {
+export default function AddAddonDialog({ businessId, businessType = 'retail', onClose }: { businessId: number; businessType?: BusinessType; onClose: () => void }) {
+  // A vehicle business has no shops, so the extra-shop add-on is not offered.
+  const addonTypes = ADDON_TYPES.filter((t) => businessType !== 'vehicle' || t !== 'branch')
   const [serverError, setServerError] = useState<string | null>(null)
   const { register, handleSubmit, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { addon_type: 'branch', addon_quantity: '1', amount: '', payment_method: '', payment_reference: '', paid_at: todayStr() },
+    defaultValues: { addon_type: businessType === 'vehicle' ? 'user' : 'branch', addon_quantity: '1', amount: '', payment_method: '', payment_reference: '', paid_at: todayStr() },
   })
   const save = useEntryMutation(businessId, {
     success: 'Add-on recorded.',
@@ -55,7 +57,7 @@ export default function AddAddonDialog({ businessId, onClose }: { businessId: nu
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="ao-type" label="Type">
             <select id="ao-type" {...register('addon_type')} className={inputClass}>
-              {ADDON_TYPES.map((t) => <option key={t} value={t}>{ADDON_LABEL[t]}</option>)}
+              {addonTypes.map((t) => <option key={t} value={t}>{ADDON_LABEL[t]}</option>)}
             </select>
           </Field>
           <Field id="ao-qty" label="Quantity" error={errors.addon_quantity?.message}>

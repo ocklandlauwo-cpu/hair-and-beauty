@@ -49,7 +49,7 @@ export default function EndAssignmentDialog({ assignment, onClose }: { assignmen
           <input id="ea-date" type="date" value={endsOn} min={assignment.starts_on?.slice(0, 10)} max={today} onChange={e => setEndsOn(e.target.value)} className={inputClass} />
         </Field>
         <Field id="ea-reason" label="Reason" error={fieldErrors.reason}>
-          <textarea id="ea-reason" rows={3} value={reason} onChange={e => setReason(e.target.value)} className="block w-full rounded-lg border border-warm-200 px-3 py-2 text-sm" />
+          <textarea id="ea-reason" rows={3} maxLength={255} value={reason} onChange={e => setReason(e.target.value)} className="block w-full rounded-lg border border-warm-200 px-3 py-2 text-sm" />
         </Field>
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2">

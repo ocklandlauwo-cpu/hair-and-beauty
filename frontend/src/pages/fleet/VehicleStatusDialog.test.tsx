@@ -30,4 +30,14 @@ describe('VehicleStatusDialog', () => {
     expect(await screen.findByText("End the driver's assignment first.")).toBeInTheDocument()
     expect(fleetApi.changeVehicleStatus).toHaveBeenCalledWith(5, { status: 'maintenance', reason: 'Engine' })
   })
+
+  it('refreshes assignments and drivers on success (stolen/disposed end the open assignment)', async () => {
+    vi.mocked(fleetApi.changeVehicleStatus).mockResolvedValue({ data: {} } as never)
+    const qc = new QueryClient()
+    const spy = vi.spyOn(qc, 'invalidateQueries')
+    render(<QueryClientProvider client={qc}><VehicleStatusDialog vehicleId={5} current="available" onClose={() => {}} /></QueryClientProvider>)
+    await userEvent.click(screen.getByRole('button', { name: /^change status$/i }))
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ['assignments'] }))
+    expect(spy).toHaveBeenCalledWith({ queryKey: ['drivers'] })
+  })
 })

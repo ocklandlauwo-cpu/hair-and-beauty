@@ -29,7 +29,12 @@ class StoreSubscriptionEntryRequest extends FormRequest
                     ->where('business_type', $this->route('business')?->business_type ?? 'retail')],
             'billing_cycle' => ['exclude_unless:type,subscription', 'required', Rule::in(SubscriptionEntry::BILLING_CYCLES)],
 
-            'addon_type' => ['exclude_unless:type,addon', 'required', Rule::in(SubscriptionEntry::ADDON_TYPES)],
+            // A vehicle business has no branches, so the branch add-on is refused for it.
+            'addon_type' => ['exclude_unless:type,addon', 'required', Rule::in(
+                ($this->route('business')?->business_type ?? 'retail') === 'vehicle'
+                    ? array_values(array_diff(SubscriptionEntry::ADDON_TYPES, ['branch']))
+                    : SubscriptionEntry::ADDON_TYPES
+            )],
             'addon_quantity' => ['exclude_unless:type,addon', 'required', 'integer', 'min:1', 'max:100000'],
 
             'days' => ['exclude_unless:type,extension', 'required', 'integer', 'min:1', 'max:366'],

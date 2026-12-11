@@ -40,4 +40,18 @@ describe('DocumentsPanel', () => {
     expect(screen.queryByRole('button', { name: /upload/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /delete/i })).toBeNull()
   })
+
+  it('accepts a file with an empty type by its extension, and rejects an unknown extension', async () => {
+    vi.mocked(fleetApi.listDocuments).mockResolvedValue({ data: { data: [] } } as never)
+    vi.mocked(fleetApi.uploadDocument).mockResolvedValue({ data: { data: doc } } as never)
+    renderFleet(<DocumentsPanel ownerType="vehicle" ownerId={7} canEdit />)
+    const input = await screen.findByLabelText(/^file$/i)
+    const bad = new File(['x'], 'notes.txt', { type: '' })
+    await userEvent.upload(input, bad, { applyAccept: false })
+    expect(await screen.findByText('Use a JPG, PNG, WebP or PDF file.')).toBeInTheDocument()
+    const ok = new File(['x'], 'Scan.JPG', { type: '' })
+    await userEvent.upload(input, ok, { applyAccept: false })
+    await userEvent.click(screen.getByRole('button', { name: /upload/i }))
+    expect(fleetApi.uploadDocument).toHaveBeenCalledWith({ owner_type: 'vehicle', owner_id: 7, kind: 'photo', file: ok })
+  })
 })

@@ -28,6 +28,14 @@ const KINDS: Record<FleetDocumentOwner, Array<{ value: string; label: string }>>
 const MAX_BYTES = 5 * 1024 * 1024
 const ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
 
+const EXT_MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf' }
+
+/** The browser leaves File.type empty for some files (e.g. on Windows); fall back to the extension. */
+function fileMime(f: File): string {
+  if (f.type) return f.type
+  return EXT_MIME[f.name.split('.').pop()?.toLowerCase() ?? ''] ?? ''
+}
+
 function kindLabel(owner: FleetDocumentOwner, kind: string): string {
   return KINDS[owner].find(k => k.value === kind)?.label ?? kind
 }
@@ -106,7 +114,7 @@ export default function DocumentsPanel({ ownerType, ownerId, canEdit }: { ownerT
 
   const pick = (f: File | null) => {
     setError(null)
-    if (f && !ALLOWED.includes(f.type)) { setError('Use a JPG, PNG, WebP or PDF file.'); setFile(null); return }
+    if (f && !ALLOWED.includes(fileMime(f))) { setError('Use a JPG, PNG, WebP or PDF file.'); setFile(null); return }
     if (f && f.size > MAX_BYTES) { setError('The file must be 5 MB or smaller.'); setFile(null); return }
     setFile(f)
   }

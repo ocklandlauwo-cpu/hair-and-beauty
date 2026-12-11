@@ -23,9 +23,11 @@ class VehicleTypeRequest extends FormRequest
     public function rules(): array
     {
         $id = $this->route('vehicleType');
+        // A PUT may send only is_active (activate/deactivate); name stays required on create.
+        $nameRule = $this->isMethod('PUT') || $this->isMethod('PATCH') ? 'sometimes' : null;
 
         return [
-            'name' => ['required', 'string', 'max:60', function ($attr, $value, $fail) use ($id) {
+            'name' => array_filter([$nameRule, 'required', 'string', 'max:60', function ($attr, $value, $fail) use ($id) {
                 $q = VehicleType::whereRaw('lower(name) = ?', [mb_strtolower((string) $value)]);
                 if ($id !== null) {
                     $q->where('id', '<>', $id);
@@ -33,7 +35,7 @@ class VehicleTypeRequest extends FormRequest
                 if ($q->exists()) {
                     $fail('A vehicle type with this name already exists.');
                 }
-            }],
+            }]),
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

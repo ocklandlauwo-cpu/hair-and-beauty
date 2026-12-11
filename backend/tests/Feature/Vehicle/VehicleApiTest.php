@@ -251,3 +251,14 @@ it('hides another business vehicle (404)', function () {
     $this->getJson("/api/v1/vehicles/{$v->id}")->assertNotFound();
     $this->deleteJson("/api/v1/vehicles/{$v->id}")->assertNotFound();
 });
+
+it('lets a vehicle type be deactivated with is_active alone', function () {
+    $b = fltBusiness();
+    fltActAs($b);
+
+    $id = $this->postJson('/api/v1/vehicle-types', ['name' => 'Trike'])->assertCreated()->json('data.id');
+    $this->putJson("/api/v1/vehicle-types/{$id}", ['is_active' => false])->assertOk()
+        ->assertJsonPath('data.name', 'Trike')->assertJsonPath('data.is_active', false);
+    $this->putJson("/api/v1/vehicle-types/{$id}", ['name' => ''])->assertStatus(422)->assertJsonValidationErrors('name');
+    $this->postJson('/api/v1/vehicle-types', ['is_active' => true])->assertStatus(422)->assertJsonValidationErrors('name');
+});

@@ -330,4 +330,37 @@ describe('BusinessDetailPage', () => {
     expect(screen.getByText('Retail', { selector: 'dd' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Modules' })).toBeInTheDocument()
   })
+
+  const vehiclePlan = { ...plans[0], id: 9, code: 'veh_starter', name: 'Fleet Starter', business_type: 'vehicle', max_vehicles: 5 }
+
+  it('offers only retail plans when recording a payment for a retail business', async () => {
+    vi.mocked(platformApi.plans).mockResolvedValue({ data: { data: [...plans, vehiclePlan] } } as never)
+    setup()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    const dialog = screen.getByRole('dialog', { name: 'Record payment' })
+    await within(dialog).findByRole('option', { name: 'Starter' })
+    expect(within(dialog).queryByRole('option', { name: 'Fleet Starter' })).not.toBeInTheDocument()
+  })
+
+  it('offers only vehicle plans for a vehicle business, and no extra-shop add-on', async () => {
+    vi.mocked(platformApi.business).mockResolvedValue({ data: { data: {
+      ...detail, business_type: 'vehicle', plan: { id: 9, code: 'veh_starter', name: 'Fleet Starter' }, modules: [], locations: [],
+      limits: { vehicles: { max: 5, used: 3 }, users: { max: 3, used: 2 } },
+    } } } as never)
+    vi.mocked(platformApi.plans).mockResolvedValue({ data: { data: [...plans, vehiclePlan] } } as never)
+    setup()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    const pay = screen.getByRole('dialog', { name: 'Record payment' })
+    await within(pay).findByRole('option', { name: 'Fleet Starter' })
+    expect(within(pay).queryByRole('option', { name: 'Starter' })).not.toBeInTheDocument()
+    expect(within(pay).queryByRole('option', { name: 'Business' })).not.toBeInTheDocument()
+    await user.click(within(pay).getByRole('button', { name: 'Cancel' }))
+
+    await user.click(screen.getByRole('button', { name: 'Add add-on' }))
+    const addon = screen.getByRole('dialog', { name: 'Add add-on' })
+    expect(within(addon).queryByRole('option', { name: 'Extra shop' })).not.toBeInTheDocument()
+    expect(within(addon).getByRole('option', { name: 'Extra user' })).toBeInTheDocument()
+  })
 })

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod/v4'
-import { BILLING_CYCLES, PAYMENT_METHODS, platformApi, type PaymentMethod } from '@/api/platform'
+import { BILLING_CYCLES, PAYMENT_METHODS, platformApi, type BusinessType, type PaymentMethod } from '@/api/platform'
 import { Field, Modal, PAYMENT_METHOD_LABEL, apiErrorMessage, inputClass, primaryButton, secondaryButton, todayStr } from './platformUi'
 import { useEntryMutation } from './useEntryMutation'
 
@@ -35,11 +35,13 @@ const orNull = (v: string) => (v.trim() === '' ? null : v.trim())
 interface Props {
   businessId: number
   currentPlanId: number | null
+  /** Only plans of this type are offered (absent from an older backend: retail). */
+  businessType?: BusinessType
   onClose: () => void
 }
 
 /** A subscription payment. Dates left blank are worked out by the server (a renewal follows the current end). */
-export default function RecordPaymentDialog({ businessId, currentPlanId, onClose }: Props) {
+export default function RecordPaymentDialog({ businessId, currentPlanId, businessType = 'retail', onClose }: Props) {
   const [serverError, setServerError] = useState<string | null>(null)
   const plansQuery = useQuery({
     queryKey: ['platform', 'plans'],
@@ -47,8 +49,8 @@ export default function RecordPaymentDialog({ businessId, currentPlanId, onClose
   })
   // Active plans, plus the business's current plan even if it has since been deactivated (a renewal).
   const plans = useMemo(
-    () => (plansQuery.data ?? []).filter((p) => p.is_active || p.id === currentPlanId),
-    [plansQuery.data, currentPlanId],
+    () => (plansQuery.data ?? []).filter((p) => (p.business_type ?? 'retail') === businessType && (p.is_active || p.id === currentPlanId)),
+    [plansQuery.data, currentPlanId, businessType],
   )
 
   const { register, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm<FormValues>({

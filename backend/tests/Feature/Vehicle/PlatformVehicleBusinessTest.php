@@ -172,3 +172,13 @@ it('returns business_type, a type filter and type-keyed limits on the business e
     $retail = collect($this->getJson('/api/v1/platform/businesses?type=retail', $h)->assertOk()->json('data'));
     expect($retail->pluck('id')->all())->not->toContain($b->id);
 });
+
+it('refuses the branch add-on for a vehicle business but allows user and sms', function () {
+    $b = pvbCreateVehicle();
+    $h = pvbHeaders();
+    $url = "/api/v1/platform/businesses/{$b->id}/entries";
+    $body = fn (string $type) => ['type' => 'addon', 'addon_type' => $type, 'addon_quantity' => 1, 'amount' => 0];
+
+    $this->postJson($url, $body('branch'), $h)->assertUnprocessable()->assertJsonValidationErrors(['addon_type']);
+    $this->postJson($url, $body('user'), $h)->assertCreated();
+});

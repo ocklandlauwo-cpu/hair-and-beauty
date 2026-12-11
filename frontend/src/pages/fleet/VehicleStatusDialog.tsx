@@ -19,6 +19,9 @@ export default function VehicleStatusDialog({ vehicleId, current, onClose }: { v
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['vehicles'] })
       qc.invalidateQueries({ queryKey: ['vehicle-summary'] })
+      // Stolen / disposed end the vehicle's open assignment.
+      qc.invalidateQueries({ queryKey: ['assignments'] })
+      qc.invalidateQueries({ queryKey: ['drivers'] })
       qc.invalidateQueries({ queryKey: ['me'] })
       toast.success('Status changed.')
       onClose()

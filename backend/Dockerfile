@@ -43,6 +43,10 @@ RUN { \
     echo "opcache.validate_timestamps=0"; \
 } > /usr/local/etc/php/conf.d/opcache-prod.ini
 
+# Uploads (fleet documents up to 5 MB, logos): PHP's defaults (2M upload / 8M post) would reject them.
+# php -S (the CLI server used by docker-start.sh) reads conf.d too.
+RUN {     echo "upload_max_filesize=6M";     echo "post_max_size=8M"; } > /usr/local/etc/php/conf.d/uploads.ini
+
 # Composer 2
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
