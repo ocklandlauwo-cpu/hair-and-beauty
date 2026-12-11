@@ -4,7 +4,10 @@ import type { BusinessAccess, BusinessEntitlements, DirectPurchaseRole } from '@
 export interface SubscriptionPlan {
   code: string
   name: string
+  business_type?: 'retail' | 'vehicle'
   max_shops: number
+  /** Vehicle plans only (null on retail plans). */
+  max_vehicles?: number | null
   max_users: number
   max_products: number | null
   sms_per_month: number

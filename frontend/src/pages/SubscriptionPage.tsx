@@ -95,6 +95,7 @@ function AddShopDialog({ onClose }: { onClose: () => void }) {
 export default function SubscriptionPage() {
   const [adding, setAdding] = useState(false)
   const entitlements = useEntitlements()
+  const vehicle = entitlements.businessType === 'vehicle'
   const shopsFull = entitlements.isFull('shops')
   const shopsMax = entitlements.limit('shops')?.max ?? null
 
@@ -105,6 +106,8 @@ export default function SubscriptionPage() {
   const shops = useQuery({
     queryKey: ['locations'],
     queryFn: () => locationsApi.list().then((r) => r.data.data),
+    // /locations is a retail endpoint.
+    enabled: !vehicle,
   })
 
   const plan = sub.data?.plan
@@ -142,9 +145,18 @@ export default function SubscriptionPage() {
             </div>
             {plan && (
               <>
-                <div><dt className="text-gray-500">Shops</dt><dd className="font-semibold text-gray-900">{plan.max_shops}</dd></div>
-                <div><dt className="text-gray-500">Users</dt><dd className="font-semibold text-gray-900">{plan.max_users}</dd></div>
-                <div><dt className="text-gray-500">Products</dt><dd className="font-semibold text-gray-900">{plan.max_products === null ? 'Unlimited' : plan.max_products.toLocaleString('en-US')}</dd></div>
+                {vehicle ? (
+                  <>
+                    <div><dt className="text-gray-500">Vehicles</dt><dd className="font-semibold text-gray-900">{plan.max_vehicles ?? 'Unlimited'}</dd></div>
+                    <div><dt className="text-gray-500">Users</dt><dd className="font-semibold text-gray-900">{plan.max_users}</dd></div>
+                  </>
+                ) : (
+                  <>
+                    <div><dt className="text-gray-500">Shops</dt><dd className="font-semibold text-gray-900">{plan.max_shops}</dd></div>
+                    <div><dt className="text-gray-500">Users</dt><dd className="font-semibold text-gray-900">{plan.max_users}</dd></div>
+                    <div><dt className="text-gray-500">Products</dt><dd className="font-semibold text-gray-900">{plan.max_products === null ? 'Unlimited' : plan.max_products.toLocaleString('en-US')}</dd></div>
+                  </>
+                )}
                 <div><dt className="text-gray-500">SMS per month</dt><dd className="font-semibold text-gray-900">{plan.sms_per_month}</dd></div>
               </>
             )}
@@ -170,6 +182,15 @@ export default function SubscriptionPage() {
         </div>
       </section>
 
+      {vehicle ? (
+        <section className="space-y-2">
+          <h2 className="text-base font-semibold text-gray-900">Usage</h2>
+          <div className="space-y-1">
+            <UsageBadge limit="vehicles" />
+            <UsageBadge limit="users" />
+          </div>
+        </section>
+      ) : (
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-gray-900">Shops</h2>
@@ -196,8 +217,9 @@ export default function SubscriptionPage() {
           />
         </div>
       </section>
+      )}
 
-      {adding && <AddShopDialog onClose={() => setAdding(false)} />}
+      {!vehicle && adding && <AddShopDialog onClose={() => setAdding(false)} />}
     </div>
   )
 }

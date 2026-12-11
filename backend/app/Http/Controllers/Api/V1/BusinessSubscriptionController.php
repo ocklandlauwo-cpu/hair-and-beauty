@@ -42,7 +42,7 @@ class BusinessSubscriptionController extends Controller
             ])->values();
 
         return response()->json([
-            'plan' => $plan ? $plan->only(['code', 'name', 'max_shops', 'max_users', 'max_products', 'sms_per_month']) : null,
+            'plan' => $plan ? $plan->only(['code', 'name', 'business_type', 'max_shops', 'max_vehicles', 'max_users', 'max_products', 'sms_per_month']) : null,
             'access' => AccessStatus::for($business)->toArray(),
             'entries' => $entries,
         ]);

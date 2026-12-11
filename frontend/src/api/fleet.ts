@@ -208,7 +208,7 @@ export const fleetApi = {
   vehicleSummary: () => api.get<ApiResponse<VehicleSummary>>('/vehicles/summary'),
   getVehicle: (id: number) => api.get<ApiResponse<VehicleDetail>>(`/vehicles/${id}`),
   createVehicle: (data: VehicleInput) => api.post<ApiResponse<VehicleDetail>>('/vehicles', data),
-  updateVehicle: (id: number, data: Partial<VehicleInput>) => api.put<ApiResponse<VehicleDetail>>(`/vehicles/${id}`, data),
+  updateVehicle: (id: number, data: VehicleInput) => api.put<ApiResponse<VehicleDetail>>(`/vehicles/${id}`, data),
   deleteVehicle: (id: number) => api.delete<void>(`/vehicles/${id}`),
   changeVehicleStatus: (id: number, data: { status: VehicleStatus; reason?: string | null }) =>
     api.post<ApiResponse<{ id: number; status: VehicleStatus }>>(`/vehicles/${id}/status`, data),

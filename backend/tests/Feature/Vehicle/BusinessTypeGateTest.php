@@ -110,6 +110,16 @@ it('serves the shared routes to both business types', function (string $type) {
     $this->putJson('/api/v1/business/settings', ['display_name' => 'BTG Renamed'])->assertOk();
 })->with(['retail', 'vehicle']);
 
+it('shows a vehicle business its plan with max_vehicles and the plan type', function () {
+    btgActAs(btgAdmin(btgBusiness('vehicle')));
+
+    $this->getJson('/api/v1/business/subscription')->assertOk()
+        ->assertJsonPath('plan.code', 'veh_starter')
+        ->assertJsonPath('plan.business_type', 'vehicle')
+        ->assertJsonPath('plan.max_vehicles', 5)
+        ->assertJsonPath('plan.max_users', 3);
+});
+
 it('still serves the retail routes to a retail business', function () {
     btgActAs(btgAdmin(btgBusiness('retail')));
 

@@ -11,9 +11,6 @@ vi.mock('@/api/paymentMethods', async (orig) => ({
   ...(await orig<typeof import('@/api/paymentMethods')>()),
   paymentMethodsApi: { list: vi.fn(() => Promise.resolve({ data: { data: [] } })), create: vi.fn(), update: vi.fn() },
 }))
-vi.mock('@/api/sms', async (orig) => ({
-  ...(await orig<typeof import('@/api/sms')>()),
-}))
 
 describe('BusinessSettingsPage for a vehicle business', () => {
   beforeEach(() => { localStorage.clear(); vi.clearAllMocks() })
