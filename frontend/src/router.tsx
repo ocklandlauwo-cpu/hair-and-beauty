@@ -46,9 +46,10 @@ import SaloonServicesPage from '@/pages/SaloonServicesPage'
 import SaloonToolsPage from '@/pages/SaloonToolsPage'
 import SubscriptionPage from '@/pages/SubscriptionPage'
 import BusinessSettingsPage from '@/pages/BusinessSettingsPage'
-import {
-  DriversListPage, DriverFormPage, DriverDetailPage, AssignmentsPage,
-} from '@/pages/fleet/Placeholders'
+import DriversPage from '@/pages/drivers/DriversPage'
+import DriverFormPage from '@/pages/drivers/DriverFormPage'
+import DriverDetailPage from '@/pages/drivers/DriverDetailPage'
+import AssignmentsPage from '@/pages/assignments/AssignmentsPage'
 import FleetPage from '@/pages/fleet/FleetPage'
 import VehicleFormPage from '@/pages/fleet/VehicleFormPage'
 import VehicleDetailPage from '@/pages/fleet/VehicleDetailPage'
@@ -113,10 +114,10 @@ export const appRoutes: RouteObject[] = [
                   { element: <PermissionRoute perm="fleet.manage" />, children: [{ path: 'fleet/new', element: <VehicleFormPage /> }] },
                   { path: 'fleet/:id', element: <VehicleDetailPage /> },
                   { element: <PermissionRoute perm="fleet.manage" />, children: [{ path: 'fleet/:id/edit', element: <VehicleFormPage /> }] },
-                  { path: 'drivers', element: <DriversListPage /> },
-                  { path: 'drivers/new', element: <DriverFormPage /> },
+                  { path: 'drivers', element: <DriversPage /> },
+                  { element: <PermissionRoute perm="drivers.manage" />, children: [{ path: 'drivers/new', element: <DriverFormPage /> }] },
                   { path: 'drivers/:id', element: <DriverDetailPage /> },
-                  { path: 'drivers/:id/edit', element: <DriverFormPage /> },
+                  { element: <PermissionRoute perm="drivers.manage" />, children: [{ path: 'drivers/:id/edit', element: <DriverFormPage /> }] },
                   { path: 'assignments', element: <AssignmentsPage /> },
                 ],
               },
