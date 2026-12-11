@@ -40,7 +40,10 @@ trait ManagesRoles
         ], $status));
     }
 
-    /** The actor must hold every grantable key requested for a role on $base (others fail validation). */
+    /**
+     * The actor must hold every grantable key requested for a role on $base (others, and keys of
+     * another business type, fail validation).
+     */
     protected function assertCoversRequestedKeys(mixed $base): void
     {
         $keys = $this->input('permissions');
@@ -48,7 +51,7 @@ trait ManagesRoles
             return;
         }
 
-        $keys = array_values(array_intersect(Permissions::grantableFor($base), array_filter($keys, 'is_string')));
+        $keys = array_values(array_intersect(Permissions::grantableFor($base, $this->businessType()), array_filter($keys, 'is_string')));
         $this->assertCoversKeys($keys);
     }
 
@@ -75,14 +78,39 @@ trait ManagesRoles
         }];
     }
 
-    /** Every key must exist and be allowed for $base (fixed_by_base keys are accepted, then ignored). */
+    /** The actor's business type (Business::TYPES). */
+    protected function businessType(): string
+    {
+        return Permissions::businessType((int) $this->user()->business_id);
+    }
+
+    /**
+     * A base role the actor's business may use: a vehicle business has admin-based roles only.
+     *
+     * @return list<\Closure>
+     */
+    protected function baseRoleOfTypeRules(): array
+    {
+        return [function (string $attribute, mixed $value, \Closure $fail) {
+            if (is_string($value) && in_array($value, Role::BASE_ROLES, true)
+                && ! in_array($value, Permissions::basesForType($this->businessType()), true)) {
+                $fail("This base role isn't available for this type of business.");
+            }
+        }];
+    }
+
+    /**
+     * Every key must exist, be allowed for $base and be of the actor's business type
+     * (fixed_by_base keys are accepted, then ignored).
+     */
     protected function permissionRules(?string $base): array
     {
         return ['array', function (string $attribute, mixed $value, \Closure $fail) use ($base) {
             if (! is_array($value) || $base === null || ! in_array($base, Role::BASE_ROLES, true)) {
                 return;
             }
-            $bad = array_values(array_filter($value, fn ($key) => ! is_string($key) || ! in_array($key, Permissions::allowedFor($base), true)));
+            $allowed = Permissions::ofType(Permissions::allowedFor($base), $this->businessType());
+            $bad = array_values(array_filter($value, fn ($key) => ! is_string($key) || ! in_array($key, $allowed, true)));
             if ($bad !== []) {
                 $fail('These permissions can\'t be given to a role on this base role: '.implode(', ', array_map(fn ($k) => is_string($k) ? $k : json_encode($k), $bad)).'.');
             }

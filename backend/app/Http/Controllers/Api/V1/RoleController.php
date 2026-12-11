@@ -39,33 +39,39 @@ class RoleController extends Controller
         return response()->json(['data' => $roles->map(fn (Role $r) => $this->payload($r))->all()]);
     }
 
-    /** GET /permissions: the catalogue the role editor is built from. */
+    /**
+     * GET /permissions: the catalogue the role editor is built from, of the business's type only
+     * (its keys, the groups holding them and the base roles it may use).
+     */
     public function permissions(Request $request): JsonResponse
     {
         if ($denied = $this->deniedRead($request)) {
             return $denied;
         }
 
+        $type = $this->businessType($request);
+
         return response()->json(['data' => [
-            'groups' => Permissions::GROUPS,
+            'groups' => Permissions::groupsForType($type),
             'base_roles' => array_map(fn (string $base) => [
                 'key' => $base,
                 'label' => self::BASE_LABELS[$base],
-                'grantable' => Permissions::grantableFor($base),
-                'fixed' => Permissions::fixedFor($base),
-            ], Role::BASE_ROLES),
-            'permissions' => Permissions::catalogue(),
+                'grantable' => Permissions::grantableFor($base, $type),
+                'fixed' => Permissions::fixedFor($base, $type),
+            ], array_values(array_intersect(Role::BASE_ROLES, Permissions::basesForType($type)))),
+            'permissions' => Permissions::catalogue($type),
         ]]);
     }
 
     public function store(StoreRoleRequest $request): JsonResponse
     {
         $data = $request->validated();
+        $type = $this->businessType($request);
 
         $role = $this->saving(fn () => Role::create([
             'name' => $data['name'],
             'base_role' => $data['base_role'],
-            'permissions' => Permissions::toStore($data['base_role'], $data['permissions']),
+            'permissions' => Permissions::toStore($data['base_role'], $data['permissions'], $type),
             'is_builtin' => false,
         ]));
         Permissions::forget();
@@ -81,7 +87,7 @@ class RoleController extends Controller
             $role->name = $data['name'];
         }
         if (array_key_exists('permissions', $data)) {
-            $role->permissions = Permissions::toStore($role->base_role, $data['permissions']);
+            $role->permissions = Permissions::toStore($role->base_role, $data['permissions'], $this->businessType($request));
         }
         $this->saving(fn () => $role->save());
         Permissions::forget();
@@ -122,6 +128,11 @@ class RoleController extends Controller
             'permissions' => Permissions::shownFor($role),
             'users_count' => (int) ($role->users_count ?? 0),
         ];
+    }
+
+    private function businessType(Request $request): string
+    {
+        return Permissions::businessType((int) $request->user()->business_id);
     }
 
     private function deniedRead(Request $request): ?JsonResponse

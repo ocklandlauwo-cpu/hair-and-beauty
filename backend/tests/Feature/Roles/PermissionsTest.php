@@ -39,7 +39,8 @@ it('describes every key with a label, a group and allowed base roles', function 
     foreach (Permissions::ALL as $key => $def) {
         expect($key)->toMatch('/^[a-z_]+\.[a-z_]+$/')
             // fixed_by_base (Task 4) only where it is true.
-            ->and(array_keys($def))->toBe(isset($def['fixed_by_base']) ? ['label', 'group', 'allowed_bases', 'fixed_by_base'] : ['label', 'group', 'allowed_bases'], $key)
+            // types (Vehicle V1 Task 4): the business types the key belongs to.
+            ->and(array_keys($def))->toBe(isset($def['fixed_by_base']) ? ['label', 'group', 'allowed_bases', 'fixed_by_base', 'types'] : ['label', 'group', 'allowed_bases', 'types'], $key)
             ->and($def['fixed_by_base'] ?? true)->toBeTrue()
             ->and($def['label'])->toBeString()->not->toBe('')
             ->and(Permissions::GROUPS)->toContain($def['group'])
@@ -84,7 +85,8 @@ it('lists the keys a base may be granted', function () {
 it('gives the built-in Administrator every key, whatever it stores', function () {
     $admin = User::factory()->admin()->create();
     expect(permBuiltin('admin')->permissions)->toBe([])
-        ->and(Permissions::for($admin))->toBe(array_keys(Permissions::ALL))
+        // Every key of its business's type (business 1 is retail).
+        ->and(Permissions::for($admin))->toBe(Permissions::keysForType('retail'))
         ->and($admin->hasPermission('roles.manage'))->toBeTrue();
 });
 
@@ -230,7 +232,7 @@ it('creates the built-ins of a new business with the defaults', function () {
     expect($roles['store_keeper']->permissions)->toBe(Permissions::DEFAULTS['store_keeper'])
         ->and($roles['admin']->permissions)->toBe([])
         ->and(Permissions::for($keeper))->toBe(Permissions::DEFAULTS['store_keeper'])
-        ->and(Permissions::for($admin))->toBe(array_keys(Permissions::ALL));
+        ->and(Permissions::for($admin))->toBe(Permissions::keysForType('retail'));
 });
 
 // ── /auth/me ────────────────────────────────────────────────────────────────
@@ -249,7 +251,7 @@ it('exposes permissions and the role on /me', function () {
     $admin = User::factory()->admin()->create();
     Sanctum::actingAs($admin);
     $data = $this->getJson('/api/v1/auth/me')->assertOk()->json('data');
-    expect($data['permissions'])->toBe(array_keys(Permissions::ALL))
+    expect($data['permissions'])->toBe(Permissions::keysForType('retail'))
         ->and($data['custom_role'])->toBe(['id' => permBuiltin('admin')->id, 'name' => 'Administrator', 'base_role' => 'admin']);
 });
 

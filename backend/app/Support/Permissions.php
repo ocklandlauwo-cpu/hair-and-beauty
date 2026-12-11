@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Business;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -17,7 +18,13 @@ use InvalidArgumentException;
  *   Keeper and Seller store these; the built-in Administrator stores [] and holds every key.
  *
  * A user's keys are their role's stored keys, filtered to known keys allowed for their base role
- * (users.role, what RLS reads). The super admin holds every key, as the plan gates let them through.
+ * (users.role, what RLS reads) and of their business's type. The super admin holds every key, as the
+ * plan gates let them through.
+ *
+ * Business types (Business::TYPES): every key is tagged with the types it belongs to (`types`).
+ * A business only ever holds, sees and grants the keys of its own type (keysForType): Fleet keys are
+ * vehicle-only, the retail keys retail-only, and users/roles/settings are shared. A vehicle business
+ * has admin-based roles only (BASES_BY_TYPE).
  *
  * Memoised in the request attribute `user_permissions` (per user id) only while an HTTP request is
  * being handled (the request has a route); console code and jobs always read fresh. Writers of a
@@ -27,7 +34,7 @@ final class Permissions
 {
     public const ATTRIBUTE = 'user_permissions';
 
-    public const GROUPS = ['Sales', 'Purchases', 'Stock', 'Products', 'Customers', 'Money', 'Reports', 'People', 'Business'];
+    public const GROUPS = ['Sales', 'Purchases', 'Stock', 'Products', 'Customers', 'Money', 'Reports', 'People', 'Business', 'Fleet'];
 
     private const ADMIN_ONLY = ['admin'];
 
@@ -37,61 +44,72 @@ final class Permissions
 
     private const ANY_BASE = ['admin', 'store_keeper', 'seller'];
 
+    private const RETAIL = ['retail'];
+
+    private const VEHICLE = ['vehicle'];
+
+    private const ALL_TYPES = ['retail', 'vehicle'];
+
     /**
      * fixed_by_base: the key is decided by the base role (pure data scope: RLS and the base role
      * decide), not by the role. It can't be granted or removed in a role: role writes ignore it and
      * store it iff it is in DEFAULTS[base]; role payloads show it the same way.
      *
-     * @var array<string, array{label: string, group: string, allowed_bases: list<string>, fixed_by_base?: true}>
+     * @var array<string, array{label: string, group: string, allowed_bases: list<string>, types: list<string>, fixed_by_base?: true}>
      */
     public const ALL = [
-        'sales.record' => ['label' => 'Record sales', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_SELLER],
-        'sales.discount' => ['label' => 'Give a discount on a sale', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_SELLER],
-        'sales.price_override' => ['label' => 'Change the price on a sale', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_SELLER],
-        'sales.revert' => ['label' => 'Revert sales', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_SELLER],
-        'sales.view_all' => ['label' => 'View the sales of every shop', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_KEEPER, 'fixed_by_base' => true],
+        'sales.record' => ['label' => 'Record sales', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_SELLER, 'types' => self::RETAIL],
+        'sales.discount' => ['label' => 'Give a discount on a sale', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_SELLER, 'types' => self::RETAIL],
+        'sales.price_override' => ['label' => 'Change the price on a sale', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_SELLER, 'types' => self::RETAIL],
+        'sales.revert' => ['label' => 'Revert sales', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_SELLER, 'types' => self::RETAIL],
+        'sales.view_all' => ['label' => 'View the sales of every shop', 'group' => 'Sales', 'allowed_bases' => self::ADMIN_KEEPER, 'fixed_by_base' => true, 'types' => self::RETAIL],
 
-        'purchases.view' => ['label' => 'View purchases', 'group' => 'Purchases', 'allowed_bases' => self::ADMIN_KEEPER],
-        'purchases.record' => ['label' => 'Record purchases', 'group' => 'Purchases', 'allowed_bases' => self::ADMIN_KEEPER],
-        'purchases.correct' => ['label' => 'Correct or delete purchases', 'group' => 'Purchases', 'allowed_bases' => self::ADMIN_ONLY],
+        'purchases.view' => ['label' => 'View purchases', 'group' => 'Purchases', 'allowed_bases' => self::ADMIN_KEEPER, 'types' => self::RETAIL],
+        'purchases.record' => ['label' => 'Record purchases', 'group' => 'Purchases', 'allowed_bases' => self::ADMIN_KEEPER, 'types' => self::RETAIL],
+        'purchases.correct' => ['label' => 'Correct or delete purchases', 'group' => 'Purchases', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
 
-        'stock.view' => ['label' => 'View stock', 'group' => 'Stock', 'allowed_bases' => self::ANY_BASE, 'fixed_by_base' => true],
-        'stock.adjust' => ['label' => 'Adjust stock counts', 'group' => 'Stock', 'allowed_bases' => self::ADMIN_ONLY],
-        'distributions.create' => ['label' => 'Send stock to shops', 'group' => 'Stock', 'allowed_bases' => self::ADMIN_KEEPER],
-        'distributions.confirm' => ['label' => 'Confirm stock received at the shop', 'group' => 'Stock', 'allowed_bases' => self::ADMIN_SELLER],
-        'distributions.revert' => ['label' => 'Revert or cancel distributions', 'group' => 'Stock', 'allowed_bases' => self::ADMIN_KEEPER],
+        'stock.view' => ['label' => 'View stock', 'group' => 'Stock', 'allowed_bases' => self::ANY_BASE, 'fixed_by_base' => true, 'types' => self::RETAIL],
+        'stock.adjust' => ['label' => 'Adjust stock counts', 'group' => 'Stock', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
+        'distributions.create' => ['label' => 'Send stock to shops', 'group' => 'Stock', 'allowed_bases' => self::ADMIN_KEEPER, 'types' => self::RETAIL],
+        'distributions.confirm' => ['label' => 'Confirm stock received at the shop', 'group' => 'Stock', 'allowed_bases' => self::ADMIN_SELLER, 'types' => self::RETAIL],
+        'distributions.revert' => ['label' => 'Revert or cancel distributions', 'group' => 'Stock', 'allowed_bases' => self::ADMIN_KEEPER, 'types' => self::RETAIL],
 
-        'products.manage' => ['label' => 'Add, edit and delete products', 'group' => 'Products', 'allowed_bases' => self::ADMIN_ONLY],
-        'products.set_prices' => ['label' => 'Set product prices', 'group' => 'Products', 'allowed_bases' => self::ADMIN_ONLY],
-        'batches.manage' => ['label' => 'Add product batches', 'group' => 'Products', 'allowed_bases' => self::ADMIN_KEEPER],
-        'categories.manage' => ['label' => 'Manage categories', 'group' => 'Products', 'allowed_bases' => self::ADMIN_ONLY],
-        'providers.manage' => ['label' => 'Manage service providers', 'group' => 'Products', 'allowed_bases' => self::ADMIN_ONLY],
+        'products.manage' => ['label' => 'Add, edit and delete products', 'group' => 'Products', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
+        'products.set_prices' => ['label' => 'Set product prices', 'group' => 'Products', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
+        'batches.manage' => ['label' => 'Add product batches', 'group' => 'Products', 'allowed_bases' => self::ADMIN_KEEPER, 'types' => self::RETAIL],
+        'categories.manage' => ['label' => 'Manage categories', 'group' => 'Products', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
+        'providers.manage' => ['label' => 'Manage service providers', 'group' => 'Products', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
 
-        'clients.create' => ['label' => 'Add clients', 'group' => 'Customers', 'allowed_bases' => self::ADMIN_SELLER],
-        'clients.manage' => ['label' => 'Edit and delete clients', 'group' => 'Customers', 'allowed_bases' => self::ADMIN_ONLY],
-        'sms.send' => ['label' => 'Send SMS to customers', 'group' => 'Customers', 'allowed_bases' => self::ADMIN_ONLY],
+        'clients.create' => ['label' => 'Add clients', 'group' => 'Customers', 'allowed_bases' => self::ADMIN_SELLER, 'types' => self::RETAIL],
+        'clients.manage' => ['label' => 'Edit and delete clients', 'group' => 'Customers', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
+        'sms.send' => ['label' => 'Send SMS to customers', 'group' => 'Customers', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
 
-        'expenses.record' => ['label' => 'Record expenses', 'group' => 'Money', 'allowed_bases' => self::ANY_BASE],
-        'expenses.view_all' => ['label' => 'View the expenses of every shop', 'group' => 'Money', 'allowed_bases' => self::ADMIN_KEEPER, 'fixed_by_base' => true],
-        'reconciliations.submit' => ['label' => 'Submit the daily reconciliation', 'group' => 'Money', 'allowed_bases' => self::ADMIN_SELLER],
-        'reconciliations.verify' => ['label' => 'Verify reconciliations', 'group' => 'Money', 'allowed_bases' => self::ADMIN_ONLY],
-        'bank.manage' => ['label' => 'Bank deposits and withdrawals', 'group' => 'Money', 'allowed_bases' => self::ADMIN_ONLY],
+        'expenses.record' => ['label' => 'Record expenses', 'group' => 'Money', 'allowed_bases' => self::ANY_BASE, 'types' => self::RETAIL],
+        'expenses.view_all' => ['label' => 'View the expenses of every shop', 'group' => 'Money', 'allowed_bases' => self::ADMIN_KEEPER, 'fixed_by_base' => true, 'types' => self::RETAIL],
+        'reconciliations.submit' => ['label' => 'Submit the daily reconciliation', 'group' => 'Money', 'allowed_bases' => self::ADMIN_SELLER, 'types' => self::RETAIL],
+        'reconciliations.verify' => ['label' => 'Verify reconciliations', 'group' => 'Money', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
+        'bank.manage' => ['label' => 'Bank deposits and withdrawals', 'group' => 'Money', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
 
-        'reports.pnl' => ['label' => 'View profit and loss', 'group' => 'Reports', 'allowed_bases' => self::ANY_BASE],
-        'reports.sales' => ['label' => 'View the sales report', 'group' => 'Reports', 'allowed_bases' => self::ADMIN_ONLY],
-        'reports.download' => ['label' => 'Download weekly and monthly reports', 'group' => 'Reports', 'allowed_bases' => self::ADMIN_KEEPER],
-        'reports.insights' => ['label' => 'View AI reports and charts', 'group' => 'Reports', 'allowed_bases' => self::ADMIN_ONLY],
-        'dashboard.business' => ['label' => 'View the business dashboard', 'group' => 'Reports', 'allowed_bases' => self::ADMIN_ONLY, 'fixed_by_base' => true],
+        'reports.pnl' => ['label' => 'View profit and loss', 'group' => 'Reports', 'allowed_bases' => self::ANY_BASE, 'types' => self::RETAIL],
+        'reports.sales' => ['label' => 'View the sales report', 'group' => 'Reports', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
+        'reports.download' => ['label' => 'Download weekly and monthly reports', 'group' => 'Reports', 'allowed_bases' => self::ADMIN_KEEPER, 'types' => self::RETAIL],
+        'reports.insights' => ['label' => 'View AI reports and charts', 'group' => 'Reports', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
+        'dashboard.business' => ['label' => 'View the business dashboard', 'group' => 'Reports', 'allowed_bases' => self::ADMIN_ONLY, 'fixed_by_base' => true, 'types' => self::RETAIL],
 
-        'users.manage' => ['label' => 'Manage users', 'group' => 'People', 'allowed_bases' => self::ADMIN_ONLY],
-        'roles.manage' => ['label' => 'Manage roles', 'group' => 'People', 'allowed_bases' => self::ADMIN_ONLY],
-        'attendance.clock' => ['label' => 'Clock in and out', 'group' => 'People', 'allowed_bases' => self::ANY_BASE],
-        'attendance.view_all' => ['label' => "View everyone's attendance", 'group' => 'People', 'allowed_bases' => self::ADMIN_KEEPER],
+        'users.manage' => ['label' => 'Manage users', 'group' => 'People', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::ALL_TYPES],
+        'roles.manage' => ['label' => 'Manage roles', 'group' => 'People', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::ALL_TYPES],
+        'attendance.clock' => ['label' => 'Clock in and out', 'group' => 'People', 'allowed_bases' => self::ANY_BASE, 'types' => self::RETAIL],
+        'attendance.view_all' => ['label' => "View everyone's attendance", 'group' => 'People', 'allowed_bases' => self::ADMIN_KEEPER, 'types' => self::RETAIL],
 
-        'settings.manage' => ['label' => 'Manage business settings, shops and subscription', 'group' => 'Business', 'allowed_bases' => self::ADMIN_ONLY],
-        'news.manage' => ['label' => 'Publish news', 'group' => 'Business', 'allowed_bases' => self::ADMIN_ONLY],
-        'saloon.record' => ['label' => 'Record saloon sales', 'group' => 'Business', 'allowed_bases' => self::ADMIN_SELLER],
-        'saloon.manage' => ['label' => 'Manage saloon services and tools', 'group' => 'Business', 'allowed_bases' => self::ADMIN_ONLY],
+        'settings.manage' => ['label' => 'Manage business settings, shops and subscription', 'group' => 'Business', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::ALL_TYPES],
+        'news.manage' => ['label' => 'Publish news', 'group' => 'Business', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
+        'saloon.record' => ['label' => 'Record saloon sales', 'group' => 'Business', 'allowed_bases' => self::ADMIN_SELLER, 'types' => self::RETAIL],
+        'saloon.manage' => ['label' => 'Manage saloon services and tools', 'group' => 'Business', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
+
+        'fleet.view' => ['label' => 'View vehicles, drivers and assignments', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
+        'fleet.manage' => ['label' => 'Add and edit vehicles and vehicle types', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
+        'drivers.manage' => ['label' => 'Add and edit drivers and guarantors', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
+        'assignments.manage' => ['label' => 'Assign drivers to vehicles', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
     ];
 
     /** @var array<string, list<string>> base role → keys it holds today (catalogue order) */
@@ -106,6 +124,7 @@ final class Permissions
             'reports.pnl', 'reports.sales', 'reports.download', 'reports.insights', 'dashboard.business',
             'users.manage', 'roles.manage', 'attendance.clock', 'attendance.view_all',
             'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage',
+            'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage',
         ],
         'store_keeper' => [
             'sales.view_all',
@@ -127,12 +146,59 @@ final class Permissions
         ],
     ];
 
+    /** business type → the base roles its roles and users may have */
+    public const BASES_BY_TYPE = [
+        'retail' => ['admin', 'store_keeper', 'seller'],
+        'vehicle' => ['admin'],
+    ];
+
     public const DENIED_MESSAGE = "You don't have permission to do this.";
 
     /** @return list<string> every key, in catalogue order */
     public static function keys(): array
     {
         return array_keys(self::ALL);
+    }
+
+    /** @return list<string> the keys of business type $type, in catalogue order */
+    public static function keysForType(string $type): array
+    {
+        return array_keys(array_filter(self::ALL, fn (array $def) => in_array($type, $def['types'], true)));
+    }
+
+    /** @return list<string> the groups holding keys of business type $type, in GROUPS order */
+    public static function groupsForType(string $type): array
+    {
+        $groups = array_unique(array_map(fn (string $key) => self::ALL[$key]['group'], self::keysForType($type)));
+
+        return array_values(array_intersect(self::GROUPS, $groups));
+    }
+
+    /** @return list<string> the base roles a business of type $type may use */
+    public static function basesForType(string $type): array
+    {
+        return self::BASES_BY_TYPE[$type] ?? [];
+    }
+
+    /** The type of business $businessId ('retail' when unknown: existing businesses are retail). */
+    public static function businessType(?int $businessId): string
+    {
+        if ($businessId === null) {
+            return 'retail';
+        }
+
+        return Business::withoutGlobalScopes()->whereKey($businessId)->value('business_type') ?? 'retail';
+    }
+
+    /**
+     * $keys narrowed to business type $type (order kept); every key when $type is null.
+     *
+     * @param  list<string>  $keys
+     * @return list<string>
+     */
+    public static function ofType(array $keys, ?string $type): array
+    {
+        return $type === null ? $keys : array_values(array_intersect($keys, self::keysForType($type)));
     }
 
     /** @return list<string> the keys a role on $base may be granted, in catalogue order */
@@ -146,30 +212,31 @@ final class Permissions
         return (self::ALL[$key]['fixed_by_base'] ?? false) === true;
     }
 
-    /** @return list<string> the fixed_by_base keys a role on $base holds (those in DEFAULTS[$base]) */
-    public static function fixedFor(string $base): array
+    /** @return list<string> the fixed_by_base keys a role on $base holds (those in DEFAULTS[$base]), of $type when given */
+    public static function fixedFor(string $base, ?string $type = null): array
     {
-        return array_values(array_filter(self::DEFAULTS[$base] ?? [], fn (string $key) => self::isFixedByBase($key)));
+        return self::ofType(array_values(array_filter(self::DEFAULTS[$base] ?? [], fn (string $key) => self::isFixedByBase($key))), $type);
     }
 
-    /** @return list<string> the keys a role on $base may be given or refused (allowed and not fixed_by_base) */
-    public static function grantableFor(string $base): array
+    /** @return list<string> the keys a role on $base may be given or refused (allowed and not fixed_by_base), of $type when given */
+    public static function grantableFor(string $base, ?string $type = null): array
     {
-        return array_values(array_filter(self::allowedFor($base), fn (string $key) => ! self::isFixedByBase($key)));
+        return self::ofType(array_values(array_filter(self::allowedFor($base), fn (string $key) => ! self::isFixedByBase($key))), $type);
     }
 
     /**
      * What a role on $base stores for the requested $keys: the grantable ones plus the base's
-     * fixed keys, unique and sorted. Keys outside allowedFor($base) must be refused before this.
+     * fixed keys (of business type $type when given), unique and sorted. Keys outside
+     * allowedFor($base) or of another type must be refused before this.
      *
      * @param  list<string>  $keys
      * @return list<string>
      */
-    public static function toStore(string $base, array $keys): array
+    public static function toStore(string $base, array $keys, ?string $type = null): array
     {
         $stored = array_values(array_unique(array_merge(
-            array_values(array_intersect($keys, self::grantableFor($base))),
-            self::fixedFor($base),
+            array_values(array_intersect($keys, self::grantableFor($base, $type))),
+            self::fixedFor($base, $type),
         )));
         sort($stored);
 
@@ -178,27 +245,37 @@ final class Permissions
 
     /**
      * The keys a role shows in role payloads: the built-in Administrator every key; otherwise its
-     * stored grantable keys plus its base's fixed keys, in catalogue order.
+     * stored grantable keys plus its base's fixed keys, in catalogue order. Only keys of the role's
+     * business type.
      *
      * @return list<string>
      */
     public static function shownFor(Role $role): array
     {
+        $type = self::businessType($role->business_id === null ? null : (int) $role->business_id);
+
         if ($role->is_builtin && $role->base_role === 'admin') {
-            return self::allowedFor('admin');
+            return self::ofType(self::allowedFor('admin'), $type);
         }
 
         $stored = is_array($role->permissions) ? $role->permissions : [];
         $keys = array_merge(array_intersect($stored, self::grantableFor($role->base_role)), self::fixedFor($role->base_role));
 
-        return array_values(array_intersect(self::keys(), $keys));
+        return self::ofType(array_values(array_intersect(self::keys(), $keys)), $type);
     }
 
-    /** @return list<array{key: string, label: string, group: string, allowed_bases: list<string>, fixed_by_base: bool}> */
-    public static function catalogue(): array
+    /**
+     * The catalogue, of business type $type when given (every key otherwise).
+     *
+     * @return list<array{key: string, label: string, group: string, allowed_bases: list<string>, fixed_by_base: bool}>
+     */
+    public static function catalogue(?string $type = null): array
     {
         $out = [];
         foreach (self::ALL as $key => $def) {
+            if ($type !== null && ! in_array($type, $def['types'], true)) {
+                continue;
+            }
             $out[] = [
                 'key' => $key,
                 'label' => $def['label'],
@@ -256,19 +333,22 @@ final class Permissions
 
     /**
      * The keys a user on $role (of base $base) holds: a built-in Administrator every key, otherwise
-     * the role's stored keys that $base may hold. Task 4 reuses it for a chosen role_id.
+     * the role's stored keys that $base may hold; only keys of the role's business type. Task 4
+     * reuses it for a chosen role_id.
      *
      * @return list<string>
      */
     public static function forRole(Role $role, string $base): array
     {
+        $type = self::businessType($role->business_id === null ? null : (int) $role->business_id);
+
         if ($role->is_builtin && $role->base_role === 'admin') {
-            return self::allowedFor('admin');
+            return self::ofType(self::allowedFor('admin'), $type);
         }
 
         $stored = is_array($role->permissions) ? $role->permissions : [];
 
-        return array_values(array_intersect(self::allowedFor($base), $stored));
+        return self::ofType(array_values(array_intersect(self::allowedFor($base), $stored)), $type);
     }
 
     /**
@@ -282,7 +362,9 @@ final class Permissions
         $role = BusinessContext::run($businessId, fn () => Role::withoutGlobalScopes()
             ->where('business_id', $businessId)->where('base_role', $base)->where('is_builtin', true)->first());
 
-        return $role === null ? (self::DEFAULTS[$base] ?? []) : self::forRole($role, $base);
+        return $role === null
+            ? self::ofType(self::DEFAULTS[$base] ?? [], self::businessType($businessId))
+            : self::forRole($role, $base);
     }
 
     /** Drops the memoised permissions (of $user only, or of every user when null). */
@@ -356,7 +438,7 @@ final class Permissions
 
         if ($role === null) {
             // Every business user has a role (DB CHECK); fall back to what the base role does today.
-            return ['role' => null, 'keys' => self::DEFAULTS[$base] ?? []];
+            return ['role' => null, 'keys' => self::ofType(self::DEFAULTS[$base] ?? [], self::businessType((int) $user->business_id))];
         }
 
         return ['role' => $role, 'keys' => self::forRole($role, $base)];

@@ -98,7 +98,7 @@ it('lists the business roles, built-ins first, with the permissions they show', 
     expect(array_slice(array_column($data, 'name'), 0, 3))->toBe(['Administrator', 'Store Keeper', 'Seller'])
         ->and(array_keys($data[0]))->toBe(['id', 'name', 'base_role', 'is_builtin', 'locked', 'permissions', 'users_count'])
         ->and($data[0]['locked'])->toBeTrue()
-        ->and($data[0]['permissions'])->toBe(Permissions::keys())
+        ->and($data[0]['permissions'])->toBe(Permissions::keysForType('retail'))
         ->and($data[1]['locked'])->toBeFalse()
         ->and($data[1]['permissions'])->toBe(Permissions::DEFAULTS['store_keeper'])
         ->and($data[2]['permissions'])->toBe(Permissions::DEFAULTS['seller']);
@@ -114,8 +114,10 @@ it('serves the permission catalogue with the fixed_by_base flags', function () {
     rmAs(rmAdmin());
     $data = $this->getJson('/api/v1/permissions')->assertOk()->json('data');
 
-    expect($data['groups'])->toBe(Permissions::GROUPS)
-        ->and(count($data['permissions']))->toBe(count(Permissions::ALL))
+    // Business 1 is retail: only its keys and their groups (Vehicle V1 Task 4).
+    expect($data['groups'])->toBe(Permissions::groupsForType('retail'))
+        ->and($data['groups'])->toBe(array_values(array_diff(Permissions::GROUPS, ['Fleet'])))
+        ->and(count($data['permissions']))->toBe(count(Permissions::keysForType('retail')))
         ->and($data['permissions'][0])->toBe([
             'key' => 'sales.record', 'label' => 'Record sales', 'group' => 'Sales', 'allowed_bases' => ['admin', 'seller'], 'fixed_by_base' => false,
         ]);
@@ -468,7 +470,7 @@ it('creates the built-in roles and payment methods with a new business, its admi
 
     expect($admin->role)->toBe('admin')
         ->and($admin->role_id)->toBe(rmBuiltin('admin', $business->id)->id)
-        ->and(Permissions::for($admin))->toBe(Permissions::keys());
+        ->and(Permissions::for($admin))->toBe(Permissions::keysForType('retail'));
 });
 
 it('seeds business defaults idempotently and only inside a business context', function () {

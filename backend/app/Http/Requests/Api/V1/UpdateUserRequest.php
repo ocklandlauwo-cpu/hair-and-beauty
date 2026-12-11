@@ -71,7 +71,7 @@ class UpdateUserRequest extends FormRequest
             ],
             'password' => ['sometimes', 'string', 'min:8'],
             ...$this->roleRules(creating: false),
-            'location_id' => ['nullable', 'integer', 'exists:locations,id'],
+            'location_id' => ['nullable', 'integer', 'exists:locations,id', $this->locationOfTypeRule()],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

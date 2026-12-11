@@ -25,7 +25,7 @@ class StoreRoleRequest extends FormRequest
 
         return [
             'name' => ['required', ...$this->nameRules(null)],
-            'base_role' => ['required', 'string', 'in:'.implode(',', Role::BASE_ROLES)],
+            'base_role' => ['required', 'string', 'in:'.implode(',', Role::BASE_ROLES), ...$this->baseRoleOfTypeRules()],
             'permissions' => ['present', ...$this->permissionRules(is_string($base) ? $base : null)],
         ];
     }

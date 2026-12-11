@@ -62,7 +62,7 @@ class StoreUserRequest extends FormRequest
             ],
             'password' => ['required', 'string', 'min:8'],
             ...$this->roleRules(creating: true),
-            'location_id' => ['nullable', 'integer', 'exists:locations,id'],
+            'location_id' => ['nullable', 'integer', 'exists:locations,id', $this->locationOfTypeRule()],
             'is_active' => ['nullable', 'boolean'],
         ];
     }

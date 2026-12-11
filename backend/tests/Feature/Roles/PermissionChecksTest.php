@@ -331,7 +331,7 @@ it('checks coverage with Permissions::covers and forBuiltinBase', function () {
 
     expect(Permissions::covers($manager, Permissions::forBuiltinBase(1, 'seller')))->toBeTrue()
         ->and(Permissions::covers($manager, Permissions::forBuiltinBase(1, 'admin')))->toBeFalse()
-        ->and(Permissions::forBuiltinBase(1, 'admin'))->toBe(Permissions::keys())
+        ->and(Permissions::forBuiltinBase(1, 'admin'))->toBe(Permissions::keysForType('retail'))
         ->and(Permissions::missing($manager, ['users.manage', 'roles.manage']))->toBe(['roles.manage']);
 });
 
