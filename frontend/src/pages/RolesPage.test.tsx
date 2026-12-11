@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { rolesApi, type BusinessRole, type PermissionCatalogue } from '@/api/roles'
 import RolesPage from './RolesPage'
+import { AuthProvider } from '@/contexts/AuthContext'
 
 vi.mock('@/api/roles', async (orig) => {
   const actual = await orig<typeof import('@/api/roles')>()
@@ -45,7 +46,7 @@ const roles: BusinessRole[] = [
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <QueryClientProvider client={qc}><MemoryRouter><RolesPage /></MemoryRouter></QueryClientProvider>,
+    <QueryClientProvider client={qc}><AuthProvider><MemoryRouter><RolesPage /></MemoryRouter></AuthProvider></QueryClientProvider>,
   )
 }
 

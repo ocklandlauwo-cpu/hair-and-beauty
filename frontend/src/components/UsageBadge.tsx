@@ -2,7 +2,7 @@ import { limitFullText, useEntitlements } from '@/hooks/useEntitlements'
 import { cn } from '@/lib/utils'
 import type { LimitName } from '@/types'
 
-const LABELS: Record<LimitName, string> = { shops: 'Shops', users: 'Users', products: 'Products' }
+const LABELS: Record<LimitName, string> = { shops: 'Shops', users: 'Users', products: 'Products', vehicles: 'Vehicles' }
 
 /** "Users: 7 of 10" / "Products: 1,240 (unlimited)", with the limit message when full. Nothing without entitlements. */
 export default function UsageBadge({ limit }: { limit: LimitName }) {

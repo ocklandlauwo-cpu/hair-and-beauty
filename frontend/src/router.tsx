@@ -1,8 +1,10 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom'
 import ProtectedRoute from '@/components/ProtectedRoute'
 import RoleRoute from '@/components/RoleRoute'
 import EntitlementRoute from '@/components/EntitlementRoute'
 import PermissionRoute from '@/components/PermissionRoute'
+import BusinessTypeRoute from '@/components/BusinessTypeRoute'
+import HomeRoute from '@/components/HomeRoute'
 import RolesPage from '@/pages/RolesPage'
 import BrandedLoginPage from '@/pages/auth/BrandedLoginPage'
 import AppLayout from '@/components/layout/AppLayout'
@@ -13,7 +15,6 @@ import BusinessDetailPage from '@/pages/platform/BusinessDetailPage'
 import PlansPage from '@/pages/platform/PlansPage'
 import RevenuePage from '@/pages/platform/RevenuePage'
 import LoginPage from '@/pages/auth/LoginPage'
-import DashboardPage from '@/pages/DashboardPage'
 import ProductsPage from '@/pages/ProductsPage'
 import StockPage from '@/pages/StockPage'
 import StockMovementHistoryPage from '@/pages/stock/StockMovementHistoryPage'
@@ -45,8 +46,11 @@ import SaloonServicesPage from '@/pages/SaloonServicesPage'
 import SaloonToolsPage from '@/pages/SaloonToolsPage'
 import SubscriptionPage from '@/pages/SubscriptionPage'
 import BusinessSettingsPage from '@/pages/BusinessSettingsPage'
+import {
+  FleetListPage, VehicleFormPage, VehicleDetailPage, DriversListPage, DriverFormPage, DriverDetailPage, AssignmentsPage,
+} from '@/pages/fleet/Placeholders'
 
-export const router = createBrowserRouter([
+export const appRoutes: RouteObject[] = [
   {
     path: '/biashara-kidigit',
     element: <LoginPage />,
@@ -86,8 +90,39 @@ export const router = createBrowserRouter([
         path: '/',
         element: <AppLayout />,
         children: [
-          // All authenticated roles
-          { index: true, element: <DashboardPage /> },
+          // The home screen depends on the business type
+          { index: true, element: <HomeRoute /> },
+          // Screens both business types share: the server does not check the type on these.
+          { element: <PermissionRoute perm="settings.manage" />, children: [
+            { path: 'subscription', element: <SubscriptionPage /> },
+            { path: 'settings', element: <BusinessSettingsPage /> },
+          ] },
+          { element: <PermissionRoute perm="users.manage" />, children: [{ path: 'users', element: <UsersPage /> }] },
+          { element: <PermissionRoute perm="roles.manage" />, children: [{ path: 'roles', element: <RolesPage /> }] },
+          // Vehicle business: Fleet, Drivers, Assignments
+          {
+            element: <BusinessTypeRoute type="vehicle" />,
+            children: [
+              {
+                element: <PermissionRoute perm="fleet.view" />,
+                children: [
+                  { path: 'fleet', element: <FleetListPage /> },
+                  { path: 'fleet/new', element: <VehicleFormPage /> },
+                  { path: 'fleet/:id', element: <VehicleDetailPage /> },
+                  { path: 'fleet/:id/edit', element: <VehicleFormPage /> },
+                  { path: 'drivers', element: <DriversListPage /> },
+                  { path: 'drivers/new', element: <DriverFormPage /> },
+                  { path: 'drivers/:id', element: <DriverDetailPage /> },
+                  { path: 'drivers/:id/edit', element: <DriverFormPage /> },
+                  { path: 'assignments', element: <AssignmentsPage /> },
+                ],
+              },
+            ],
+          },
+          // Retail business: everything else
+          {
+            element: <BusinessTypeRoute type="retail" />,
+            children: [
           { path: 'products', element: <ProductsPage /> },
           { path: 'stock', element: <StockPage /> },
           { path: 'stock/history/:productId/:locationId', element: <StockMovementHistoryPage /> },
@@ -132,12 +167,6 @@ export const router = createBrowserRouter([
           },
           { path: 'news', element: <NewsPage /> },
           // Screens behind a permission (Project 4): the key mirrors the backend check.
-          { element: <PermissionRoute perm="settings.manage" />, children: [
-            { path: 'subscription', element: <SubscriptionPage /> },
-            { path: 'settings', element: <BusinessSettingsPage /> },
-          ] },
-          { element: <PermissionRoute perm="users.manage" />, children: [{ path: 'users', element: <UsersPage /> }] },
-          { element: <PermissionRoute perm="roles.manage" />, children: [{ path: 'roles', element: <RolesPage /> }] },
           { element: <PermissionRoute perm="categories.manage" />, children: [{ path: 'categories', element: <CategoriesPage /> }] },
           { element: <PermissionRoute perm="providers.manage" />, children: [{ path: 'providers', element: <ProvidersPage /> }] },
           { element: <PermissionRoute perm="reports.sales" />, children: [{ path: 'reports/sales', element: <SalesReportPage /> }] },
@@ -185,10 +214,14 @@ export const router = createBrowserRouter([
               { path: 'sales/new', element: <NewSalePage /> },
             ],
           },
+            ],
+          },
         ],
       },
         ],
       },
     ],
   },
-])
+]
+
+export const router = createBrowserRouter(appRoutes)

@@ -16,7 +16,7 @@ import { apiErrorMessage } from '@/components/platform/platformUi'
 import type { User } from '@/types'
 
 // ── Schema factory — password required on create, optional on edit ──────────
-function makeSchema(mode: 'create' | 'edit', roles: BusinessRole[], currentBase?: string) {
+function makeSchema(mode: 'create' | 'edit', roles: BusinessRole[], currentBase?: string, vehicle = false) {
   return z.object({
     name:        z.string().min(2, 'Name must be at least 2 characters'),
     email:       z.email('Valid email required'),
@@ -33,7 +33,7 @@ function makeSchema(mode: 'create' | 'edit', roles: BusinessRole[], currentBase?
     is_active:   z.boolean().optional(),
   }).superRefine((data, ctx) => {
     const base = roles.find(r => r.id === data.role_id)?.base_role ?? (data.role_id === null ? currentBase : undefined)
-    if (base === 'seller' && !data.location_id) {
+    if (!vehicle && base === 'seller' && !data.location_id) {
       ctx.addIssue({
         code: 'custom',
         path: ['location_id'],
@@ -52,11 +52,14 @@ type ModalProps =
 
 function UserFormModal({ mode, user, onClose }: ModalProps) {
   const qc = useQueryClient()
+  // A vehicle business has no shops: no location field, and every user is built on the Administrator base.
+  const vehicle = useEntitlements().businessType === 'vehicle'
   const [serverError, setServerError] = useState<string | null>(null)
 
   const { data: locations } = useQuery({
     queryKey: ['locations'],
     queryFn: () => locationsApi.list().then(r => r.data.data),
+    enabled: !vehicle,
   })
 
   // The business's roles (built-in and custom); the user is assigned one by role_id.
@@ -64,9 +67,12 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
     queryKey: ['roles'],
     queryFn: () => rolesApi.list().then(r => r.data.data),
   })
-  const roleList = useMemo(() => roles ?? [], [roles])
+  const roleList = useMemo(
+    () => (roles ?? []).filter(r => !vehicle || r.base_role === 'admin'),
+    [roles, vehicle],
+  )
 
-  const schema = useMemo(() => makeSchema(mode, roleList, user?.role), [mode, roleList, user?.role])
+  const schema = useMemo(() => makeSchema(mode, roleList, user?.role, vehicle), [mode, roleList, user?.role, vehicle])
 
   const { register, handleSubmit, watch, control, setValue, getValues, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -95,10 +101,10 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
   // A new user starts on the built-in Seller once the roles load. An edit never fills it in:
   // the role only changes when the select is changed.
   useEffect(() => {
-    if (mode !== 'create' || roleList.length === 0 || getValues('role_id') !== null) return
+    if (vehicle || mode !== 'create' || roleList.length === 0 || getValues('role_id') !== null) return
     const builtin = roleList.find(r => r.is_builtin && r.base_role === 'seller')
     if (builtin) setValue('role_id', builtin.id)
-  }, [roleList, mode, getValues, setValue])
+  }, [roleList, mode, vehicle, getValues, setValue])
 
   const selectedRoleId = watch('role_id')
   const selectedRole = roleList.find(r => r.id === selectedRoleId)?.base_role
@@ -113,16 +119,16 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
           phone:       values.phone || null,
           password:    values.password as string,
           role_id:     values.role_id as number,
-          location_id: values.location_id ?? undefined,
+          location_id: vehicle ? undefined : values.location_id ?? undefined,
         })
       }
       const payload: Parameters<typeof usersApi.update>[1] = {
         name:        values.name,
         email:       values.email,
         phone:       values.phone || null,
-        location_id: values.location_id ?? null,
         is_active:   values.is_active,
       }
+      if (!vehicle) payload.location_id = values.location_id ?? null
       if (values.password) payload.password = values.password
       // Only a role the admin picked is sent; resending the current one is not a change.
       if (values.role_id !== null && values.role_id !== user.role_id) payload.role_id = values.role_id
@@ -211,6 +217,7 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
             <select id="u-role" {...register('role_id', { setValueAs: v => (v === '' || v === null ? null : Number(v)) })}
               className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600">
               {roleList.length === 0 && <option value="">{rolesFailed ? 'Roles could not be loaded' : 'Loading roles…'}</option>}
+              {vehicle && mode === 'create' && roleList.length > 0 && <option value="">Choose a role</option>}
               {mode === 'edit' && roleList.length > 0 && user?.role_id == null && (
                 <option value="">Current role ({user?.role.replace(/_/g, ' ')})</option>
               )}
@@ -224,8 +231,8 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
             {errors.role_id && <p className="mt-1 text-xs text-red-600">{errors.role_id.message}</p>}
           </div>
 
-          {/* Location */}
-          <div>
+          {/* Location (retail only) */}
+          {!vehicle && <div>
             <label htmlFor="u-location" className="block text-sm font-medium text-gray-700">
               Location
               {selectedRole === 'seller' && <span className="ml-1 text-red-500">*</span>}
@@ -249,7 +256,7 @@ function UserFormModal({ mode, user, onClose }: ModalProps) {
                 {errors.location_id.message ?? 'Location is required for sellers.'}
               </p>
             )}
-          </div>
+          </div>}
 
           {/* Is Active — edit only */}
           {mode === 'edit' && (
@@ -434,6 +441,7 @@ export default function UsersPage() {
   const [pendingToggleId, setPendingToggleId] = useState<number | null>(null)
   const [coordLocation, setCoordLocation] = useState<Location | null>(null)
   const access = useEntitlements()
+  const vehicle = access.businessType === 'vehicle'
   const usersFull = access.isFull('users')
   const usersMax = access.limit('users')?.max ?? null
 
@@ -447,6 +455,7 @@ export default function UsersPage() {
   const { data: locationsList } = useQuery({
     queryKey: ['locations'],
     queryFn: () => locationsApi.list().then(r => r.data.data),
+    enabled: !vehicle,
   })
 
   const { data: roles } = useQuery({
@@ -493,11 +502,11 @@ export default function UsersPage() {
       ),
     },
     ...BASE_COLUMNS.slice(3),
-    {
+    ...(vehicle ? [] : [{
       key: 'location',
       header: 'Location',
       render: (u: User) => u.location_id ? (locationMap.get(u.location_id) ?? '—') : '—',
-    },
+    }]),
     {
       key: 'actions',
       header: '',
@@ -510,7 +519,7 @@ export default function UsersPage() {
           >
             <Pencil size={12} /> Edit
           </button>
-          {u.role === 'seller' && u.location_id && (
+          {!vehicle && u.role === 'seller' && u.location_id && (
             <button
               onClick={() => {
                 const loc = (locationsList ?? []).find(l => l.id === u.location_id)
@@ -536,7 +545,7 @@ export default function UsersPage() {
         </div>
       ),
     },
-  ], [openEdit, roleName, locationMap, locationsList, pendingToggleId, toggleMutation.mutate, setCoordLocation])
+  ], [vehicle, openEdit, roleName, locationMap, locationsList, pendingToggleId, toggleMutation.mutate, setCoordLocation])
 
   return (
     <div className="space-y-4">

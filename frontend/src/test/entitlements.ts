@@ -1,4 +1,4 @@
-import type { BusinessEntitlements, Role } from '@/types'
+import type { BusinessEntitlements, BusinessType, Role } from '@/types'
 
 /** Professional with every module (Hair & Beauty today), with overrides. */
 export function makeEntitlements(overrides: Partial<BusinessEntitlements> = {}): BusinessEntitlements {
@@ -41,12 +41,32 @@ export function starterEntitlements(overrides: Partial<BusinessEntitlements> = {
 }
 
 /** Signs a business user in through localStorage (read by AuthProvider on mount). */
-export function signIn(role: Role, entitlements?: BusinessEntitlements, extra: { location_id?: number | null; permissions?: string[] } = {}): void {
+export function signIn(role: Role, entitlements?: BusinessEntitlements, extra: { location_id?: number | null; permissions?: string[]; business_type?: BusinessType } = {}): void {
   localStorage.setItem('auth_token', 't')
   localStorage.setItem('auth_user', JSON.stringify({
     id: 1, name: 'Test User', email: 't@example.com', role, location_id: extra.location_id ?? null, is_active: true,
     ...(extra.permissions ? { permissions: extra.permissions } : {}),
-    business: { id: 1, name: 'Biz', entitlements },
+    business: { id: 1, name: 'Biz', entitlements, ...(extra.business_type ? { business_type: extra.business_type } : {}) },
     created_at: '', updated_at: '',
   }))
+}
+
+export const VEHICLE_PERMISSIONS = [
+  'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'users.manage', 'roles.manage', 'settings.manage',
+]
+
+/** A vehicle business's entitlements: no modules, vehicle and user limits. */
+export function vehicleEntitlements(overrides: Partial<BusinessEntitlements> = {}): BusinessEntitlements {
+  return makeEntitlements({
+    plan: { code: 'veh_starter', name: 'Starter' },
+    features: [],
+    modules: [],
+    limits: { vehicles: { max: 5, used: 2 }, users: { max: 3, used: 1 } },
+    ...overrides,
+  })
+}
+
+/** Signs in a vehicle business's administrator (base role admin, Fleet permissions). */
+export function signInVehicle(permissions: string[] = VEHICLE_PERMISSIONS, entitlements = vehicleEntitlements()): void {
+  signIn('admin', entitlements, { permissions, business_type: 'vehicle' })
 }

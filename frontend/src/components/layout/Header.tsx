@@ -13,7 +13,10 @@ interface HeaderProps {
 
 export default function Header({ onMenuClick }: HeaderProps) {
   const { user, logout } = useAuth()
-  const hasDistribution = useEntitlements().hasModule('distribution')
+  const { hasModule, businessType } = useEntitlements()
+  const hasDistribution = hasModule('distribution')
+  // The bells read retail endpoints (stock alerts, distributions): a vehicle business gets none.
+  const retail = businessType === 'retail'
   const navigate = useNavigate()
   const brand = useBusinessBrand()
 
@@ -35,8 +38,8 @@ export default function Header({ onMenuClick }: HeaderProps) {
       </button>
 
       <div className="flex flex-1 items-center justify-end gap-3 min-w-0">
-        {user && <LowStockBell />}
-        {user && hasDistribution && <PendingDistributionsBell />}
+        {user && retail && <LowStockBell />}
+        {user && retail && hasDistribution && <PendingDistributionsBell />}
         {user && (
           <div className="flex items-center gap-2 min-w-0">
             {brand && (

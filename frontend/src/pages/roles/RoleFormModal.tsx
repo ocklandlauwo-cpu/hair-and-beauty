@@ -6,6 +6,7 @@ import {
   type BusinessRole, type PermissionCatalogue, type PermissionDef,
 } from '@/api/roles'
 import { Field, Modal, apiErrorMessage, inputClass, primaryButton, secondaryButton } from '@/components/platform/platformUi'
+import { useEntitlements } from '@/hooks/useEntitlements'
 import type { BaseRole } from '@/types'
 
 /** The keys the form shows for a base: allowed for it, minus the ones that never work for the admin base. */
@@ -24,10 +25,13 @@ interface Props {
 
 export default function RoleFormModal({ catalogue, role, onClose }: Props) {
   const qc = useQueryClient()
+  // A vehicle business has no shop data to scope: every role is built on the Administrator base.
+  const vehicle = useEntitlements().businessType === 'vehicle'
+  const bases = (vehicle ? ['admin'] : Object.keys(BASE_ROLE_LABEL)) as BaseRole[]
   const readOnly = role?.locked === true
   const builtin = role?.is_builtin === true
   const [name, setName] = useState(role?.name ?? '')
-  const [base, setBase] = useState<BaseRole>(role?.base_role ?? 'seller')
+  const [base, setBase] = useState<BaseRole>(role?.base_role ?? (vehicle ? 'admin' : 'seller'))
   const [selected, setSelected] = useState<Set<string>>(() => new Set(role?.permissions ?? []))
   const [error, setError] = useState<string | null>(null)
 
@@ -100,14 +104,14 @@ export default function RoleFormModal({ catalogue, role, onClose }: Props) {
             id="role-base"
             value={base}
             onChange={(e) => setBase(e.target.value as BaseRole)}
-            disabled={role !== null}
+            disabled={role !== null || vehicle}
             className={inputClass}
           >
-            {(Object.keys(BASE_ROLE_LABEL) as BaseRole[]).map((b) => (
+            {bases.map((b) => (
               <option key={b} value={b}>{BASE_ROLE_LABEL[b]}</option>
             ))}
           </select>
-          {role === null && (
+          {role === null && !vehicle && (
             <p className="text-xs text-gray-500">The base role decides which shop data the role sees. It cannot be changed later.</p>
           )}
         </Field>

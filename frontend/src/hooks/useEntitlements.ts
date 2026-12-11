@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { authApi } from '@/api/auth'
 import { useAuth } from '@/contexts/AuthContext'
 import type {
-  BusinessEntitlements, BusinessModule, DirectPurchaseRole, LimitName, LimitUsage, PlanFeature,
+  BusinessEntitlements, BusinessModule, BusinessType, DirectPurchaseRole, LimitName, LimitUsage, PlanFeature,
 } from '@/types'
 
 /** The backend default when the business has not set direct_purchase_roles. */
@@ -19,6 +19,8 @@ export function limitFullText(name: LimitName, max: number): string {
 }
 
 export interface EntitlementsAccess {
+  /** The business's type; retail when unknown (an older saved session). */
+  businessType: BusinessType
   entitlements: BusinessEntitlements | null
   hasFeature: (feature: PlanFeature) => boolean
   hasModule: (module: BusinessModule) => boolean
@@ -35,11 +37,15 @@ export interface EntitlementsAccess {
  * entitlements existed, until /auth/me refreshes it) nothing is hidden or locked: the
  * server still refuses anything the plan does not allow.
  */
-export function accessFor(entitlements: BusinessEntitlements | null | undefined): EntitlementsAccess {
+export function accessFor(
+  entitlements: BusinessEntitlements | null | undefined,
+  businessType: BusinessType = 'retail',
+): EntitlementsAccess {
   const e = entitlements ?? null
   const hasFeature = (f: PlanFeature) => e === null || e.features.includes(f)
   const limit = (name: LimitName) => e?.limits?.[name] ?? null
   return {
+    businessType,
     entitlements: e,
     hasFeature,
     hasModule: (m) => e === null || e.modules.includes(m),
@@ -67,5 +73,8 @@ export function useEntitlements(): EntitlementsAccess {
     // Observe only: the banner owns the fetch, so pages and tests do not each call /auth/me.
     enabled: false,
   })
-  return accessFor(me?.business?.entitlements ?? user?.business?.entitlements)
+  return accessFor(
+    me?.business?.entitlements ?? user?.business?.entitlements,
+    me?.business?.business_type ?? user?.business?.business_type ?? 'retail',
+  )
 }

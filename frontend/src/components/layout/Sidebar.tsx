@@ -5,6 +5,7 @@ import {
   Users, TrendingUp, ClipboardCheck, Clock, Receipt, UserRound, Tag, BarChart2,
   BrainCircuit, TrendingDown, ChevronDown, Trophy, Zap, Settings, RefreshCw,
   FileBarChart, MessageSquare, Scissors, Landmark, BadgeCheck, Lock, SlidersHorizontal, ShieldCheck,
+  Car, IdCard, Link2,
   type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -118,6 +119,17 @@ const allEntries: TopLevelEntry[] = [
       },
     ],
   },
+]
+
+/** A vehicle business's menu: its own screens plus the shared Users, Roles, Settings and Subscription. */
+const vehicleEntries: TopLevelEntry[] = [
+  { kind: 'link', to: '/fleet',        label: 'Fleet',        icon: Car,              roles: ['admin'], perm: 'fleet.view' },
+  { kind: 'link', to: '/drivers',      label: 'Drivers',      icon: IdCard,           roles: ['admin'], perm: 'fleet.view' },
+  { kind: 'link', to: '/assignments',  label: 'Assignments',  icon: Link2,            roles: ['admin'], perm: 'fleet.view' },
+  { kind: 'link', to: '/users',        label: 'Users',        icon: Users,            roles: ['admin'], perm: 'users.manage' },
+  { kind: 'link', to: '/roles',        label: 'Roles',        icon: ShieldCheck,      roles: ['admin'], perm: 'roles.manage' },
+  { kind: 'link', to: '/settings',     label: 'Settings',     icon: SlidersHorizontal, roles: ['admin'], perm: 'settings.manage' },
+  { kind: 'link', to: '/subscription', label: 'Subscription', icon: BadgeCheck,       roles: ['admin'], perm: 'settings.manage' },
 ]
 
 /** Purchases: into the store (distribution module, admin/store keeper) or a shop (direct_purchase_roles). */
@@ -275,8 +287,9 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const brand = useBusinessBrand()
   const brandName = brand?.displayName ?? 'Biashara Kidigit'
   // The base role picks the menu layout (data scope); each item's permission decides whether it shows.
+  const menu = access.businessType === 'vehicle' ? vehicleEntries : allEntries
   const entries = visibleChildren(
-    allEntries.filter(e => (e.roles as readonly Role[]).includes(role)),
+    menu.filter(e => (e.roles as readonly Role[]).includes(role)),
     access,
     role,
     can,

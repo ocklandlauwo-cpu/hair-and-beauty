@@ -7,9 +7,11 @@ import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
 import { apiErrorMessage } from '@/components/platform/platformUi'
 import RoleFormModal from '@/pages/roles/RoleFormModal'
+import { useEntitlements } from '@/hooks/useEntitlements'
 
 export default function RolesPage() {
   const qc = useQueryClient()
+  const vehicle = useEntitlements().businessType === 'vehicle'
   const [editing, setEditing] = useState<BusinessRole | null | undefined>(undefined)
 
   const { data: roles, isLoading, isError } = useQuery({
@@ -81,7 +83,9 @@ export default function RolesPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold text-gray-900">Roles</h1>
-          <p className="text-sm text-gray-500">Choose what each role may do. A role's base decides which shop data it sees.</p>
+          <p className="text-sm text-gray-500">
+            {vehicle ? 'Choose what each role may do.' : "Choose what each role may do. A role's base decides which shop data it sees."}
+          </p>
         </div>
         <button
           onClick={() => setEditing(null)}

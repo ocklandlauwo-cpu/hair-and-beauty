@@ -20,7 +20,9 @@ export type PlanFeature =
 export type BusinessModule =
   | 'customers' | 'saloon_center' | 'attendance' | 'distribution' | 'expiry_tracking' | 'wholesale_tier' | 'measured_products'
 
-export type LimitName = 'shops' | 'users' | 'products'
+export type BusinessType = 'retail' | 'vehicle'
+
+export type LimitName = 'shops' | 'users' | 'products' | 'vehicles'
 
 export interface LimitUsage {
   /** null = unlimited */
@@ -35,7 +37,8 @@ export interface BusinessEntitlements {
   plan: { code: string; name: string } | null
   features: PlanFeature[]
   modules: BusinessModule[]
-  limits: Record<LimitName, LimitUsage>
+  /** Retail: shops, users, products. Vehicle: vehicles, users. */
+  limits: Partial<Record<LimitName, LimitUsage>>
   direct_purchase_roles: DirectPurchaseRole[]
   /** Locked feature → the name of the cheapest plan that has it (null when none does). */
   locked: Partial<Record<PlanFeature, string | null>>
@@ -60,6 +63,8 @@ export interface User {
     name: string
     /** The resolved shown name (falls back to name). */
     display_name?: string
+    /** Set at creation, never changes; a session saved before it existed counts as retail. */
+    business_type?: BusinessType
     logo_url?: string | null
     default_wholesale_threshold?: number
     sms_summary?: { frequency: 'off' | 'daily' | 'weekly' | 'monthly'; recipients: number[] }

@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { ImageUp, Trash2 } from 'lucide-react'
 import { businessApi, LOGO_ACCEPT, LOGO_MAX_BYTES, type BusinessBrand } from '@/api/business'
 import { useBusinessBrand } from '@/hooks/useBusinessBrand'
+import { useEntitlements } from '@/hooks/useEntitlements'
 import { apiErrorMessage } from '@/components/platform/platformUi'
 import { applyBrand } from './brandCache'
 
@@ -14,6 +15,8 @@ const input =
 export default function BrandingCard() {
   const qc = useQueryClient()
   const brand = useBusinessBrand()
+  // The wholesale threshold is a retail setting.
+  const retail = useEntitlements().businessType === 'retail'
   // The latest server answer wins over the session copy until /auth/me refreshes.
   const [saved, setSaved] = useState<BusinessBrand | null>(null)
   const logoUrl = saved ? saved.logo_url : brand?.logoUrl ?? null
@@ -50,7 +53,7 @@ export default function BrandingCard() {
   const save = useMutation({
     mutationFn: () => businessApi.updateSettings({
       display_name: displayName.trim() === '' ? null : displayName.trim(),
-      default_wholesale_threshold: Number(threshold),
+      ...(retail ? { default_wholesale_threshold: Number(threshold) } : {}),
     }),
     onSuccess: (res) => {
       if (res.data.data.business) onBrand(res.data.data.business)
@@ -71,7 +74,7 @@ export default function BrandingCard() {
   }
 
   const thresholdNum = Number(threshold)
-  const thresholdValid = Number.isInteger(thresholdNum) && thresholdNum >= 1 && thresholdNum <= 10000
+  const thresholdValid = !retail || Number.isInteger(thresholdNum) && thresholdNum >= 1 && thresholdNum <= 10000
 
   return (
     <section className="space-y-5 rounded-2xl border border-warm-200 bg-white p-6">
@@ -124,12 +127,12 @@ export default function BrandingCard() {
             onChange={(e) => { setDirty(true); setDisplayName(e.target.value) }} className={input} />
           <p className="mt-1 text-xs text-gray-400">Leave blank to use the registered name.</p>
         </div>
-        <div>
+        {retail && <div>
           <label htmlFor="bs-threshold" className="block text-sm font-medium text-gray-700">Default wholesale threshold</label>
           <input id="bs-threshold" type="number" min={1} max={10000} value={threshold}
             onChange={(e) => { setDirty(true); setThreshold(e.target.value) }} className={input} />
           <p className="mt-1 text-xs text-gray-400">Quantity from which new products sell at the wholesale price.</p>
-        </div>
+        </div>}
         <div className="sm:col-span-2">
           <button
             type="submit"

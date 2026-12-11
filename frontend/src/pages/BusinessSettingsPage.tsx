@@ -18,7 +18,7 @@ const ROLES: { value: DirectPurchaseRole; label: string }[] = [
 /** Admin settings for the business (businesses.settings). */
 export default function BusinessSettingsPage() {
   const qc = useQueryClient()
-  const { directPurchaseRoles } = useEntitlements()
+  const { directPurchaseRoles, businessType } = useEntitlements()
   const withAdmin = (list: DirectPurchaseRole[]) => Array.from(new Set<DirectPurchaseRole>(['admin', ...list]))
   const [roles, setRoles] = useState<DirectPurchaseRole[]>(() => withAdmin(directPurchaseRoles))
   // Unsaved edits win; otherwise follow the server (e.g. ['me'] refreshing after load or a save).
@@ -47,6 +47,16 @@ export default function BusinessSettingsPage() {
   const toggle = (role: DirectPurchaseRole) => {
     setDirty(true)
     setRoles(prev => prev.includes(role) ? prev.filter(r => r !== role) : [...prev, role])
+  }
+
+  // A vehicle business only has its identity: payment methods, SMS, wholesale and purchasing are retail.
+  if (businessType === 'vehicle') {
+    return (
+      <div className="mx-auto max-w-2xl space-y-6">
+        <h1 className="text-xl font-semibold text-gray-900">Business Settings</h1>
+        <BrandingCard />
+      </div>
+    )
   }
 
   return (
