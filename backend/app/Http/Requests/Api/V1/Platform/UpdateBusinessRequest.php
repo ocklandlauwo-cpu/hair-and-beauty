@@ -22,6 +22,12 @@ class UpdateBusinessRequest extends FormRequest
             'contact_email' => ['sometimes', 'nullable', 'email', 'max:255'],
             'address' => ['sometimes', 'nullable', 'string', 'max:255'],
             'tin' => ['sometimes', 'nullable', 'string', 'max:30'],
+            // Fixed at creation: sending the current value is harmless, a different one is refused.
+            'business_type' => ['sometimes', function (string $attribute, mixed $value, \Closure $fail) {
+                if ($value !== $this->route('business')?->business_type) {
+                    $fail("The business type can't be changed.");
+                }
+            }],
         ];
     }
 }

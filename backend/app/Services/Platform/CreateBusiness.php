@@ -41,6 +41,7 @@ class CreateBusiness
                 'address' => $data['address'] ?? null,
                 'tin' => $data['tin'] ?? null,
                 'plan_id' => $data['plan_id'],
+                'business_type' => $data['business_type'],
                 'trial_ends_at' => $isTrial ? $today->copy()->addDays(self::TRIAL_DAYS - 1)->toDateString() : null,
                 'is_active' => true,
             ]);
@@ -55,11 +56,14 @@ class CreateBusiness
             // then does the outer transaction roll back the business itself.
             BusinessContext::run($business, fn () => DB::transaction(function () use ($data) {
                 // Built-in roles and payment methods first: the first admin gets Administrator.
-                $roles = BusinessDefaults::seed();
+                $roles = BusinessDefaults::seed($data['business_type']);
 
-                Location::create(['name' => $data['store_name'], 'type' => 'store']);
-                foreach ($data['shops'] as $shop) {
-                    Location::create(['name' => $shop, 'type' => 'shop']);
+                // A vehicle business has no store or shops.
+                if ($data['business_type'] === 'retail') {
+                    Location::create(['name' => $data['store_name'], 'type' => 'store']);
+                    foreach ($data['shops'] as $shop) {
+                        Location::create(['name' => $shop, 'type' => 'shop']);
+                    }
                 }
 
                 $admin = new User([

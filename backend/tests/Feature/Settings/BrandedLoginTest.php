@@ -27,7 +27,7 @@ function blBusiness(string $name = 'Brand Biz'): array
         'contact_email' => "owner-{$u}@example.com",
         'plan_id' => Plan::where('code', 'professional')->value('id'), 'start' => 'trial',
         'admin' => ['name' => 'BL Admin', 'email' => "bl-admin-{$u}@example.com", 'password' => 'secret-pass-1'],
-        'store_name' => 'Main Store', 'shops' => ['Shop A'],
+        'business_type' => 'retail', 'store_name' => 'Main Store', 'shops' => ['Shop A'],
     ], null);
 
     return [$business->fresh(), User::withoutGlobalScopes()->where('business_id', $business->id)->sole()];

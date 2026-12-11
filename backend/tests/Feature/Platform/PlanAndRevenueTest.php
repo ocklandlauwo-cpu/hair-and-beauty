@@ -48,7 +48,7 @@ it('lists plans with prices, limits and features', function () {
 
     expect($plans->pluck('code')->all())->toContain('starter', 'business', 'professional');
     $business = $plans->firstWhere('code', 'business');
-    expect(array_keys($business))->toEqualCanonicalizing(['id', 'code', 'name', 'monthly_price', 'annual_price',
+    expect(array_keys($business))->toEqualCanonicalizing(['id', 'code', 'business_type', 'max_vehicles', 'name', 'monthly_price', 'annual_price',
         'max_shops', 'max_users', 'max_products', 'sms_per_month', 'features', 'is_active'])
         ->and($business['features'])->toContain('bank_cash');
 });

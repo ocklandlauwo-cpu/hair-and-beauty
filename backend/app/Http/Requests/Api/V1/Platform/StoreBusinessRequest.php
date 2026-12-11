@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1\Platform;
 
+use App\Models\Business;
 use App\Models\SubscriptionEntry;
 use App\Models\User;
 use App\Support\UserIdentity;
@@ -24,7 +25,7 @@ class StoreBusinessRequest extends FormRequest
             $admin['email'] = User::canonicalEmail($admin['email']);
             $this->merge(['admin' => $admin]);
         }
-        if (! $this->has('store_name')) {
+        if ($this->input('business_type') !== 'vehicle' && ! $this->has('store_name')) {
             $this->merge(['store_name' => 'Main Store']);
         }
     }
@@ -39,7 +40,10 @@ class StoreBusinessRequest extends FormRequest
             'contact_email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string', 'max:255'],
             'tin' => ['nullable', 'string', 'max:30'],
-            'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('is_active', true)],
+            'business_type' => ['required', Rule::in(Business::TYPES)],
+            // An active plan of the chosen business type (a vehicle business can't be on a retail plan, nor the reverse).
+            'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')->where('is_active', true)
+                ->where('business_type', is_string($this->input('business_type')) ? $this->input('business_type') : 'retail')],
 
             'start' => ['required', Rule::in(['trial', 'payment'])],
             'payment' => ['exclude_unless:start,payment', 'required', 'array'],
@@ -68,9 +72,10 @@ class StoreBusinessRequest extends FormRequest
             ],
             'admin.password' => ['required', 'string', 'min:8'],
 
-            'store_name' => ['required', 'string', 'max:100'],
-            'shops' => ['required', 'array', 'min:1'],
-            'shops.*' => ['required', 'string', 'max:100', 'distinct'],
+            // A vehicle business has no store or shops: the fields are ignored.
+            'store_name' => ['exclude_if:business_type,vehicle', 'required', 'string', 'max:100'],
+            'shops' => ['exclude_if:business_type,vehicle', 'required', 'array', 'min:1'],
+            'shops.*' => ['exclude_if:business_type,vehicle', 'required', 'string', 'max:100', 'distinct'],
         ];
     }
 }

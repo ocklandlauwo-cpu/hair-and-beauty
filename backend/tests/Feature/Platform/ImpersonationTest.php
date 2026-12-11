@@ -40,7 +40,7 @@ function impCreateBusiness(): array
         'plan_id' => Plan::where('code', 'business')->value('id'),
         'start' => 'trial',
         'admin' => ['name' => 'Imp Admin', 'email' => "imp-admin-{$u}@example.com", 'password' => 'secret-pass-1'],
-        'store_name' => 'Main Store',
+        'business_type' => 'retail', 'store_name' => 'Main Store',
         'shops' => ['Imp Shop'],
     ], impHeaders(User::factory()->superAdmin()->create()))->assertCreated()->json('data.id');
 

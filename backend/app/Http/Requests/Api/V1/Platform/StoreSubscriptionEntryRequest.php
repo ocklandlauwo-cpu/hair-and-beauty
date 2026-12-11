@@ -23,8 +23,10 @@ class StoreSubscriptionEntryRequest extends FormRequest
 
             // An active plan, or the business's current plan even if since deactivated (a renewal).
             'plan_id' => ['exclude_unless:type,subscription', 'required', 'integer',
-                Rule::exists('plans', 'id')->where(fn ($q) => $q->where('is_active', true)
-                    ->orWhere('id', $this->route('business')?->plan_id ?? 0))],
+                Rule::exists('plans', 'id')
+                    ->where(fn ($q) => $q->where('is_active', true)->orWhere('id', $this->route('business')?->plan_id ?? 0))
+                    // Only a plan of the business's own type.
+                    ->where('business_type', $this->route('business')?->business_type ?? 'retail')],
             'billing_cycle' => ['exclude_unless:type,subscription', 'required', Rule::in(SubscriptionEntry::BILLING_CYCLES)],
 
             'addon_type' => ['exclude_unless:type,addon', 'required', Rule::in(SubscriptionEntry::ADDON_TYPES)],

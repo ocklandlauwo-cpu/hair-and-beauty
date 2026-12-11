@@ -29,11 +29,13 @@ class BusinessController extends Controller
         $filters = $request->validate([
             'status' => ['nullable', Rule::in(self::STATUSES)],
             'expiring_within' => ['nullable', 'integer', 'min:0', 'max:3650'],
+            'type' => ['nullable', Rule::in(Business::TYPES)],
         ]);
 
         $rows = Business::query()
             ->with(['plan:id,code,name', 'subscriptionEntries' => fn ($q) => $q->notVoided()])
             ->withCount('users')
+            ->when($filters['type'] ?? null, fn ($q, $type) => $q->where('business_type', $type))
             ->orderBy('name')
             ->get()
             ->map(fn (Business $b) => $this->summary($b))
@@ -92,7 +94,7 @@ class BusinessController extends Controller
         $business = $create->handle($request->validated(), $request->user());
 
         // No limit here (the plan was just chosen), but say so when the shops exceed it.
-        $warning = Entitlements::for($business)->overLimitWarning('shops');
+        $warning = $business->isVehicle() ? null : Entitlements::for($business)->overLimitWarning('shops');
 
         return response()->json(['data' => ['id' => $business->id]] + ($warning === null ? [] : ['warning' => $warning]), 201);
     }
@@ -115,6 +117,10 @@ class BusinessController extends Controller
     /** Replaces the business's ticked modules (Super Admin). */
     public function setModules(Request $request, Business $business): JsonResponse
     {
+        if ($business->isVehicle()) {
+            return $this->typeMismatch();
+        }
+
         $data = $request->validate([
             'modules' => ['present', 'array'],
             'modules.*' => ['string', 'distinct', Rule::in(Business::MODULES)],
@@ -125,6 +131,14 @@ class BusinessController extends Controller
         Entitlements::forget($business);
 
         return response()->json(['data' => ['id' => $business->id, 'modules' => $business->modules]]);
+    }
+
+    private function typeMismatch(): JsonResponse
+    {
+        return response()->json([
+            'code' => 'business_type_mismatch',
+            'message' => "This feature isn't available for this type of business.",
+        ], 422);
     }
 
     private function fresh(Business $business): Business
@@ -141,6 +155,7 @@ class BusinessController extends Controller
             'id' => $b->id,
             'name' => $b->name,
             'slug' => $b->slug,
+            'business_type' => $b->business_type,
             'industry' => $b->industry,
             'owner_name' => $b->owner_name,
             'phone' => $b->contact_phone,

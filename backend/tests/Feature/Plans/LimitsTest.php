@@ -267,7 +267,7 @@ it('warns when the new-business wizard creates more shops than the plan allows',
         'name' => "Lim Wizard {$u}".count($shops), 'industry' => 'retail', 'contact_phone' => '0754 000 111',
         'owner_name' => 'Jane', 'plan_id' => Plan::where('code', 'starter')->value('id'), 'start' => 'trial',
         'admin' => ['name' => 'A', 'email' => 'lim-'.uniqid().'@example.com', 'password' => 'secret-pass-1'],
-        'store_name' => 'Main Store', 'shops' => $shops,
+        'business_type' => 'retail', 'store_name' => 'Main Store', 'shops' => $shops,
     ];
 
     $ok = $this->postJson('/api/v1/platform/businesses', $payload(['One']))->assertCreated();

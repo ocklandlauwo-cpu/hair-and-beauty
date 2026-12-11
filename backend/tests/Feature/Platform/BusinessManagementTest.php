@@ -43,7 +43,7 @@ function bmPayload(array $overrides = []): array
             'email' => "Admin-{$u}@Example.com",
             'password' => 'secret-pass-1',
         ],
-        'store_name' => 'Main Store',
+        'business_type' => 'retail', 'store_name' => 'Main Store',
         'shops' => ['Kariakoo Shop', 'Mlimani Shop'],
     ], $overrides);
 }
@@ -217,7 +217,7 @@ it('index shows plan and access status and filters by status and expiry', functi
 
     $rows = collect($this->getJson('/api/v1/platform/businesses', $headers)->assertOk()->json('data'));
     $row = $rows->firstWhere('id', $b->id);
-    expect(array_keys($row))->toEqualCanonicalizing(['id', 'name', 'slug', 'industry', 'owner_name', 'phone', 'plan', 'is_active', 'users_count', 'access', 'logo_url'])
+    expect(array_keys($row))->toEqualCanonicalizing(['id', 'name', 'slug', 'business_type', 'industry', 'owner_name', 'phone', 'plan', 'is_active', 'users_count', 'access', 'logo_url'])
         ->and($row['phone'])->toBe('0754 000 111')
         ->and($row['plan'])->toBe(['id' => $b->plan_id, 'code' => 'business', 'name' => 'Business'])
         ->and($row['users_count'])->toBe(1)

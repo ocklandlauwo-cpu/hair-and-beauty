@@ -39,6 +39,7 @@ function seWizard(?array $payment = null): array
         'plan_id' => sePlanId('business'),
         'start' => $payment ? 'payment' : 'trial',
         'admin' => ['name' => 'Admin', 'email' => $email, 'password' => 'secret-pass-1'],
+        'business_type' => 'retail',
         'shops' => ['Shop A'],
     ];
     if ($payment) {

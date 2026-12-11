@@ -22,6 +22,10 @@ class BusinessLocationController extends Controller
 
     public function store(Request $request, Business $business): JsonResponse
     {
+        if ($business->isVehicle()) {
+            return $this->typeMismatch();
+        }
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             'type' => ['required', Rule::in(['store', 'shop'])],
@@ -36,6 +40,10 @@ class BusinessLocationController extends Controller
 
     public function update(Request $request, Business $business, int $location): JsonResponse
     {
+        if ($business->isVehicle()) {
+            return $this->typeMismatch();
+        }
+
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:100'],
             'is_active' => ['sometimes', 'boolean'],
@@ -54,6 +62,15 @@ class BusinessLocationController extends Controller
         return response()->json($this->withWarning(
             ['data' => $row->only(self::FIELDS)], $business, $reactivated && $row->type === 'shop',
         ));
+    }
+
+    /** A vehicle business has no stores or shops. */
+    private function typeMismatch(): JsonResponse
+    {
+        return response()->json([
+            'code' => 'business_type_mismatch',
+            'message' => "This feature isn't available for this type of business.",
+        ], 422);
     }
 
     /**

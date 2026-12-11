@@ -68,7 +68,7 @@ function rmNewBusiness(): array
         'name' => "RM Biz {$u}", 'industry' => 'retail', 'contact_phone' => '0754 000 111', 'owner_name' => 'Owner',
         'plan_id' => Plan::where('code', 'professional')->value('id'), 'start' => 'trial',
         'admin' => ['name' => 'First Admin', 'email' => "rm-admin-{$u}@example.com", 'password' => 'secret-pass-1'],
-        'store_name' => 'Main Store', 'shops' => ['Shop A'],
+        'business_type' => 'retail', 'store_name' => 'Main Store', 'shops' => ['Shop A'],
     ], null);
     $admin = User::withoutGlobalScopes()->where('business_id', $business->id)->sole();
 
