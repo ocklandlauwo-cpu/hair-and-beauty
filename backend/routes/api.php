@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AttendanceController;
 use App\Http\Controllers\Api\V1\AskedProductController;
 use App\Http\Controllers\Api\V1\ChartController;
+use App\Http\Controllers\Api\V1\Fleet\AssignmentController;
 use App\Http\Controllers\Api\V1\Fleet\DriverController;
 use App\Http\Controllers\Api\V1\Fleet\GuarantorController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleController;
@@ -267,8 +268,13 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('/drivers/{driver}/guarantors', [GuarantorController::class, 'store'])->whereNumber('driver')->middleware('permission:drivers.manage')->name('guarantors.store');
                 Route::post('/vehicle-types', [VehicleTypeController::class, 'store'])->middleware('permission:fleet.manage')->name('vehicle-types.store');
                 Route::post('/vehicles', [VehicleController::class, 'store'])->middleware('permission:fleet.manage')->name('vehicles.store');
+                Route::post('/assignments', [AssignmentController::class, 'store'])->middleware('permission:assignments.manage')->name('assignments.store');
             });
             Route::post('/vehicles/{vehicle}/status', [VehicleStatusController::class, 'store'])->whereNumber('vehicle')->middleware('permission:fleet.manage')->name('vehicles.status');
+
+            // Assignments: reads need fleet.view, writes assignments.manage.
+            Route::get('/assignments', [AssignmentController::class, 'index'])->middleware('permission:fleet.view')->name('assignments.index');
+            Route::post('/assignments/{assignment}/end', [AssignmentController::class, 'end'])->whereNumber('assignment')->middleware('permission:assignments.manage')->name('assignments.end');
         });
     });
 });

@@ -59,14 +59,21 @@ class VehicleStatusService
                 ]);
             }
 
-            $v->update(['status' => $target]);
-
-            VehicleStatusChange::create([
-                'vehicle_id' => $v->id, 'from_status' => $from, 'to_status' => $target,
-                'reason' => $reason, 'changed_by' => $by->id,
-            ]);
+            $this->transition($v, $target, $reason, $by);
 
             return $v;
         });
+    }
+
+    /** Internal: set the status (including `assigned`, which only assignments use) and write the history row. */
+    public function transition(Vehicle $v, string $to, ?string $reason, User $by): void
+    {
+        $from = $v->status;
+        $v->update(['status' => $to]);
+
+        VehicleStatusChange::create([
+            'vehicle_id' => $v->id, 'from_status' => $from, 'to_status' => $to,
+            'reason' => $reason, 'changed_by' => $by->id,
+        ]);
     }
 }
