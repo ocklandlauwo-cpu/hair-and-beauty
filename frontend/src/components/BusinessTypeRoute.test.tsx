@@ -27,7 +27,7 @@ describe('BusinessTypeRoute', () => {
   it('sends a vehicle user visiting /stock to /fleet', async () => {
     signInVehicle()
     const router = visit('/stock')
-    expect(await screen.findByText('Fleet screen')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Fleet' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/fleet')
     expect(screen.queryByText('Stock screen')).toBeNull()
   })
@@ -35,7 +35,7 @@ describe('BusinessTypeRoute', () => {
   it('sends a vehicle user at / to /fleet', async () => {
     signInVehicle()
     const router = visit('/')
-    expect(await screen.findByText('Fleet screen')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Fleet' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/fleet')
   })
 
