@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\V1\AttendanceController;
 use App\Http\Controllers\Api\V1\AskedProductController;
 use App\Http\Controllers\Api\V1\ChartController;
+use App\Http\Controllers\Api\V1\Fleet\DriverController;
+use App\Http\Controllers\Api\V1\Fleet\GuarantorController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleStatusController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleTypeController;
@@ -252,7 +254,17 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::put('/vehicles/{vehicle}', [VehicleController::class, 'update'])->whereNumber('vehicle')->middleware('permission:fleet.manage')->name('vehicles.update');
             Route::delete('/vehicles/{vehicle}', [VehicleController::class, 'destroy'])->whereNumber('vehicle')->middleware('permission:fleet.manage')->name('vehicles.destroy');
 
+            // Drivers and guarantors: reads need fleet.view, writes drivers.manage.
+            Route::get('/drivers', [DriverController::class, 'index'])->middleware('permission:fleet.view')->name('drivers.index');
+            Route::get('/drivers/{driver}', [DriverController::class, 'show'])->whereNumber('driver')->middleware('permission:fleet.view')->name('drivers.show');
+            Route::put('/drivers/{driver}', [DriverController::class, 'update'])->whereNumber('driver')->middleware('permission:drivers.manage')->name('drivers.update');
+            Route::delete('/drivers/{driver}', [DriverController::class, 'destroy'])->whereNumber('driver')->middleware('permission:drivers.manage')->name('drivers.destroy');
+            Route::put('/guarantors/{guarantor}', [GuarantorController::class, 'update'])->whereNumber('guarantor')->middleware('permission:drivers.manage')->name('guarantors.update');
+            Route::delete('/guarantors/{guarantor}', [GuarantorController::class, 'destroy'])->whereNumber('guarantor')->middleware('permission:drivers.manage')->name('guarantors.destroy');
+
             Route::middleware('no-dups')->group(function () {
+                Route::post('/drivers', [DriverController::class, 'store'])->middleware('permission:drivers.manage')->name('drivers.store');
+                Route::post('/drivers/{driver}/guarantors', [GuarantorController::class, 'store'])->whereNumber('driver')->middleware('permission:drivers.manage')->name('guarantors.store');
                 Route::post('/vehicle-types', [VehicleTypeController::class, 'store'])->middleware('permission:fleet.manage')->name('vehicle-types.store');
                 Route::post('/vehicles', [VehicleController::class, 'store'])->middleware('permission:fleet.manage')->name('vehicles.store');
             });
