@@ -48,7 +48,7 @@ export default function ModulesUsageCard({ businessId, modules, limits }: Props)
         <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Usage</h2>
         <ul className="space-y-2 text-sm text-gray-800">
           {USAGE.map((u) => (
-            <li key={u.key}>{`${u.label} ${limits[u.key].used} of ${limits[u.key].max ?? 'unlimited'}`}</li>
+            <li key={u.key}>{`${u.label} ${limits[u.key]?.used ?? 0} of ${limits[u.key]?.max ?? 'unlimited'}`}</li>
           ))}
         </ul>
       </section>

@@ -13,6 +13,11 @@ export type AddonType = (typeof ADDON_TYPES)[number]
 
 export type EntryType = 'subscription' | 'addon' | 'extension'
 
+export const BUSINESS_TYPES = ['retail', 'vehicle'] as const
+export type BusinessType = (typeof BUSINESS_TYPES)[number]
+
+export const BUSINESS_TYPE_LABEL: Record<BusinessType, string> = { retail: 'Retail', vehicle: 'Vehicle' }
+
 export interface PlatformPlanRef {
   id: number
   code: string
@@ -24,6 +29,8 @@ export interface PlatformBusiness {
   name: string
   slug: string
   industry: string
+  /** Fixed at creation; absent from an older backend (then retail). */
+  business_type?: BusinessType
   /** The business logo, or null (Project 4). */
   logo_url?: string | null
   owner_name: string | null
@@ -85,7 +92,8 @@ export interface PlatformBusinessDetail extends PlatformBusiness {
   locations: PlatformLocation[]
   entries: PlatformEntry[]
   modules: string[]
-  limits: Record<'shops' | 'users' | 'products', { max: number | null; used: number }>
+  /** Retail: shops/users/products. Vehicle: vehicles/users. */
+  limits: Partial<Record<'shops' | 'users' | 'products' | 'vehicles', { max: number | null; used: number }>>
   /** This month's SMS usage (absent from an older backend). */
   sms?: SmsUsage
 }
@@ -102,6 +110,9 @@ export interface PlatformPlan {
   sms_per_month: number
   features: string[]
   is_active: boolean
+  business_type?: BusinessType
+  /** Vehicle plans only; null for retail. */
+  max_vehicles?: number | null
 }
 
 export const BUSINESS_MODULES = [
@@ -121,7 +132,11 @@ export const PLAN_FEATURES = [
 ] as const
 
 /** PUT /platform/plans/{id} — the code is immutable and not sent. */
-export type UpdatePlanPayload = Omit<PlatformPlan, 'id' | 'code'>
+export type UpdatePlanPayload = Omit<PlatformPlan, 'id' | 'code' | 'business_type' | 'max_products' | 'max_vehicles'> & {
+  max_products?: number | null
+  /** Vehicle plans only (required there, prohibited on retail). */
+  max_vehicles?: number
+}
 
 export interface RevenueFilters {
   from?: string
@@ -147,6 +162,7 @@ export interface Revenue {
 }
 
 export interface BusinessFilters {
+  type?: BusinessType
   status?: AccessStatus
   expiring_within?: number
 }
@@ -162,6 +178,7 @@ export interface PaymentFields {
 
 /** POST /platform/businesses — the one-shot wizard (StoreBusinessRequest). */
 export interface CreateBusinessPayload {
+  business_type: BusinessType
   name: string
   industry: string
   contact_phone: string
@@ -173,8 +190,9 @@ export interface CreateBusinessPayload {
   start: 'trial' | 'payment'
   payment?: PaymentFields
   admin: { name: string; email: string; phone: string | null; password: string }
-  store_name: string
-  shops: string[]
+  /** Retail only; omit for a vehicle business. */
+  store_name?: string
+  shops?: string[]
 }
 
 export interface UpdateBusinessPayload {

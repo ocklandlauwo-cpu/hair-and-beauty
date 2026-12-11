@@ -6,12 +6,13 @@ import { MemoryRouter } from 'react-router-dom'
 import { platformApi } from '@/api/platform'
 import BusinessesPage from './BusinessesPage'
 
-vi.mock('@/api/platform', () => ({
+vi.mock('@/api/platform', async (orig) => ({
+  ...(await orig<typeof import('@/api/platform')>()),
   platformApi: { businesses: vi.fn() },
 }))
 
 const row = {
-  id: 1, name: 'Hair & Beauty Intelligence', slug: 'hair-beauty', industry: 'beauty', owner_name: 'SmartOne Company',
+  id: 1, name: 'Hair & Beauty Intelligence', slug: 'hair-beauty', industry: 'beauty', business_type: 'retail', owner_name: 'SmartOne Company',
   phone: '0712', plan: { id: 3, code: 'professional', name: 'Professional' }, is_active: true, users_count: 4,
   access: { status: 'active', ends_at: '2027-11-25', grace_ends_at: '2027-12-02', days_left: 362 },
 }
@@ -53,5 +54,16 @@ describe('BusinessesPage', () => {
     renderPage()
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load businesses.')
     expect(screen.queryByText('No businesses found.')).not.toBeInTheDocument()
+  })
+
+  it('shows a Type column and filters by type', async () => {
+    vi.mocked(platformApi.businesses).mockResolvedValue({ data: { data: [row, { ...row, id: 2, name: 'Fleet One', business_type: 'vehicle' }] } } as never)
+    renderPage()
+    await screen.findByText('Fleet One')
+    expect(screen.getByRole('columnheader', { name: 'Type' })).toBeInTheDocument()
+    expect(screen.getByText('Vehicle', { selector: 'td' })).toBeInTheDocument()
+    expect(screen.getByText('Retail', { selector: 'td' })).toBeInTheDocument()
+    await userEvent.setup().selectOptions(screen.getByLabelText('Type'), 'vehicle')
+    await vi.waitFor(() => expect(platformApi.businesses).toHaveBeenLastCalledWith({ type: 'vehicle' }))
   })
 })

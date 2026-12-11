@@ -8,6 +8,8 @@ import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   BILLING_CYCLES,
+  BUSINESS_TYPES,
+  BUSINESS_TYPE_LABEL,
   PAYMENT_METHODS,
   platformApi,
   type BillingCycle,
@@ -28,6 +30,7 @@ const optional = (v: string) => (v.trim() === '' ? null : v.trim())
 
 const schema = z
   .object({
+    business_type: z.enum(BUSINESS_TYPES),
     name: z.string().trim().min(1, 'Business name is required').max(150),
     industry: z.string().trim().min(1, 'Industry is required').max(50),
     contact_phone: z.string().trim().min(1, 'Phone is required').max(20),
@@ -47,8 +50,8 @@ const schema = z
     admin_email: z.email('Enter a valid email'),
     admin_phone: z.string().max(20),
     admin_password: z.string().min(8, 'Password must be at least 8 characters'),
-    store_name: z.string().trim().min(1, 'Store name is required').max(100),
-    shops: z.array(z.object({ name: z.string().trim().min(1, 'Shop name is required').max(100) })).min(1, 'Add at least one shop'),
+    store_name: z.string().max(100),
+    shops: z.array(z.object({ name: z.string().max(100) })),
   })
   .superRefine((v, ctx) => {
     if (v.start !== 'payment') return
@@ -60,6 +63,13 @@ const schema = z
     if (v.paid_at === '') ctx.addIssue({ code: 'custom', path: ['paid_at'], message: 'Enter the payment date' })
   })
   .superRefine((v, ctx) => {
+    // Store and shops only exist for a retail business.
+    if (v.business_type !== 'retail') return
+    if (v.store_name.trim() === '') ctx.addIssue({ code: 'custom', path: ['store_name'], message: 'Store name is required' })
+    if (v.shops.length < 1) ctx.addIssue({ code: 'custom', path: ['shops'], message: 'Add at least one shop' })
+    v.shops.forEach((s, i) => {
+      if (s.name.trim() === '') ctx.addIssue({ code: 'custom', path: ['shops', i, 'name'], message: 'Shop name is required' })
+    })
     const seen = new Set<string>()
     v.shops.forEach((s, i) => {
       const key = s.name.trim().toLowerCase()
@@ -72,6 +82,7 @@ type FormValues = z.infer<typeof schema>
 
 function toPayload(v: FormValues): CreateBusinessPayload {
   const payload: CreateBusinessPayload = {
+    business_type: v.business_type,
     name: v.name.trim(),
     industry: v.industry.trim(),
     contact_phone: v.contact_phone.trim(),
@@ -82,8 +93,10 @@ function toPayload(v: FormValues): CreateBusinessPayload {
     plan_id: Number(v.plan_id),
     start: v.start,
     admin: { name: v.admin_name.trim(), email: v.admin_email.trim(), phone: optional(v.admin_phone), password: v.admin_password },
-    store_name: v.store_name.trim(),
-    shops: v.shops.map((s) => s.name.trim()),
+  }
+  if (v.business_type === 'retail') {
+    payload.store_name = v.store_name.trim()
+    payload.shops = v.shops.map((s) => s.name.trim())
   }
   if (v.start === 'payment') {
     payload.payment = {
@@ -116,11 +129,11 @@ export default function NewBusinessPage() {
     queryKey: ['platform', 'plans'],
     queryFn: () => platformApi.plans().then((r) => r.data.data),
   })
-  const activePlans = useMemo(() => (plans.data ?? []).filter((p) => p.is_active), [plans.data])
 
   const { register, control, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
+      business_type: 'retail',
       name: '', industry: '', contact_phone: '', owner_name: '', contact_email: '', address: '', tin: '',
       plan_id: '', start: 'trial',
       billing_cycle: 'monthly', period_start: '', amount: '', payment_method: '', payment_reference: '', paid_at: todayStr(),
@@ -130,14 +143,18 @@ export default function NewBusinessPage() {
     },
   })
   const shops = useFieldArray({ control, name: 'shops' })
+  const type = watch('business_type')
+  const activePlans = useMemo(() => (plans.data ?? []).filter((p) => p.is_active && (p.business_type ?? 'retail') === type), [plans.data, type])
 
   const start = watch('start')
   const planId = watch('plan_id')
   const cycle = watch('billing_cycle')
 
-  // Default to the first active plan once plans load.
+  // Default to the first plan of the chosen type; switching type clears a plan that no longer applies.
   useEffect(() => {
-    if (activePlans.length > 0 && getValues('plan_id') === '') setValue('plan_id', String(activePlans[0].id))
+    const current = getValues('plan_id')
+    if (current !== '' && !activePlans.some((p) => String(p.id) === current)) setValue('plan_id', '')
+    if (getValues('plan_id') === '' && activePlans.length > 0) setValue('plan_id', String(activePlans[0].id))
   }, [activePlans, getValues, setValue])
 
   // The amount follows the chosen plan and cycle; it stays editable.
@@ -171,6 +188,18 @@ export default function NewBusinessPage() {
         </Link>
         <h1 className="text-xl font-bold text-gray-900">New business</h1>
       </div>
+
+      <Section title="Business type">
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium text-gray-700">Business type</legend>
+          {BUSINESS_TYPES.map((t) => (
+            <label key={t} className="flex items-center gap-2 text-sm text-gray-700">
+              <input type="radio" value={t} {...register('business_type')} /> {BUSINESS_TYPE_LABEL[t]}
+            </label>
+          ))}
+          <p className="text-xs text-gray-500">The type is fixed once the business is created.</p>
+        </fieldset>
+      </Section>
 
       <Section title="Details">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -268,6 +297,7 @@ export default function NewBusinessPage() {
         </div>
       </Section>
 
+      {type === 'retail' && (
       <Section title="Store and shops">
         <Field id="nb-store" label="Central store name" error={errors.store_name?.message}>
           <input id="nb-store" {...register('store_name')} className={inputClass} />
@@ -297,6 +327,7 @@ export default function NewBusinessPage() {
           </button>
         </div>
       </Section>
+      )}
 
       {serverError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{serverError}</p>}
 

@@ -309,4 +309,25 @@ describe('BusinessDetailPage', () => {
     expect(platformApi.uploadBusinessLogo).toHaveBeenCalledWith(7, file)
     expect(await screen.findByRole('img', { name: 'Business logo' })).toHaveAttribute('src', 'http://x/storage/logos/7-a.png')
   })
+
+  it('shows a vehicle business with Vehicles usage and no Modules or Shops sections', async () => {
+    vi.mocked(platformApi.business).mockResolvedValue({ data: { data: {
+      ...detail, business_type: 'vehicle', modules: [], locations: [],
+      limits: { vehicles: { max: 5, used: 3 }, users: { max: 3, used: 2 } },
+    } } } as never)
+    setup()
+    expect(await screen.findByRole('heading', { name: 'Salon One' })).toBeInTheDocument()
+    expect(screen.getByText('Vehicles 3 / 5')).toBeInTheDocument()
+    expect(screen.getByText('Users 2 / 3')).toBeInTheDocument()
+    expect(screen.getByText('Vehicle', { selector: 'dd' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Modules' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /shops|locations/i })).not.toBeInTheDocument()
+  })
+
+  it('shows the business type read-only for a retail business', async () => {
+    setup()
+    await screen.findByRole('heading', { name: 'Salon One' })
+    expect(screen.getByText('Retail', { selector: 'dd' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Modules' })).toBeInTheDocument()
+  })
 })

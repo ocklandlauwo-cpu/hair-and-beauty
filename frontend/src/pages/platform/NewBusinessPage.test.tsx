@@ -23,6 +23,7 @@ vi.mock('@/api/platform', async (importOriginal) => {
 const plans = [
   { id: 1, code: 'starter', name: 'Starter', monthly_price: '25000.00', annual_price: '287500.00', max_shops: 1, max_users: 3, max_products: 2000, sms_per_month: 0, features: [], is_active: true },
   { id: 2, code: 'business', name: 'Business', monthly_price: '40000.00', annual_price: '460000.00', max_shops: 3, max_users: 10, max_products: 10000, sms_per_month: 40, features: [], is_active: true },
+  { id: 9, code: 'veh_starter', name: 'Fleet Starter', monthly_price: '10000.00', annual_price: '100000.00', max_shops: 0, max_users: 3, max_products: null, sms_per_month: 150, features: [], is_active: true, business_type: 'vehicle', max_vehicles: 5 },
 ]
 
 function setup() {
@@ -86,6 +87,7 @@ describe('NewBusinessPage', () => {
 
     expect(await screen.findByText('detail page')).toBeInTheDocument()
     expect(platformApi.createBusiness).toHaveBeenCalledWith({
+      business_type: 'retail',
       name: 'Salon One',
       industry: 'beauty',
       contact_phone: '0712000000',
@@ -139,5 +141,49 @@ describe('NewBusinessPage', () => {
       payment_reference: 'MP123',
       paid_at: '2026-11-28',
     })
+  })
+
+  it('defaults to Retail and lists only retail plans', async () => {
+    setup()
+    await screen.findByRole('option', { name: /Starter/ })
+    expect(screen.getByLabelText('Retail')).toBeChecked()
+    expect(screen.queryByRole('option', { name: /Fleet Starter/ })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Central store name')).toBeInTheDocument()
+  })
+
+  it('switching to Vehicle clears the plan, lists vehicle plans and hides store and shops', async () => {
+    setup()
+    const user = userEvent.setup()
+    await screen.findByRole('option', { name: /Starter/ })
+    await user.click(screen.getByLabelText('Vehicle'))
+    expect(await screen.findByRole('option', { name: /Fleet Starter/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Starter' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Plan')).toHaveValue('9')
+    expect(screen.queryByLabelText('Central store name')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Shop 1 name')).not.toBeInTheDocument()
+    await user.click(screen.getByLabelText('Retail'))
+    expect(screen.getByLabelText('Plan')).toHaveValue('1')
+  })
+
+  it('posts business_type vehicle without store_name or shops', async () => {
+    setup()
+    const user = userEvent.setup()
+    await screen.findByRole('option', { name: /Starter/ })
+    await user.click(screen.getByLabelText('Vehicle'))
+    await screen.findByRole('option', { name: /Fleet Starter/ })
+    await user.type(screen.getByLabelText('Business name'), 'Fleet One')
+    await user.type(screen.getByLabelText('Industry'), 'transport')
+    await user.type(screen.getByLabelText('Phone'), '0712000000')
+    await user.type(screen.getByLabelText('Owner name'), 'Asha Owner')
+    await user.type(screen.getByLabelText('Admin name'), 'Jane Admin')
+    await user.type(screen.getByLabelText('Admin email'), 'jane@fleet.test')
+    await user.type(screen.getByLabelText('Password'), 'secret123')
+    await user.click(screen.getByRole('button', { name: 'Create business' }))
+    expect(await screen.findByText('detail page')).toBeInTheDocument()
+    const payload = vi.mocked(platformApi.createBusiness).mock.calls[0][0]
+    expect(payload.business_type).toBe('vehicle')
+    expect(payload.plan_id).toBe(9)
+    expect(payload).not.toHaveProperty('shops')
+    expect(payload).not.toHaveProperty('store_name')
   })
 })

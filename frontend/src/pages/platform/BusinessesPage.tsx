@@ -2,17 +2,19 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
-import { platformApi, type BusinessFilters, type PlatformBusiness } from '@/api/platform'
+import { BUSINESS_TYPES, BUSINESS_TYPE_LABEL, platformApi, type BusinessFilters, type BusinessType, type PlatformBusiness } from '@/api/platform'
 import DataTable from '@/components/ui/DataTable'
 import { STATUS_OPTIONS, StatusBadge, inputClass, primaryButton } from '@/components/platform/platformUi'
 import type { AccessStatus } from '@/types'
 
 export default function BusinessesPage() {
   const [status, setStatus] = useState<AccessStatus | ''>('')
+  const [type, setType] = useState<BusinessType | ''>('')
   const [expiring, setExpiring] = useState(false)
 
   const filters: BusinessFilters = {
     ...(status ? { status } : {}),
+    ...(type ? { type } : {}),
     ...(expiring ? { expiring_within: 30 } : {}),
   }
 
@@ -45,6 +47,20 @@ export default function BusinessesPage() {
             ))}
           </select>
         </div>
+        <div className="space-y-1.5">
+          <label htmlFor="biz-type" className="block text-sm font-medium text-gray-700">Type</label>
+          <select
+            id="biz-type"
+            value={type}
+            onChange={(e) => setType(e.target.value as BusinessType | '')}
+            className={`${inputClass} w-44`}
+          >
+            <option value="">All</option>
+            {BUSINESS_TYPES.map((t) => (
+              <option key={t} value={t}>{BUSINESS_TYPE_LABEL[t]}</option>
+            ))}
+          </select>
+        </div>
         <label className="flex h-10 items-center gap-2 text-sm text-gray-700">
           <input type="checkbox" checked={expiring} onChange={(e) => setExpiring(e.target.checked)} />
           Expiring in 30 days
@@ -74,6 +90,7 @@ export default function BusinessesPage() {
                   </Link>
                 ),
               },
+              { key: 'business_type', header: 'Type', render: (b) => BUSINESS_TYPE_LABEL[b.business_type ?? 'retail'] },
               { key: 'industry', header: 'Industry' },
               { key: 'owner_name', header: 'Owner', render: (b) => b.owner_name ?? '—' },
               { key: 'plan', header: 'Plan', render: (b) => b.plan?.name ?? '—' },

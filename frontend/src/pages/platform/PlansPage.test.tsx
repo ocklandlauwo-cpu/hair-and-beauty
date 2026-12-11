@@ -19,6 +19,11 @@ const plans = [
     id: 2, code: 'business', name: 'Business', monthly_price: '40000.00', annual_price: '460000.00',
     max_shops: 3, max_users: 10, max_products: null, sms_per_month: 40, features: ['bank_cash', 'attendance'], is_active: true,
   },
+  {
+    id: 3, code: 'veh_starter', name: 'Fleet Starter', monthly_price: '10000.00', annual_price: '100000.00',
+    max_shops: 0, max_users: 3, max_products: null, sms_per_month: 150, features: [], is_active: true,
+    business_type: 'vehicle', max_vehicles: 5,
+  },
 ]
 
 function renderPage() {
@@ -60,5 +65,35 @@ describe('PlansPage', () => {
     })
     expect(payload.features.sort()).toEqual(['attendance', 'bank_cash', 'purchase_forecast'])
     expect(payload).not.toHaveProperty('code')
+  })
+
+  it('shows a type badge, filters by type and hides retail fields on vehicle plans', async () => {
+    renderPage()
+    const user = userEvent.setup()
+    const veh = await screen.findByRole('group', { name: 'Fleet Starter plan' })
+    expect(within(veh).getByText('Vehicle')).toBeInTheDocument()
+    expect(within(veh).getByLabelText('Max vehicles')).toHaveValue(5)
+    expect(within(veh).queryByLabelText('Max shops')).not.toBeInTheDocument()
+    expect(within(veh).queryByLabelText('Max products')).not.toBeInTheDocument()
+    expect(within(veh).queryByLabelText('Bank & cash management')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Business plan' })).queryByLabelText('Max vehicles')).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Type'), 'vehicle')
+    expect(screen.queryByRole('group', { name: 'Business plan' })).not.toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Fleet Starter plan' })).toBeInTheDocument()
+  })
+
+  it('saves max_vehicles for a vehicle plan and never sends shops/products', async () => {
+    renderPage()
+    const user = userEvent.setup()
+    const veh = await screen.findByRole('group', { name: 'Fleet Starter plan' })
+    const mv = within(veh).getByLabelText('Max vehicles')
+    await user.clear(mv)
+    await user.type(mv, '8')
+    await user.click(within(veh).getByRole('button', { name: /save/i }))
+    await vi.waitFor(() => expect(platformApi.updatePlan).toHaveBeenCalledTimes(1))
+    const [id, payload] = vi.mocked(platformApi.updatePlan).mock.calls[0]
+    expect(id).toBe(3)
+    expect(payload).toMatchObject({ max_vehicles: 8, max_users: 3, sms_per_month: 150, features: [] })
+    expect(payload).not.toHaveProperty('max_products')
   })
 })
