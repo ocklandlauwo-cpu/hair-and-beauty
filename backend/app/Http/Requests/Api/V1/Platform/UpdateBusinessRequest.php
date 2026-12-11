@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1\Platform;
 
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 
 /** Editable business details. Not the plan (changed by recording a payment), slug or active flag. */
@@ -22,12 +23,19 @@ class UpdateBusinessRequest extends FormRequest
             'contact_email' => ['sometimes', 'nullable', 'email', 'max:255'],
             'address' => ['sometimes', 'nullable', 'string', 'max:255'],
             'tin' => ['sometimes', 'nullable', 'string', 'max:30'],
-            // Fixed at creation: sending the current value is harmless, a different one is refused.
-            'business_type' => ['sometimes', function (string $attribute, mixed $value, \Closure $fail) {
-                if ($value !== $this->route('business')?->business_type) {
-                    $fail("The business type can't be changed.");
-                }
-            }],
         ];
+    }
+
+    /**
+     * The type is fixed at creation. Checked after validation so null and "" count too (a rule
+     * closure is skipped for empty values), and it is not a rule, so validated() never carries it.
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator) {
+            if ($this->exists('business_type') && $this->input('business_type') !== $this->route('business')?->business_type) {
+                $validator->errors()->add('business_type', "The business type can't be changed.");
+            }
+        }];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Platform;
 
+use App\Http\Controllers\Api\V1\Platform\Concerns\RefusesVehicleBusiness;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Models\Location;
@@ -18,6 +19,8 @@ use Illuminate\Validation\Rule;
  */
 class BusinessLocationController extends Controller
 {
+    use RefusesVehicleBusiness;
+
     private const FIELDS = ['id', 'name', 'type', 'is_active'];
 
     public function store(Request $request, Business $business): JsonResponse
@@ -62,15 +65,6 @@ class BusinessLocationController extends Controller
         return response()->json($this->withWarning(
             ['data' => $row->only(self::FIELDS)], $business, $reactivated && $row->type === 'shop',
         ));
-    }
-
-    /** A vehicle business has no stores or shops. */
-    private function typeMismatch(): JsonResponse
-    {
-        return response()->json([
-            'code' => 'business_type_mismatch',
-            'message' => "This feature isn't available for this type of business.",
-        ], 422);
     }
 
     /**

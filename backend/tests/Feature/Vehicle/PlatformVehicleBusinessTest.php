@@ -101,6 +101,16 @@ it('refuses to change the business type on update', function () {
     expect($b->refresh()->name)->toBe('Renamed');
 });
 
+it('refuses clearing the business type with null or an empty string', function () {
+    $b = pvbCreateVehicle();
+    $h = pvbHeaders();
+    foreach ([null, ''] as $value) {
+        $this->putJson("/api/v1/platform/businesses/{$b->id}", ['business_type' => $value], $h)
+            ->assertUnprocessable()->assertJsonPath('errors.business_type.0', "The business type can't be changed.");
+        expect($b->refresh()->business_type)->toBe('vehicle');
+    }
+});
+
 it('refuses modules and locations on a vehicle business', function () {
     $b = pvbCreateVehicle();
     $h = pvbHeaders();

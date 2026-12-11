@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Platform;
 
+use App\Http\Controllers\Api\V1\Platform\Concerns\RefusesVehicleBusiness;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Platform\StoreBusinessRequest;
 use App\Http\Requests\Api\V1\Platform\UpdateBusinessRequest;
@@ -20,6 +21,8 @@ use Illuminate\Validation\Rule;
 
 class BusinessController extends Controller
 {
+    use RefusesVehicleBusiness;
+
     private const STATUSES = [
         AccessStatus::INACTIVE, AccessStatus::TRIAL, AccessStatus::ACTIVE, AccessStatus::GRACE, AccessStatus::READ_ONLY,
     ];
@@ -131,14 +134,6 @@ class BusinessController extends Controller
         Entitlements::forget($business);
 
         return response()->json(['data' => ['id' => $business->id, 'modules' => $business->modules]]);
-    }
-
-    private function typeMismatch(): JsonResponse
-    {
-        return response()->json([
-            'code' => 'business_type_mismatch',
-            'message' => "This feature isn't available for this type of business.",
-        ], 422);
     }
 
     private function fresh(Business $business): Business
