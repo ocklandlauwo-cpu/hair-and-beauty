@@ -118,9 +118,20 @@ class FleetDocuments
         });
     }
 
-    /** Deletes every document of an owner: rows now, files once the surrounding transaction commits. */
+    /**
+     * Deletes every document of an owner: rows now, files once the surrounding transaction commits.
+     * Must run inside the caller's transaction: the owner row is locked first (as store() does), so an
+     * upload racing the owner's delete either commits before this reads the rows or waits and then
+     * finds no owner; no orphan document is left either way.
+     */
     public static function deleteFor(string $ownerType, int $ownerId): void
     {
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('FleetDocuments::deleteFor() must run inside a transaction.');
+        }
+        $model = self::OWNER_MODELS[$ownerType] ?? throw new \InvalidArgumentException("Unknown owner type {$ownerType}.");
+        $model::whereKey($ownerId)->lockForUpdate()->first();
+
         $query = FleetDocument::where('owner_type', $ownerType)->where('owner_id', $ownerId);
         $paths = (clone $query)->pluck('path')->all();
         if ($paths === []) {

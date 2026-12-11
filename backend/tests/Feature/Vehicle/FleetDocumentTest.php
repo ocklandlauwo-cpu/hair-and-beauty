@@ -314,6 +314,30 @@ it('keeps the files when the transaction that deletes the rows rolls back', func
     Storage::disk('fleet_docs')->assertMissing($doc->path);
 });
 
+it('locks the owner row before deleting its documents', function (string $ownerType) {
+    $b = fltBusiness();
+    $d = fdocDriver($b);
+    $ownerId = match ($ownerType) {
+        'vehicle' => fltVehicle($b, fltType($b), 'DOC12')->id,
+        'driver' => $d->id,
+        'guarantor' => BusinessContext::run($b, fn () => Guarantor::create(['driver_id' => $d->id, 'full_name' => 'G', 'phone' => '255700000003']))->id,
+    };
+    fdocRow($b, $ownerType, $ownerId);
+    $table = ['vehicle' => 'vehicles', 'driver' => 'drivers', 'guarantor' => 'guarantors'][$ownerType];
+
+    $sql = [];
+    DB::listen(function ($q) use (&$sql) {
+        $sql[] = strtolower($q->sql);
+    });
+    BusinessContext::run($b, fn () => DB::transaction(fn () => FleetDocuments::deleteFor($ownerType, $ownerId)));
+
+    $lock = collect($sql)->search(fn ($s) => str_contains($s, '"'.$table.'"') && str_contains($s, 'for update'));
+    $delete = collect($sql)->search(fn ($s) => str_starts_with($s, 'delete from "fleet_documents"'));
+    $read = collect($sql)->search(fn ($s) => str_contains($s, 'from "fleet_documents"'));
+    expect($lock)->toBeInt()->and($read)->toBeInt()->and($delete)->toBeInt()
+        ->and($lock)->toBeLessThan($read)->and($lock)->toBeLessThan($delete);
+})->with(['vehicle', 'driver', 'guarantor']);
+
 it('removes the new file when the row cannot be saved', function () {
     $b = fltBusiness();
     fltActAs($b);
