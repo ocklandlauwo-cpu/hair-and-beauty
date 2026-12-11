@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Services\Fleet;
+
+use App\Models\User;
+use App\Models\Vehicle;
+use App\Models\VehicleAssignment;
+use App\Models\VehicleStatusChange;
+use App\Support\Subscription\Entitlements;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/** Manual vehicle status changes: the rules, the assignment side effects and the history row. */
+class VehicleStatusService
+{
+    public const TIMEZONE = 'Africa/Dar_es_Salaam';
+
+    public function change(Vehicle $vehicle, string $to, ?string $reason, User $by): Vehicle
+    {
+        if (! in_array($to, Vehicle::STATUSES, true)) {
+            throw ValidationException::withMessages(['status' => 'Unknown vehicle status.']);
+        }
+        if ($to === 'assigned') {
+            throw ValidationException::withMessages(['status' => 'A vehicle becomes assigned only by assigning a driver.']);
+        }
+
+        return DB::transaction(function () use ($vehicle, $to, $reason, $by) {
+            /** @var Vehicle $v */
+            $v = Vehicle::whereKey($vehicle->id)->lockForUpdate()->firstOrFail();
+            $from = $v->status;
+
+            if ($from === $to) {
+                throw ValidationException::withMessages(['status' => "The vehicle is already {$to}."]);
+            }
+
+            /** @var VehicleAssignment|null $open */
+            $open = VehicleAssignment::where('vehicle_id', $v->id)->whereNull('ends_on')->lockForUpdate()->first();
+
+            $target = $to;
+            if ($to === 'available' && $open !== null) {
+                if (! in_array($from, ['maintenance', 'accident'], true)) {
+                    throw ValidationException::withMessages(['status' => "End the driver's assignment first."]);
+                }
+                // Back from repairs to the same driver.
+                $target = 'assigned';
+            }
+
+            $counted = fn (string $s) => in_array($s, Vehicle::COUNTED, true);
+            if ($counted($target) && ! $counted($from)) {
+                Entitlements::forUser($by)?->lockAndAssertCanAdd('vehicles');
+            }
+
+            if (in_array($to, ['stolen', 'disposed'], true) && $open !== null) {
+                $open->update([
+                    'ends_on' => Carbon::now(self::TIMEZONE)->toDateString(),
+                    'end_reason' => $to,
+                    'ended_by' => $by->id,
+                ]);
+            }
+
+            $v->update(['status' => $target]);
+
+            VehicleStatusChange::create([
+                'vehicle_id' => $v->id, 'from_status' => $from, 'to_status' => $target,
+                'reason' => $reason, 'changed_by' => $by->id,
+            ]);
+
+            return $v;
+        });
+    }
+}

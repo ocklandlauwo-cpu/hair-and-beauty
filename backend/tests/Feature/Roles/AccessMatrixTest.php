@@ -172,7 +172,8 @@ function matrixBusinessRoutes(): array
 {
     $out = [];
     foreach (Route::getRoutes() as $route) {
-        if (! in_array('business-access', $route->gatherMiddleware(), true)) {
+        // Vehicle (fleet) routes belong to vehicle businesses: this matrix is business 1 (retail); see Vehicle/VehicleApiTest.
+        if (! in_array('business-access', $route->gatherMiddleware(), true) || in_array('business-type:vehicle', $route->gatherMiddleware(), true)) {
             continue;
         }
         foreach ($route->methods() as $method) {

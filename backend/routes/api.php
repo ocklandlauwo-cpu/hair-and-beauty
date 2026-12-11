@@ -3,6 +3,9 @@
 use App\Http\Controllers\Api\V1\AttendanceController;
 use App\Http\Controllers\Api\V1\AskedProductController;
 use App\Http\Controllers\Api\V1\ChartController;
+use App\Http\Controllers\Api\V1\Fleet\VehicleController;
+use App\Http\Controllers\Api\V1\Fleet\VehicleStatusController;
+use App\Http\Controllers\Api\V1\Fleet\VehicleTypeController;
 use App\Http\Controllers\Api\V1\Auth\EndImpersonationController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
@@ -238,6 +241,22 @@ Route::prefix('v1')->name('v1.')->group(function () {
 
         // Vehicle (fleet) only: filled by the fleet routes (Vehicle V1 Tasks 6-9).
         Route::middleware('business-type:vehicle')->group(function () {
+            // Vehicle types and vehicles: reads need fleet.view, writes fleet.manage.
+            Route::get('/vehicle-types', [VehicleTypeController::class, 'index'])->middleware('permission:fleet.view')->name('vehicle-types.index');
+            Route::put('/vehicle-types/{vehicleType}', [VehicleTypeController::class, 'update'])->whereNumber('vehicleType')->middleware('permission:fleet.manage')->name('vehicle-types.update');
+            Route::delete('/vehicle-types/{vehicleType}', [VehicleTypeController::class, 'destroy'])->whereNumber('vehicleType')->middleware('permission:fleet.manage')->name('vehicle-types.destroy');
+
+            Route::get('/vehicles', [VehicleController::class, 'index'])->middleware('permission:fleet.view')->name('vehicles.index');
+            Route::get('/vehicles/summary', [VehicleController::class, 'summary'])->middleware('permission:fleet.view')->name('vehicles.summary');
+            Route::get('/vehicles/{vehicle}', [VehicleController::class, 'show'])->whereNumber('vehicle')->middleware('permission:fleet.view')->name('vehicles.show');
+            Route::put('/vehicles/{vehicle}', [VehicleController::class, 'update'])->whereNumber('vehicle')->middleware('permission:fleet.manage')->name('vehicles.update');
+            Route::delete('/vehicles/{vehicle}', [VehicleController::class, 'destroy'])->whereNumber('vehicle')->middleware('permission:fleet.manage')->name('vehicles.destroy');
+
+            Route::middleware('no-dups')->group(function () {
+                Route::post('/vehicle-types', [VehicleTypeController::class, 'store'])->middleware('permission:fleet.manage')->name('vehicle-types.store');
+                Route::post('/vehicles', [VehicleController::class, 'store'])->middleware('permission:fleet.manage')->name('vehicles.store');
+            });
+            Route::post('/vehicles/{vehicle}/status', [VehicleStatusController::class, 'store'])->whereNumber('vehicle')->middleware('permission:fleet.manage')->name('vehicles.status');
         });
     });
 });
