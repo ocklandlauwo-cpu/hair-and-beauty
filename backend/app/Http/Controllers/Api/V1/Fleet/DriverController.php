@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api\V1\Fleet;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Fleet\DriverRequest;
 use App\Models\Driver;
-use App\Models\FleetDocument;
+use App\Services\Fleet\FleetDocuments;
 use App\Support\PhoneNumber;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -189,10 +189,11 @@ class DriverController extends Controller
                 return true;
             }
 
-            // Files arrive in Task 9; the rows go now.
-            $guarantorIds = $driver->guarantors()->pluck('id');
-            FleetDocument::where('owner_type', 'guarantor')->whereIn('owner_id', $guarantorIds)->delete();
-            FleetDocument::where('owner_type', 'driver')->where('owner_id', $driver->id)->delete();
+            // Rows now; the files go once this transaction commits.
+            foreach ($driver->guarantors()->pluck('id') as $guarantorId) {
+                FleetDocuments::deleteFor('guarantor', (int) $guarantorId);
+            }
+            FleetDocuments::deleteFor('driver', $driver->id);
             $driver->guarantors()->delete();
             $driver->delete();
 

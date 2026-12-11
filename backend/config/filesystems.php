@@ -47,6 +47,17 @@ return [
             'report' => false,
         ],
 
+        // Vehicle V1 fleet documents (driver ID/licence copies, vehicle photos). On the Railway volume
+        // (mounted at storage/app/public) but never under a public URL: no `url`, and the storage link
+        // below covers storage/app/public/logos only. Served by FleetDocumentController alone.
+        'fleet_docs' => [
+            'driver' => 'local',
+            'root' => storage_path('app/public/fleet-docs'),
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),
@@ -73,8 +84,10 @@ return [
     |
     */
 
+    // Only the logos folder is published (URL /storage/logos/...). Never link the whole
+    // storage/app/public: it also holds fleet-docs, which must stay private.
     'links' => [
-        public_path('storage') => storage_path('app/public'),
+        public_path('storage/logos') => storage_path('app/public/logos'),
     ],
 
 ];

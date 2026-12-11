@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AskedProductController;
 use App\Http\Controllers\Api\V1\ChartController;
 use App\Http\Controllers\Api\V1\Fleet\AssignmentController;
 use App\Http\Controllers\Api\V1\Fleet\DriverController;
+use App\Http\Controllers\Api\V1\Fleet\FleetDocumentController;
 use App\Http\Controllers\Api\V1\Fleet\GuarantorController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleStatusController;
@@ -275,6 +276,14 @@ Route::prefix('v1')->name('v1.')->group(function () {
             // Assignments: reads need fleet.view, writes assignments.manage.
             Route::get('/assignments', [AssignmentController::class, 'index'])->middleware('permission:fleet.view')->name('assignments.index');
             Route::post('/assignments/{assignment}/end', [AssignmentController::class, 'end'])->whereNumber('assignment')->middleware('permission:assignments.manage')->name('assignments.end');
+
+            // Private documents: reads need fleet.view; upload/delete check the owner type's write
+            // permission in the controller (fleet.manage for vehicles, drivers.manage otherwise).
+            // No no-dups here: it hashes the body without the file, so two different files would clash.
+            Route::get('/fleet-documents', [FleetDocumentController::class, 'index'])->middleware('permission:fleet.view')->name('fleet-documents.index');
+            Route::post('/fleet-documents', [FleetDocumentController::class, 'store'])->name('fleet-documents.store');
+            Route::get('/fleet-documents/{document}/file', [FleetDocumentController::class, 'file'])->whereNumber('document')->middleware('permission:fleet.view')->name('fleet-documents.file');
+            Route::delete('/fleet-documents/{document}', [FleetDocumentController::class, 'destroy'])->whereNumber('document')->name('fleet-documents.destroy');
         });
     });
 });

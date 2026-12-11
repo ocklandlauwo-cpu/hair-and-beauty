@@ -5,9 +5,10 @@ namespace App\Http\Controllers\Api\V1\Fleet;
 use App\Http\Controllers\Api\V1\Fleet\Concerns\MapsVehicleUniqueViolations;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Fleet\VehicleRequest;
-use App\Models\FleetDocument;
 use App\Models\Vehicle;
 use App\Models\VehicleStatusChange;
+use App\Services\Fleet\FleetDocuments;
+use App\Support\PlateNumber;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -73,7 +74,7 @@ class VehicleController extends Controller
         $paged = Vehicle::with(['type:id,name', 'openAssignment.driver:id,full_name'])
             ->when($search !== '', function ($q) use ($search) {
                 $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($search)).'%';
-                $plate = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], \App\Support\PlateNumber::normalize($search)).'%';
+                $plate = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], PlateNumber::normalize($search)).'%';
                 $q->where(fn ($w) => $w->where('plate_number', 'like', $plate)
                     ->orWhereRaw('lower(make) like ?', [$like])
                     ->orWhereRaw('lower(model) like ?', [$like]));
@@ -164,8 +165,8 @@ class VehicleController extends Controller
         }
 
         DB::transaction(function () use ($vehicle) {
-            // No files exist yet for a never-assigned vehicle's documents service (Task 9 adds file cleanup).
-            FleetDocument::where('owner_type', 'vehicle')->where('owner_id', $vehicle->id)->delete();
+            // Rows now; the files go once this transaction commits.
+            FleetDocuments::deleteFor('vehicle', $vehicle->id);
             VehicleStatusChange::where('vehicle_id', $vehicle->id)->delete();
             $vehicle->delete();
         });

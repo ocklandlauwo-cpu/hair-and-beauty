@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Api\V1\Fleet;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Fleet\GuarantorRequest;
 use App\Models\Driver;
-use App\Models\FleetDocument;
 use App\Models\Guarantor;
+use App\Services\Fleet\FleetDocuments;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -50,8 +50,8 @@ class GuarantorController extends Controller
         $guarantor = Guarantor::findOrFail($id);
 
         DB::transaction(function () use ($guarantor) {
-            // Files arrive in Task 9; the rows go now.
-            FleetDocument::where('owner_type', 'guarantor')->where('owner_id', $guarantor->id)->delete();
+            // Rows now; the files go once this transaction commits.
+            FleetDocuments::deleteFor('guarantor', $guarantor->id);
             $guarantor->delete();
         });
 
