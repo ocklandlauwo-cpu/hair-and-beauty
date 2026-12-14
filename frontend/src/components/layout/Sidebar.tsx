@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Package, Boxes, Truck, ShoppingCart, CreditCard, FileText,
-  Users, TrendingUp, ClipboardCheck, Clock, Receipt, UserRound, Tag, BarChart2,
+  Users, TrendingUp, Clock, Receipt, UserRound, Tag, BarChart2,
   BrainCircuit, TrendingDown, ChevronDown, Trophy, Zap, Settings, RefreshCw,
   FileBarChart, MessageSquare, Scissors, Landmark, BadgeCheck, Lock, SlidersHorizontal, ShieldCheck,
   Car, IdCard, Link2,
@@ -49,7 +49,6 @@ type TopLevelEntry =
 const allEntries: TopLevelEntry[] = [
   { kind: 'link', to: '/',                label: 'Dashboard',      icon: LayoutDashboard, roles: ['admin', 'store_keeper', 'seller'] },
   { kind: 'link', to: '/stock',           label: 'Stock',          icon: Boxes,           roles: ['admin', 'store_keeper', 'seller'] },
-  { kind: 'link', to: '/reconciliations', label: 'Reconciliation', icon: ClipboardCheck,  roles: ['admin', 'store_keeper', 'seller'] },
   { kind: 'link', to: '/saloon-center',   label: 'Saloon Center',  icon: Scissors,        roles: ['admin', 'store_keeper', 'seller'], modules: ['saloon_center'] },
   { kind: 'link', to: '/expenses',        label: 'Expenses',       icon: Receipt,         roles: ['admin'] },
   { kind: 'link', to: '/subscription',    label: 'Subscription',   icon: BadgeCheck,      roles: ['admin'], perm: 'settings.manage' },

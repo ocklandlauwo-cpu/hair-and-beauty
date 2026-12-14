@@ -43,6 +43,16 @@ describe('Sidebar entitlements', () => {
     expect(screen.getByRole('link', { name: 'Business Settings' })).toBeInTheDocument()
   })
 
+  it('no longer shows Reconciliation to any role', async () => {
+    for (const role of ['admin', 'store_keeper', 'seller'] as Role[]) {
+      const { unmount } = renderSidebar(role, makeEntitlements())
+      await openAll()
+      expect(screen.queryByRole('link', { name: 'Reconciliation' })).toBeNull()
+      unmount()
+      localStorage.clear()
+    }
+  })
+
   it('hides items whose module is off', async () => {
     renderSidebar('admin', starterEntitlements())
     await openAll()

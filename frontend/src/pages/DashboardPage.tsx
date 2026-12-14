@@ -263,10 +263,6 @@ export default function DashboardPage() {
       {dashData?.role === 'seller' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <StatCard label="Sales Today" value={fmtTzs(dashData.sales_today)} sub={`${dashData.sales_count_today} transactions`} />
-          <StatCard
-            label="Daily Reconciliation"
-            value={dashData.reconciliation_pending ? 'Pending' : 'Submitted'}
-          />
           <StatCard label="Low Stock Items" value={dashData.low_stock_count} />
           <StatCard
             label="Attendance"

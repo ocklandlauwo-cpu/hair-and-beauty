@@ -28,7 +28,6 @@ import PurchasesPage from '@/pages/PurchasesPage'
 import NewPurchasePage from '@/pages/purchases/NewPurchasePage'
 import UsersPage from '@/pages/UsersPage'
 import ProductFormPage from '@/pages/products/ProductFormPage'
-import ReconciliationPage from '@/pages/ReconciliationPage'
 import AttendancePage from '@/pages/AttendancePage'
 import ExpensesPage from '@/pages/ExpensesPage'
 import PnlPage from '@/pages/PnlPage'
@@ -131,7 +130,8 @@ export const appRoutes: RouteObject[] = [
           { path: 'stock', element: <StockPage /> },
           { path: 'stock/history/:productId/:locationId', element: <StockMovementHistoryPage /> },
           { path: 'sales', element: <SalesPage /> },
-          { path: 'reconciliations', element: <ReconciliationPage /> },
+          // Reconciliation is hidden (owner, 2026-12-14); data and API are kept so it can return.
+          { path: 'reconciliations', element: <Navigate to="/" replace /> },
           { path: 'expenses', element: <ExpensesPage /> },
           // Plan features and business modules: a locked or disabled screen renders the upgrade page
           {
