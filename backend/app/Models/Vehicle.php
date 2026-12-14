@@ -46,4 +46,9 @@ class Vehicle extends Model
     {
         return $this->hasMany(VehicleStatusChange::class);
     }
+
+    public function rentalAgreements(): HasMany
+    {
+        return $this->hasMany(RentalAgreement::class);
+    }
 }

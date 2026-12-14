@@ -116,7 +116,7 @@ it('serves the permission catalogue with the fixed_by_base flags', function () {
 
     // Business 1 is retail: only its keys and their groups (Vehicle V1 Task 4).
     expect($data['groups'])->toBe(Permissions::groupsForType('retail'))
-        ->and($data['groups'])->toBe(array_values(array_diff(Permissions::GROUPS, ['Fleet'])))
+        ->and($data['groups'])->toBe(array_values(array_diff(Permissions::GROUPS, ['Fleet', 'Rent'])))
         ->and(count($data['permissions']))->toBe(count(Permissions::keysForType('retail')))
         ->and($data['permissions'][0])->toBe([
             'key' => 'sales.record', 'label' => 'Record sales', 'group' => 'Sales', 'allowed_bases' => ['admin', 'seller'], 'fixed_by_base' => false,

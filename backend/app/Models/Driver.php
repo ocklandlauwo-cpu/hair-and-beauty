@@ -37,4 +37,9 @@ class Driver extends Model
     {
         return $this->hasOne(VehicleAssignment::class)->whereNull('ends_on');
     }
+
+    public function rentalAgreements(): HasMany
+    {
+        return $this->hasMany(RentalAgreement::class);
+    }
 }

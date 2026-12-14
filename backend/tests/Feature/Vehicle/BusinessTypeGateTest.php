@@ -20,7 +20,7 @@ use Laravel\Sanctum\Sanctum;
 
 const BTG_MISMATCH = ['code' => 'business_type_mismatch', 'message' => "This feature isn't available for this type of business."];
 
-const BTG_VEHICLE_KEYS = ['users.manage', 'roles.manage', 'settings.manage', 'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage'];
+const BTG_VEHICLE_KEYS = ['users.manage', 'roles.manage', 'settings.manage', 'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'rent.view', 'rent.manage', 'payments.record', 'payments.void'];
 
 function btgBusiness(string $type): Business
 {
@@ -138,7 +138,7 @@ it('gives a vehicle admin only the Fleet and shared keys', function () {
 
     $data = $this->getJson('/api/v1/permissions')->assertOk()->json('data');
     expect(array_column($data['permissions'], 'key'))->toBe(BTG_VEHICLE_KEYS)
-        ->and($data['groups'])->toBe(['People', 'Business', 'Fleet'])
+        ->and($data['groups'])->toBe(['People', 'Business', 'Fleet', 'Rent'])
         ->and(array_column($data['base_roles'], 'key'))->toBe(['admin'])
         ->and($data['base_roles'][0]['grantable'])->toBe(BTG_VEHICLE_KEYS)
         ->and($data['base_roles'][0]['fixed'])->toBe([]);
@@ -166,7 +166,7 @@ it('tags every permission key with its business types', function () {
     foreach (Permissions::ALL as $key => $def) {
         $expected = match (true) {
             in_array($key, ['users.manage', 'roles.manage', 'settings.manage'], true) => ['retail', 'vehicle'],
-            str_starts_with($key, 'fleet.') || in_array($key, ['drivers.manage', 'assignments.manage'], true) => ['vehicle'],
+            str_starts_with($key, 'fleet.') || str_starts_with($key, 'rent.') || in_array($key, ['drivers.manage', 'assignments.manage', 'payments.record', 'payments.void'], true) => ['vehicle'],
             default => ['retail'],
         };
         expect($def['types'])->toBe($expected, $key);

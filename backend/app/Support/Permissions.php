@@ -34,7 +34,7 @@ final class Permissions
 {
     public const ATTRIBUTE = 'user_permissions';
 
-    public const GROUPS = ['Sales', 'Purchases', 'Stock', 'Products', 'Customers', 'Money', 'Reports', 'People', 'Business', 'Fleet'];
+    public const GROUPS = ['Sales', 'Purchases', 'Stock', 'Products', 'Customers', 'Money', 'Reports', 'People', 'Business', 'Fleet', 'Rent'];
 
     private const ADMIN_ONLY = ['admin'];
 
@@ -110,6 +110,11 @@ final class Permissions
         'fleet.manage' => ['label' => 'Add and edit vehicles and vehicle types', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
         'drivers.manage' => ['label' => 'Add and edit drivers and guarantors', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
         'assignments.manage' => ['label' => 'Assign drivers to vehicles', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
+
+        'rent.view' => ['label' => 'View rent, payments and arrears', 'group' => 'Rent', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
+        'rent.manage' => ['label' => 'Set, change and correct rent agreements', 'group' => 'Rent', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
+        'payments.record' => ['label' => 'Record rent payments', 'group' => 'Rent', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
+        'payments.void' => ['label' => 'Void rent payments', 'group' => 'Rent', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
     ];
 
     /** @var array<string, list<string>> base role → keys it holds today (catalogue order) */
@@ -125,6 +130,7 @@ final class Permissions
             'users.manage', 'roles.manage', 'attendance.clock', 'attendance.view_all',
             'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage',
             'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage',
+            'rent.view', 'rent.manage', 'payments.record', 'payments.void',
         ],
         'store_keeper' => [
             'sales.view_all',
