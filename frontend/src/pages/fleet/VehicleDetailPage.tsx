@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { fleetApi } from '@/api/fleet'
 import StatusBadge from '@/components/fleet/StatusBadge'
 import DocumentsPanel from '@/components/fleet/DocumentsPanel'
+import RentCard from '@/components/fleet/RentCard'
 import { Modal, apiErrorMessage, fmtTzs, primaryButton, secondaryButton } from '@/components/platform/platformUi'
 import { usePermissions } from '@/hooks/usePermissions'
 import VehicleStatusDialog from './VehicleStatusDialog'
@@ -83,6 +84,8 @@ export default function VehicleDetailPage() {
           <Detail label="Notes" value={v.notes} />
         </dl>
       </section>
+
+      <RentCard vehicleId={v.id} />
 
       <section className="rounded-2xl border border-warm-200 bg-white p-4">
         <h2 className="mb-2 text-sm font-semibold text-gray-900">Assignment history</h2>

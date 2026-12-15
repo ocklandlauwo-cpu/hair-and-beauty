@@ -1,5 +1,13 @@
 import api from '@/lib/axios'
 import type { ApiResponse, PaginatedResponse } from '@/types'
+import type { RentTermsInput } from '@/api/rent'
+
+/** Rent sent with a new assignment (required from users with rent.manage). */
+export interface AssignRentInput extends RentTermsInput {
+  starts_on?: string
+  deposit_amount?: number | null
+  notes?: string | null
+}
 
 // ── Vehicles ─────────────────────────────────────────────────────────────
 export type VehicleStatus = 'available' | 'assigned' | 'maintenance' | 'accident' | 'stolen' | 'disposed'
@@ -66,6 +74,8 @@ export interface VehicleSummary {
   by_status: Record<VehicleStatus, number>
   without_driver: number
   limit: { max: number | null; used: number } | null
+  /** Null when the user cannot see rent. */
+  rent: { total_arrears: number; arrears_from_ended: number; drivers_behind: number } | null
 }
 
 export interface VehicleListParams {
@@ -226,7 +236,7 @@ export const fleetApi = {
 
   // assignments
   listAssignments: (params: AssignmentListParams = {}) => api.get<PaginatedResponse<AssignmentRow>>('/assignments', { params }),
-  assign: (data: { vehicle_id: number; driver_id: number; starts_on: string }) =>
+  assign: (data: { vehicle_id: number; driver_id: number; starts_on: string; rent?: AssignRentInput }) =>
     api.post<ApiResponse<AssignmentRow>>('/assignments', data),
   endAssignment: (id: number, data: { ends_on: string; reason: string }) =>
     api.post<ApiResponse<AssignmentRow>>(`/assignments/${id}/end`, data),

@@ -5,6 +5,8 @@ import { signInVehicle } from '@/test/entitlements'
 import { renderFleet } from '@/test/fleetTestUtils'
 import VehicleDetailPage from './VehicleDetailPage'
 
+// Rent has its own tests (RentCard.test.tsx); keep these V1 tests off the network.
+vi.mock('@/components/fleet/RentCard', () => ({ default: () => null }))
 vi.mock('@/api/fleet', () => ({
   fleetApi: { getVehicle: vi.fn(), listDocuments: vi.fn(), deleteVehicle: vi.fn(), changeVehicleStatus: vi.fn(), fetchDocumentFile: vi.fn() },
 }))

@@ -30,6 +30,21 @@ beforeEach(() => {
 })
 
 describe('FleetPage', () => {
+  it('shows total arrears and drivers behind only when the summary has rent', async () => {
+    signInVehicle()
+    renderFleet(<FleetPage />)
+    expect(await screen.findByText(/without driver: 4/i)).toBeInTheDocument()
+    expect(screen.queryByText(/total arrears/i)).toBeNull()
+
+    vi.mocked(fleetApi.vehicleSummary).mockResolvedValue({
+      data: { data: { by_status: { available: 3, assigned: 1, maintenance: 0, accident: 0, stolen: 0, disposed: 0 }, without_driver: 4, limit: null,
+        rent: { total_arrears: 120000, arrears_from_ended: 0, drivers_behind: 2 } } },
+    } as never)
+    renderFleet(<FleetPage />)
+    expect(await screen.findByText('Total arrears: 120,000')).toBeInTheDocument()
+    expect(screen.getByText('Drivers behind: 2')).toBeInTheDocument()
+  })
+
   it('lists vehicles and the summary, and filters call the API with params', async () => {
     signInVehicle()
     renderFleet(<FleetPage />)

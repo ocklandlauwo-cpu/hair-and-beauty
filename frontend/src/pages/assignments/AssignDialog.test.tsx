@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fleetApi } from '@/api/fleet'
 import { signInVehicle } from '@/test/entitlements'
@@ -13,7 +13,8 @@ const page = <T,>(data: T[]) => ({ data: { data, meta: { current_page: 1, last_p
 beforeEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
-  signInVehicle()
+  // V1 tests: a role without rent.manage, so the dialog has no Rent section.
+  signInVehicle(['fleet.view', 'assignments.manage'])
   vi.mocked(fleetApi.listVehicles).mockResolvedValue(page([
     { id: 1, plate_number: 'MC111AAA', type: null, make: null, model: null, status: 'available', current_driver: null },
   ]))
@@ -48,5 +49,40 @@ describe('AssignDialog', () => {
     renderFleet(<AssignDialog onClose={() => {}} />)
     const date = await screen.findByLabelText(/start date/i)
     expect(date).toHaveAttribute('max', (date as HTMLInputElement).value)
+  })
+
+  it('posts rent with weekly fields for a user with rent.manage', async () => {
+    signInVehicle()
+    vi.mocked(fleetApi.assign).mockResolvedValue({ data: { data: {} } } as never)
+    renderFleet(<AssignDialog onClose={() => {}} />)
+    await screen.findByRole('option', { name: 'MC111AAA' })
+    await screen.findByRole('option', { name: 'Free Driver' })
+    await userEvent.selectOptions(screen.getByLabelText('Vehicle'), '1')
+    await userEvent.selectOptions(screen.getByLabelText('Driver'), '10')
+    const start = (screen.getByLabelText('Start date') as HTMLInputElement).value
+    await userEvent.click(screen.getByRole('button', { name: /^assign$/i }))
+    expect(await screen.findByText('Enter a rent amount above 0.')).toBeInTheDocument()
+    expect(fleetApi.assign).not.toHaveBeenCalled()
+
+    await userEvent.type(screen.getByLabelText('Rent amount (TZS)'), '70000')
+    await userEvent.selectOptions(screen.getByLabelText('Due day'), '1')
+    await userEvent.click(screen.getByRole('button', { name: /^assign$/i }))
+    await waitFor(() => expect(fleetApi.assign).toHaveBeenCalledWith({
+      vehicle_id: 1, driver_id: 10, starts_on: start,
+      rent: { frequency: 'weekly', amount: 70000, due_weekday: 1, grace_days: 0, starts_on: start, deposit_amount: 0 },
+    }))
+  })
+
+  it('shows no Rent section and sends no rent without rent.manage', async () => {
+    vi.mocked(fleetApi.assign).mockResolvedValue({ data: { data: {} } } as never)
+    renderFleet(<AssignDialog onClose={() => {}} />)
+    await screen.findByRole('option', { name: 'MC111AAA' })
+    await screen.findByRole('option', { name: 'Free Driver' })
+    expect(screen.queryByLabelText('Rent amount (TZS)')).toBeNull()
+    await userEvent.selectOptions(screen.getByLabelText('Vehicle'), '1')
+    await userEvent.selectOptions(screen.getByLabelText('Driver'), '10')
+    await userEvent.click(screen.getByRole('button', { name: /^assign$/i }))
+    await waitFor(() => expect(fleetApi.assign).toHaveBeenCalled())
+    expect(vi.mocked(fleetApi.assign).mock.calls[0][0]).not.toHaveProperty('rent')
   })
 })

@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 import { fleetApi } from '@/api/fleet'
 import { Field, Modal, apiErrorMessage, inputClass, primaryButton, secondaryButton, todayStr } from '@/components/platform/platformUi'
 import type { PaginatedResponse } from '@/types'
+import { usePermissions } from '@/hooks/usePermissions'
+import RentTermsFields, { EMPTY_RENT_TERMS, depositOf, toRentTermsInput, validateRentTerms, type RentTermsValue } from '@/pages/rent/RentTermsFields'
 
 const MAX_PAGES = 20
 
@@ -21,6 +23,10 @@ export default function AssignDialog({ onClose }: { onClose: () => void }) {
   const [vehicleId, setVehicleId] = useState('')
   const [driverId, setDriverId] = useState('')
   const [startsOn, setStartsOn] = useState(today)
+  // Rent: users who may set rent must set it with the assignment; others never send it.
+  const withRent = usePermissions().can('rent.manage')
+  const [rent, setRent] = useState<RentTermsValue>(EMPTY_RENT_TERMS)
+  const [rentStart, setRentStart] = useState('') // '' = same as the assignment start
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
 
@@ -34,12 +40,16 @@ export default function AssignDialog({ onClose }: { onClose: () => void }) {
   })
 
   const assign = useMutation({
-    mutationFn: () => fleetApi.assign({ vehicle_id: Number(vehicleId), driver_id: Number(driverId), starts_on: startsOn }),
+    mutationFn: () => fleetApi.assign({
+      vehicle_id: Number(vehicleId), driver_id: Number(driverId), starts_on: startsOn,
+      ...(withRent ? { rent: { ...toRentTermsInput(rent), starts_on: rentStart || startsOn, deposit_amount: depositOf(rent) } } : {}),
+    }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['assignments'] })
       qc.invalidateQueries({ queryKey: ['vehicles'] })
       qc.invalidateQueries({ queryKey: ['drivers'] })
       qc.invalidateQueries({ queryKey: ['vehicle-summary'] })
+      qc.invalidateQueries({ queryKey: ['rent'] })
       toast.success('Driver assigned.')
       onClose()
     },
@@ -60,6 +70,12 @@ export default function AssignDialog({ onClose }: { onClose: () => void }) {
     if (!vehicleId) { setFieldErrors({ vehicle_id: 'Select a vehicle.' }); return }
     if (!driverId) { setFieldErrors({ driver_id: 'Select a driver.' }); return }
     if (!startsOn || startsOn > today) { setFieldErrors({ starts_on: 'The start date cannot be in the future.' }); return }
+    if (withRent) {
+      const errs = Object.fromEntries(Object.entries(validateRentTerms(rent)).map(([k, v]) => [`rent.${k}`, v]))
+      const rs = rentStart || startsOn
+      if (rs < startsOn || rs > today) errs['rent.starts_on'] = 'The rent start must be between the assignment start and today.'
+      if (Object.keys(errs).length) { setFieldErrors(errs); return }
+    }
     assign.mutate()
   }
 
@@ -81,6 +97,19 @@ export default function AssignDialog({ onClose }: { onClose: () => void }) {
         <Field id="as-start" label="Start date" error={fieldErrors.starts_on}>
           <input id="as-start" type="date" value={startsOn} max={today} onChange={e => setStartsOn(e.target.value)} className={inputClass} />
         </Field>
+        {withRent && (
+          <fieldset className="space-y-3 rounded-xl border border-warm-200 p-3">
+            <legend className="px-1 text-sm font-semibold text-gray-900">Rent</legend>
+            <Field id="as-rent-start" label="Rent starts on" error={fieldErrors['rent.starts_on']}>
+              <input id="as-rent-start" type="date" value={rentStart || startsOn} min={startsOn} max={today} onChange={e => setRentStart(e.target.value)} className={inputClass} />
+            </Field>
+            <RentTermsFields
+              idPrefix="as-rent" value={rent} onChange={setRent}
+              errors={Object.fromEntries(Object.entries(fieldErrors).filter(([k]) => k.startsWith('rent.')).map(([k, v]) => [k.slice(5), v]))}
+            />
+            {fieldErrors.rent && <p className="text-xs text-red-600">{fieldErrors.rent}</p>}
+          </fieldset>
+        )}
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={secondaryButton}>Cancel</button>

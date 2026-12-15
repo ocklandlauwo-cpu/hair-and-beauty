@@ -7,6 +7,7 @@ import DataTable from '@/components/ui/DataTable'
 import UsageBadge from '@/components/UsageBadge'
 import StatusBadge, { VEHICLE_STATUS, VEHICLE_STATUSES } from '@/components/fleet/StatusBadge'
 import { limitFullText, useEntitlements } from '@/hooks/useEntitlements'
+import { fmtMoney } from '@/api/rent'
 import { usePermissions } from '@/hooks/usePermissions'
 import { inputClass, secondaryButton } from '@/components/platform/platformUi'
 import VehicleTypesDialog from './VehicleTypesDialog'
@@ -88,6 +89,14 @@ export default function FleetPage() {
             <span key={s} className="rounded-full bg-warm-100 px-2.5 py-1 text-gray-700">{VEHICLE_STATUS[s].label}: {summary.by_status[s] ?? 0}</span>
           ))}
           <span className="rounded-full bg-amber-50 px-2.5 py-1 font-medium text-amber-800">Without driver: {summary.without_driver}</span>
+          {summary.rent && (
+            <>
+              <span className={`rounded-full px-2.5 py-1 font-medium ${summary.rent.total_arrears > 0 ? 'bg-red-50 text-red-700' : 'bg-warm-100 text-gray-700'}`}>
+                Total arrears: {fmtMoney(summary.rent.total_arrears)}
+              </span>
+              <span className="rounded-full bg-warm-100 px-2.5 py-1 text-gray-700">Drivers behind: {summary.rent.drivers_behind}</span>
+            </>
+          )}
         </div>
       )}
 

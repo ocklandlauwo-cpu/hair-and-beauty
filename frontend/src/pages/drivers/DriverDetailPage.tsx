@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { fleetApi, type DriverStatus, type Guarantor } from '@/api/fleet'
 import Badge from '@/components/ui/Badge'
 import DocumentsPanel from '@/components/fleet/DocumentsPanel'
+import RentCard from '@/components/fleet/RentCard'
 import { DRIVER_STATUS, DRIVER_STATUSES } from '@/components/fleet/driverStatus'
 import { Modal, apiErrorMessage, inputClass, primaryButton, secondaryButton } from '@/components/platform/platformUi'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -146,6 +147,8 @@ export default function DriverDetailPage() {
           </ul>
         )}
       </section>
+
+      <RentCard driverId={d.id} />
 
       <section className="rounded-2xl border border-warm-200 bg-white p-4">
         <h2 className="mb-2 text-sm font-semibold text-gray-900">Assignment history</h2>
