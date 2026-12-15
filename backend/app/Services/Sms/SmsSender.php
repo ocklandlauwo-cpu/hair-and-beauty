@@ -36,10 +36,11 @@ final class SmsSender
 
     /**
      * @param  list<SmsRecipient>  $to
+     * @param  array<string, int>  $link  extra links stored on every row (e.g. ['rent_payment_id' => 5])
      *
      * @throws SmsException when SMS is disabled or not enough is left (nothing written)
      */
-    public function send(Business $b, string $kind, string $text, array $to, ?User $by = null, ?string $periodKey = null): SendOutcome
+    public function send(Business $b, string $kind, string $text, array $to, ?User $by = null, ?string $periodKey = null, array $link = []): SendOutcome
     {
         if (! in_array($kind, SmsMessage::KINDS, true)) {
             throw new InvalidArgumentException("Unknown SMS kind [{$kind}].");
@@ -54,7 +55,7 @@ final class SmsSender
         $validCount = count(array_filter($planned, fn ($p) => $p[1] !== null));
 
         /** @var array{ids: list<int>, pending: array<int, string>} $claimed */
-        $claimed = BusinessContext::run($b, fn () => DB::transaction(function () use ($b, $kind, $text, $planned, $validCount, $segments, $by, $periodKey) {
+        $claimed = BusinessContext::run($b, fn () => DB::transaction(function () use ($b, $kind, $text, $planned, $validCount, $segments, $by, $periodKey, $link) {
             // FOR NO KEY UPDATE conflicts with itself and with FOR UPDATE, but not with the FK
             // share locks other inserts of this business take (same lock as Entitlements::lock()).
             $locked = Business::whereKey($b->id)->lock('FOR NO KEY UPDATE')->firstOrFail();
@@ -77,7 +78,7 @@ final class SmsSender
             $ids = [];
             $pending = [];
             foreach ($planned as [$recipient, $phone]) {
-                $message = SmsMessage::create([
+                $message = SmsMessage::create($link + [
                     'kind' => $kind,
                     'phone' => $phone,
                     'user_id' => $recipient->userId,

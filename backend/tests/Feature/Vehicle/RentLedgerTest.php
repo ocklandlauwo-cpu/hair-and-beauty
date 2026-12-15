@@ -44,6 +44,8 @@ function ldgPay(RentalAgreement $a, int $amount, array $over = []): void
     DB::table('rent_payments')->insert(array_merge([
         'rental_agreement_id' => $a->id, 'driver_id' => $a->driver_id, 'amount' => $amount, 'paid_on' => '2026-11-02',
         'payment_method' => 'cash', 'created_at' => now(), 'updated_at' => now(),
+        // V3: only approved payments count (approved rows carry a receipt number).
+        'status' => 'approved', 'approved_at' => now(), 'receipt_no' => 'T-'.substr(uniqid('', true), -12),
     ], $over));
 }
 

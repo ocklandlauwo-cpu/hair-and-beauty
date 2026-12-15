@@ -168,9 +168,9 @@ it('keeps a payment reference unique case-insensitively among non-voided payment
     });
 });
 
-it('gives vehicle admins the four Rent keys and never retail admins', function () {
-    $keys = ['rent.view', 'rent.manage', 'payments.record', 'payments.void'];
-    $labels = ['View rent, payments and arrears', 'Set, change and correct rent agreements', 'Record rent payments', 'Void rent payments'];
+it('gives vehicle admins the five Rent keys and never retail admins', function () {
+    $keys = ['rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void'];
+    $labels = ['View rent, payments and arrears', 'Set, change and correct rent agreements', 'Record rent payments', 'Approve or reject rent payments', 'Void rent payments'];
     foreach ($keys as $i => $key) {
         expect(Permissions::ALL[$key]['group'])->toBe('Rent')
             ->and(Permissions::ALL[$key]['label'])->toBe($labels[$i])

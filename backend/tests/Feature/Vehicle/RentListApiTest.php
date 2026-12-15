@@ -44,7 +44,7 @@ function rlsAgreement(Business $b, Vehicle $v, Driver $d, int $startAgo, int $am
         ]);
         $ag->terms()->create(['effective_from' => rlsDate(-$startAgo), 'frequency' => 'daily', 'amount' => $amount, 'grace_days' => 0]);
         if ($paid > 0) {
-            RentPayment::create(['rental_agreement_id' => $ag->id, 'driver_id' => $d->id, 'amount' => $paid, 'paid_on' => rlsDate(-$startAgo), 'payment_method' => 'cash']);
+            RentPayment::create(['rental_agreement_id' => $ag->id, 'driver_id' => $d->id, 'amount' => $paid, 'paid_on' => rlsDate(-$startAgo), 'payment_method' => 'cash', 'status' => 'approved', 'approved_at' => now(), 'receipt_no' => 'T-'.substr(uniqid('', true), -12)]);
         }
 
         return $ag;
@@ -126,7 +126,7 @@ it('shows an agreement with terms, corrections, schedule and payments', function
     BusinessContext::run($b, function () use ($ag, $user) {
         $future = $ag->terms()->create(['effective_from' => rlsDate(3), 'frequency' => 'daily', 'amount' => 12000, 'grace_days' => 0]);
         RentalCorrection::create(['rental_agreement_id' => $ag->id, 'rental_term_id' => $future->id, 'field' => 'amount', 'old_value' => '11000.00', 'new_value' => '12000.00', 'reason' => 'Typo', 'corrected_by' => $user->id]);
-        RentPayment::create(['rental_agreement_id' => $ag->id, 'driver_id' => $ag->driver_id, 'amount' => 500, 'paid_on' => rlsDate(0), 'payment_method' => 'cash', 'voided_at' => now(), 'void_reason' => 'x']);
+        RentPayment::create(['rental_agreement_id' => $ag->id, 'driver_id' => $ag->driver_id, 'amount' => 500, 'paid_on' => rlsDate(0), 'payment_method' => 'cash', 'voided_at' => now(), 'void_reason' => 'x', 'status' => 'approved', 'approved_at' => now(), 'receipt_no' => 'T-'.substr(uniqid('', true), -12)]);
     });
 
     $res = $this->getJson("/api/v1/rental-agreements/{$ag->id}")->assertOk()

@@ -10,7 +10,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * Computed rent position of agreements (nothing stored): loads terms, non-voided payment totals and
+ * Computed rent position of agreements (nothing stored): loads terms, counted (approved, not voided) payment totals and
  * paused days in a fixed number of queries and runs RentSchedule. Money comes back in shillings (float):
  * periods carry due/paid, totals due_to_date/paid/arrears/credit.
  */
@@ -37,7 +37,7 @@ class RentLedger
             ->orderBy('effective_from')->orderBy('id')
             ->get()->groupBy('rental_agreement_id');
 
-        $paid = RentPayment::whereIn('rental_agreement_id', $ids)->whereNull('voided_at')
+        $paid = RentPayment::whereIn('rental_agreement_id', $ids)->counted()
             ->groupBy('rental_agreement_id')
             ->selectRaw('rental_agreement_id, SUM(amount) AS total')
             ->pluck('total', 'rental_agreement_id');

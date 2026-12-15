@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Platform\EndImpersonation;
+use App\Services\Rent\RentPaymentSms;
 use App\Support\Permissions;
 use App\Support\Subscription\AccessStatus;
 use App\Support\Subscription\Entitlements;
@@ -53,6 +54,8 @@ class MeController extends Controller
                 'frequency' => $business->settings['sms_summary_frequency'] ?? 'off',
                 'recipients' => array_values(array_filter((array) ($business->settings['sms_summary_recipients'] ?? []), 'is_int')),
             ],
+            // Vehicle V3: whether drivers are texted when a rent payment is approved (missing = on).
+            'rent_payment_sms' => RentPaymentSms::enabledFor($business),
             'access' => AccessStatus::for($business)->toArray(),
             'entitlements' => Entitlements::for($business)->toArray(),
         ] : null];

@@ -4,6 +4,7 @@ namespace App\Services\Rent;
 
 use App\Models\RentalAgreement;
 use App\Models\RentalTerm;
+use App\Models\RentPayment;
 use App\Models\VehicleAssignment;
 use App\Services\Fleet\VehicleStatusService;
 use App\Support\PhoneNumber;
@@ -40,7 +41,8 @@ class RentOverview
             ->get();
 
         $ledgers = RentLedger::forMany($agreements, $today);
-        $rows = $agreements->map(fn (RentalAgreement $a) => self::row($a, $ledgers[$a->id], $today));
+        $pending = self::pending($agreements->pluck('id')->all());
+        $rows = $agreements->map(fn (RentalAgreement $a) => self::row($a, $ledgers[$a->id], $today, $pending[$a->id] ?? null));
         if ($filters['behind'] ?? false) {
             $rows = $rows->filter(fn (array $r) => $r['arrears'] > 0);
         }
@@ -70,7 +72,28 @@ class RentOverview
         return $a->terms->filter(fn (RentalTerm $t) => $t->effective_from->toDateString() <= $today)->last() ?? $a->terms->first();
     }
 
-    public static function row(RentalAgreement $a, array $ledger, string $today): array
+    /**
+     * Pending (waiting for approval, not voided) payments per agreement.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array{amount: float, count: int}>
+     */
+    public static function pending(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        return RentPayment::whereIn('rental_agreement_id', $ids)->where('status', 'pending')->whereNull('voided_at')
+            ->groupBy('rental_agreement_id')
+            ->selectRaw('rental_agreement_id, SUM(amount) AS amount, COUNT(*) AS n')
+            ->get()
+            ->mapWithKeys(fn ($r) => [(int) $r->rental_agreement_id => ['amount' => (float) $r->amount, 'count' => (int) $r->n]])
+            ->all();
+    }
+
+    /** @param  ?array{amount: float, count: int}  $pending */
+    public static function row(RentalAgreement $a, array $ledger, string $today, ?array $pending = null): array
     {
         $term = self::currentTerm($a, $today);
         $t = $ledger['totals'];
@@ -91,6 +114,8 @@ class RentOverview
             'arrears' => $t['arrears'],
             'ahead' => $t['credit'],
             'days_overdue' => $t['days_overdue'],
+            'pending' => $pending['amount'] ?? 0.0,
+            'pending_count' => $pending['count'] ?? 0,
         ];
     }
 
@@ -98,8 +123,11 @@ class RentOverview
     public static function totals(array $rows): array
     {
         $behind = [];
-        $arrears = $ahead = $fromEnded = 0.0;
+        $arrears = $ahead = $fromEnded = $pending = 0.0;
+        $pendingCount = 0;
         foreach ($rows as $r) {
+            $pending += $r['pending'] ?? 0.0;
+            $pendingCount += $r['pending_count'] ?? 0;
             $arrears += $r['arrears'];
             $ahead += $r['ahead'];
             if ($r['status'] === 'ended') {
@@ -110,7 +138,10 @@ class RentOverview
             }
         }
 
-        return ['arrears' => $arrears, 'ahead' => $ahead, 'arrears_from_ended' => $fromEnded, 'drivers_behind' => count($behind)];
+        return [
+            'arrears' => $arrears, 'ahead' => $ahead, 'arrears_from_ended' => $fromEnded, 'drivers_behind' => count($behind),
+            'pending_amount' => $pending, 'pending_count' => $pendingCount,
+        ];
     }
 
     /** Open assignments still without a rent agreement (only the search filter applies). */

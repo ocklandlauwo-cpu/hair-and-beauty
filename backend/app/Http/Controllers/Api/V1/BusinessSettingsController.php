@@ -25,14 +25,17 @@ use Illuminate\Validation\ValidationException;
  * sms_summary_frequency (off|daily|weekly|monthly) and sms_summary_recipients (user ids); only the
  * keys sent change (at least one is required). Summary recipients must be active users of this
  * business on the built-in Administrator role with a valid phone, and a frequency other than off
- * needs at least one (the stored value counts for the key not sent).
+ * needs at least one (the stored value counts for the key not sent). rent_payment_sms (boolean,
+ * vehicle businesses only; missing means on) turns the driver's payment SMS on or off.
  */
 class BusinessSettingsController extends Controller
 {
     private const KEYS = [
         'direct_purchase_roles', 'display_name', 'default_wholesale_threshold',
-        'sms_summary_frequency', 'sms_summary_recipients',
+        'sms_summary_frequency', 'sms_summary_recipients', 'rent_payment_sms',
     ];
+
+    public const VEHICLE_ONLY = 'This setting is for vehicle businesses.';
 
     public function update(Request $request): JsonResponse
     {
@@ -58,7 +61,12 @@ class BusinessSettingsController extends Controller
             'sms_summary_frequency' => ['sometimes', 'required', 'string', Rule::in(SalesSummary::FREQUENCIES)],
             'sms_summary_recipients' => ['sometimes', 'present', 'array', 'max:50'],
             'sms_summary_recipients.*' => ['integer', 'distinct'],
+            'rent_payment_sms' => ['sometimes', 'required', 'boolean'],
         ]);
+        if (array_key_exists('rent_payment_sms', $validated)
+            && Business::findOrFail(BusinessContext::id())->business_type !== 'vehicle') {
+            throw ValidationException::withMessages(['rent_payment_sms' => [self::VEHICLE_ONLY]]);
+        }
         $this->validateSummaryRecipients($validated);
 
         $changes = [];
@@ -74,6 +82,9 @@ class BusinessSettingsController extends Controller
         }
         if (array_key_exists('sms_summary_frequency', $validated)) {
             $changes['sms_summary_frequency'] = $validated['sms_summary_frequency'];
+        }
+        if (array_key_exists('rent_payment_sms', $validated)) {
+            $changes['rent_payment_sms'] = (bool) $validated['rent_payment_sms'];
         }
         if (array_key_exists('sms_summary_recipients', $validated)) {
             $changes['sms_summary_recipients'] = array_map('intval', array_values($validated['sms_summary_recipients']));

@@ -20,9 +20,11 @@ use Illuminate\Http\Request;
 
 class SmsController extends Controller
 {
+    /** SMS left: retail administrators (dashboard.business) and vehicle rent viewers (rent.view, for payment SMS). */
     public function usage(Request $request): JsonResponse
     {
-        if (! $request->user()->hasPermission('dashboard.business')) {
+        $user = $request->user();
+        if (! $user->hasPermission('dashboard.business') && ! $user->hasPermission('rent.view')) {
             return Permissions::deniedResponse('dashboard.business');
         }
 

@@ -118,6 +118,9 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::put('/roles/{role}', [RoleController::class, 'update'])->name('roles.update');
         Route::delete('/roles/{role}', [RoleController::class, 'destroy'])->name('roles.destroy');
 
+        // SMS left this month: retail dashboard.business or vehicle rent.view (checked in the controller)
+        Route::get('/sms/usage', [SmsController::class, 'usage'])->name('sms.usage');
+
         // Payment methods (Project 4): any business user lists the active ones; ?all=1 and writes need settings.manage
         Route::get('/payment-methods', [PaymentMethodController::class, 'index'])->name('payment-methods.index');
         Route::post('/payment-methods', [PaymentMethodController::class, 'store'])->name('payment-methods.store');
@@ -176,8 +179,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
 
             // POS (client_id on POST /sales needs the customers module: checked in StoreSaleRequest)
             Route::apiResource('/clients', ClientController::class)->only(['index', 'store', 'update', 'destroy'])->middleware('module:customers');
-            // SMS (Beem): usage and history for administrators; sending to customers needs sms.send
-            Route::get('/sms/usage', [SmsController::class, 'usage'])->name('sms.usage');
+            // SMS (Beem): history for administrators; sending to customers needs sms.send (usage is shared, above)
             Route::get('/sms/messages', [SmsController::class, 'messages'])->name('sms.messages');
             Route::post('/sms/customers', [SmsController::class, 'sendToCustomers'])->middleware('module:customers')->name('sms.customers');
             Route::get('/sales/analysis', [SaleController::class, 'analysis'])->name('sales.analysis');
@@ -276,11 +278,15 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('/rental-agreements/{agreement}/terms', [RentalAgreementController::class, 'storeTerm'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.terms.store');
                 Route::post('/rental-agreements/{agreement}/corrections', [RentalAgreementController::class, 'correct'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.corrections.store');
                 Route::post('/rent-payments', [RentPaymentController::class, 'store'])->middleware('permission:payments.record')->name('rent-payments.store');
+                Route::post('/rent-payments/{payment}/approve', [RentPaymentController::class, 'approve'])->whereNumber('payment')->middleware('permission:payments.approve')->name('rent-payments.approve');
+                Route::post('/rent-payments/{payment}/sms', [RentPaymentController::class, 'resendSms'])->whereNumber('payment')->middleware('permission:payments.approve')->name('rent-payments.sms');
             });
 
-            // Rent payments: list needs rent.view; recorded and voided only, never edited or deleted.
+            // Rent payments: list and receipts need rent.view; approve / reject / resend SMS need payments.approve.
             Route::get('/rent-payments', [RentPaymentController::class, 'index'])->middleware('permission:rent.view')->name('rent-payments.index');
             Route::post('/rent-payments/{payment}/void', [RentPaymentController::class, 'void'])->whereNumber('payment')->middleware('permission:payments.void')->name('rent-payments.void');
+            Route::post('/rent-payments/{payment}/reject', [RentPaymentController::class, 'reject'])->whereNumber('payment')->middleware('permission:payments.approve')->name('rent-payments.reject');
+            Route::get('/rent-payments/{payment}/receipt', [RentPaymentController::class, 'receipt'])->whereNumber('payment')->middleware('permission:rent.view')->name('rent-payments.receipt');
 
             // Rent agreements: reads need rent.view; changes and corrections need rent.manage.
             Route::get('/rental-agreements', [RentalAgreementController::class, 'index'])->middleware('permission:rent.view')->name('rental-agreements.index');

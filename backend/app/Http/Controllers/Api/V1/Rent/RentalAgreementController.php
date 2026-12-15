@@ -79,7 +79,7 @@ class RentalAgreementController extends Controller
         $ledger = RentLedger::for($a, $today);
         $firstTermId = $a->terms->first()?->id;
 
-        return response()->json(['data' => RentOverview::row($a, $ledger, $today) + [
+        return response()->json(['data' => RentOverview::row($a, $ledger, $today, RentOverview::pending([$a->id])[$a->id] ?? null) + [
             'deposit_amount' => (float) $a->deposit_amount,
             'notes' => $a->notes,
             'assignment' => $a->assignment ? [
