@@ -97,6 +97,11 @@ export default function FleetPage() {
               <span className="rounded-full bg-warm-100 px-2.5 py-1 text-gray-700">Drivers behind: {summary.rent.drivers_behind}</span>
             </>
           )}
+          {(summary.reminders_due ?? 0) > 0 && (
+            <Link to="/reminders" className="rounded-full bg-red-50 px-2.5 py-1 font-medium text-red-700 hover:underline">
+              Reminders due: {summary.reminders_due}
+            </Link>
+          )}
         </div>
       )}
 

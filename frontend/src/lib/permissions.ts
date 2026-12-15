@@ -12,7 +12,7 @@ export const PERMISSION_KEYS = [
   'users.manage', 'roles.manage', 'attendance.clock', 'attendance.view_all',
   'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage',
   'sms.send',
-  'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage',
+  'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'fleet.expenses', 'fleet.incidents',
   'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile',
 ] as const
 

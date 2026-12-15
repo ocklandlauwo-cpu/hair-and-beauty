@@ -86,6 +86,11 @@ export default function VehicleDetailPage() {
       </section>
 
       <RentCard vehicleId={v.id} />
+      <div className="flex flex-wrap gap-3 text-sm">
+        <Link to={`/vehicle-expenses?vehicle_id=${v.id}`} className="text-primary-700 hover:underline">Expenses</Link>
+        <Link to={`/incidents?vehicle_id=${v.id}`} className="text-primary-700 hover:underline">Incidents</Link>
+        <Link to={`/reminders?vehicle_id=${v.id}`} className="text-primary-700 hover:underline">Reminders</Link>
+      </div>
 
       <section className="rounded-2xl border border-warm-200 bg-white p-4">
         <h2 className="mb-2 text-sm font-semibold text-gray-900">Assignment history</h2>

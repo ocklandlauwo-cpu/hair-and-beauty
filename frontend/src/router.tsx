@@ -52,6 +52,9 @@ import AssignmentsPage from '@/pages/assignments/AssignmentsPage'
 import RentPage from '@/pages/rent/RentPage'
 import AgreementDetailPage from '@/pages/rent/AgreementDetailPage'
 import ReconciliationPage from '@/pages/rent/ReconciliationPage'
+import FleetExpensesPage from '@/pages/fleetops/ExpensesPage'
+import IncidentsPage from '@/pages/fleetops/IncidentsPage'
+import RemindersPage from '@/pages/fleetops/RemindersPage'
 import FleetPage from '@/pages/fleet/FleetPage'
 import VehicleFormPage from '@/pages/fleet/VehicleFormPage'
 import VehicleDetailPage from '@/pages/fleet/VehicleDetailPage'
@@ -121,6 +124,9 @@ export const appRoutes: RouteObject[] = [
                   { path: 'drivers/:id', element: <DriverDetailPage /> },
                   { element: <PermissionRoute perm="drivers.manage" />, children: [{ path: 'drivers/:id/edit', element: <DriverFormPage /> }] },
                   { path: 'assignments', element: <AssignmentsPage /> },
+                  { path: 'vehicle-expenses', element: <FleetExpensesPage /> },
+                  { path: 'incidents', element: <IncidentsPage /> },
+                  { path: 'reminders', element: <RemindersPage /> },
                 ],
               },
               {

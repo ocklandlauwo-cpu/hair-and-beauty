@@ -52,7 +52,7 @@ export function signIn(role: Role, entitlements?: BusinessEntitlements, extra: {
 }
 
 export const VEHICLE_PERMISSIONS = [
-  'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'users.manage', 'roles.manage', 'settings.manage',
+  'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'fleet.expenses', 'fleet.incidents', 'users.manage', 'roles.manage', 'settings.manage',
   'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile',
 ]
 

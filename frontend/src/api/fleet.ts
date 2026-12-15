@@ -76,6 +76,8 @@ export interface VehicleSummary {
   limit: { max: number | null; used: number } | null
   /** Null when the user cannot see rent. */
   rent: { total_arrears: number; arrears_from_ended: number; drivers_behind: number } | null
+  /** V5: items on the Due soon reminders list. */
+  reminders_due?: number
 }
 
 export interface VehicleListParams {

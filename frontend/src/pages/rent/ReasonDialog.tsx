@@ -13,12 +13,14 @@ interface Props {
   emptyError: string
   successMessage: string
   danger?: boolean
+  /** Query keys refreshed after success (default: rent). */
+  invalidate?: string[]
   submit: (reason: string) => Promise<unknown>
   onClose: () => void
 }
 
 /** A small "say why" dialog (reject / cancel / reopen): a required reason, then one API call. */
-export default function ReasonDialog({ title, description, label, confirmLabel, emptyError, successMessage, danger, submit, onClose }: Props) {
+export default function ReasonDialog({ title, description, label, confirmLabel, emptyError, successMessage, danger, invalidate = ['rent'], submit, onClose }: Props) {
   const qc = useQueryClient()
   const [reason, setReason] = useState('')
   const [fieldError, setFieldError] = useState<string | undefined>()
@@ -27,7 +29,7 @@ export default function ReasonDialog({ title, description, label, confirmLabel, 
   const run = useMutation({
     mutationFn: () => submit(reason.trim()),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['rent'] })
+      invalidate.forEach(key => qc.invalidateQueries({ queryKey: [key] }))
       toast.success(successMessage)
       onClose()
     },
