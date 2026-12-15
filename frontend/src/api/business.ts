@@ -47,6 +47,8 @@ export interface BusinessSettingsUpdate {
   sms_summary_frequency?: SmsSummaryFrequency
   /** Active built-in Administrators with a phone; needed (1+) unless the frequency is off. */
   sms_summary_recipients?: number[]
+  /** Vehicle businesses only: text the driver when a rent payment is approved. */
+  rent_payment_sms?: boolean
 }
 
 export type SmsSummaryFrequency = 'off' | 'daily' | 'weekly' | 'monthly'

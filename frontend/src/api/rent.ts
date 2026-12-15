@@ -27,6 +27,9 @@ export interface RentRow {
   arrears: number
   ahead: number
   days_overdue: number
+  /** V3: payments waiting for approval (they do not count yet). */
+  pending: number
+  pending_count: number
 }
 
 export interface RentTotals {
@@ -34,6 +37,8 @@ export interface RentTotals {
   ahead: number
   arrears_from_ended: number
   drivers_behind: number
+  pending_amount: number
+  pending_count: number
 }
 
 export interface AssignmentWithoutAgreement {
@@ -86,6 +91,8 @@ export interface RentCorrectionRow {
   rental_term_id: number | null
 }
 
+export type PaymentStatus = 'pending' | 'approved' | 'rejected'
+
 export interface RentPaymentRow {
   id: number
   rental_agreement_id: number
@@ -97,8 +104,25 @@ export interface RentPaymentRow {
   reference: string | null
   notes: string | null
   recorded_by: { id: number; name: string } | null
+  status: PaymentStatus
+  receipt_no: string | null
+  approved_by: { id: number; name: string } | null
+  approved_at: string | null
+  rejected_by: { id: number; name: string } | null
+  rejected_at: string | null
+  reject_reason: string | null
+  arrears_after: number | null
+  credit_after: number | null
+  /** The newest payment SMS to the driver, if one was attempted. */
+  sms: { status: 'pending' | 'sent' | 'failed' | 'skipped'; error: string | null } | null
   voided_at: string | null
   void_reason: string | null
+}
+
+/** Record / approve / resend answers: the row plus why the SMS did not go (null when it did, or SMS is off). */
+export interface PaymentActionResponse {
+  data: RentPaymentRow
+  sms_notice?: string | null
 }
 
 export interface RentAgreementDetail extends RentRow {
@@ -165,10 +189,16 @@ export const rentApi = {
   deleteTerm: (id: number, termId: number) => api.delete<ApiResponse<RentAgreementRecord>>(`/rental-agreements/${id}/terms/${termId}`),
   correctAgreement: (id: number, body: CorrectionInput) =>
     api.post<ApiResponse<RentAgreementRecord>>(`/rental-agreements/${id}/corrections`, body),
-  listPayments: (params: { rental_agreement_id?: number; driver_id?: number; include_voided?: 1; page?: number } = {}) =>
+  listPayments: (params: { rental_agreement_id?: number; driver_id?: number; include_voided?: 1; status?: PaymentStatus; page?: number } = {}) =>
     api.get<PaginatedResponse<RentPaymentRow>>('/rent-payments', { params }),
-  recordPayment: (body: RecordPaymentInput) => api.post<ApiResponse<RentPaymentRow>>('/rent-payments', body),
+  recordPayment: (body: RecordPaymentInput) => api.post<PaymentActionResponse>('/rent-payments', body),
   voidPayment: (id: number, reason: string) => api.post<ApiResponse<RentPaymentRow>>(`/rent-payments/${id}/void`, { reason }),
+  approvePayment: (id: number) => api.post<PaymentActionResponse>(`/rent-payments/${id}/approve`),
+  rejectPayment: (id: number, reason: string) => api.post<ApiResponse<RentPaymentRow>>(`/rent-payments/${id}/reject`, { reason }),
+  resendPaymentSms: (id: number) => api.post<PaymentActionResponse>(`/rent-payments/${id}/sms`),
+  /** The receipt PDF (approved payments only), fetched with the session so it can open in a new tab. */
+  receiptPdf: (id: number) => api.get<Blob>(`/rent-payments/${id}/receipt`, { responseType: 'blob' }),
+  smsUsage: () => api.get<ApiResponse<{ left: number; enabled: boolean }>>('/sms/usage'),
 }
 
 export const WEEKDAYS: { value: number; short: string; long: string }[] = [

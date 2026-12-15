@@ -68,6 +68,8 @@ export interface User {
     logo_url?: string | null
     default_wholesale_threshold?: number
     sms_summary?: { frequency: 'off' | 'daily' | 'weekly' | 'monthly'; recipients: number[] }
+    /** Vehicle V3: drivers are texted when a rent payment is approved (true when never set). */
+    rent_payment_sms?: boolean
     access?: BusinessAccess
     entitlements?: BusinessEntitlements
   } | null

@@ -9,6 +9,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { fmtMoney, fmtRent, rentApi, type AssignmentWithoutAgreement, type RentListParams, type RentRow } from '@/api/rent'
 import AddAgreementDialog from './AddAgreementDialog'
 import RecordPaymentDialog from './RecordPaymentDialog'
+import PendingPaymentsPanel from './PendingPaymentsPanel'
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'danger' }) {
   return (
@@ -23,6 +24,7 @@ export default function RentPage() {
   const { can } = usePermissions()
   const canManage = can('rent.manage')
   const canRecord = can('payments.record')
+  const canApprove = can('payments.approve')
   const [status, setStatus] = useState<'all' | 'active' | 'ended'>('all')
   const [behind, setBehind] = useState(false)
   const [search, setSearch] = useState('')
@@ -36,6 +38,11 @@ export default function RentPage() {
   })
   const totals = data?.totals
   const missing = data?.without_agreement ?? []
+  const { data: sms } = useQuery({
+    queryKey: ['sms-usage'],
+    queryFn: () => rentApi.smsUsage().then(r => r.data.data),
+    staleTime: 60_000,
+  })
 
   const columns = [
     {
@@ -48,7 +55,15 @@ export default function RentPage() {
     { key: 'vehicle', header: 'Vehicle', render: (r: RentRow) => r.vehicle?.plate_number ?? '—' },
     { key: 'rent', header: 'Rent', render: (r: RentRow) => fmtRent(r.current_term) },
     { key: 'due', header: 'Due to date', className: 'text-right', render: (r: RentRow) => fmtMoney(r.due_to_date) },
-    { key: 'paid', header: 'Paid', className: 'text-right', render: (r: RentRow) => fmtMoney(r.paid) },
+    {
+      key: 'paid', header: 'Paid', className: 'text-right',
+      render: (r: RentRow) => (
+        <>
+          {fmtMoney(r.paid)}
+          {r.pending > 0 && <span className="block text-xs text-amber-700">+{fmtMoney(r.pending)} pending</span>}
+        </>
+      ),
+    },
     {
       key: 'arrears', header: 'Arrears', className: 'text-right',
       render: (r: RentRow) => <span className={r.arrears > 0 ? 'font-semibold text-red-600' : ''}>{fmtMoney(r.arrears)}</span>,
@@ -64,7 +79,12 @@ export default function RentPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold text-gray-900">Rent</h1>
+        <div className="flex items-baseline gap-3">
+          <h1 className="text-xl font-semibold text-gray-900">Rent</h1>
+          {sms && (
+            <span className="text-sm text-gray-500">{sms.enabled ? `SMS left: ${sms.left.toLocaleString('en-US')}` : 'Payment SMS not available'}</span>
+          )}
+        </div>
         {canRecord && (
           <button type="button" onClick={() => setPaying({})} className="flex items-center gap-2 rounded-xl bg-primary-600 px-4 h-10 text-sm font-semibold text-white hover:bg-primary-700">
             <Plus size={16} /> Record payment
@@ -72,11 +92,14 @@ export default function RentPage() {
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {canApprove && <PendingPaymentsPanel />}
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Total arrears" value={fmtMoney(totals?.arrears ?? 0)} tone={(totals?.arrears ?? 0) > 0 ? 'danger' : undefined} />
         <Stat label="Of which from ended" value={fmtMoney(totals?.arrears_from_ended ?? 0)} />
         <Stat label="Ahead" value={fmtMoney(totals?.ahead ?? 0)} />
         <Stat label="Drivers behind" value={String(totals?.drivers_behind ?? 0)} />
+        <Stat label={`Waiting for approval (${totals?.pending_count ?? 0})`} value={fmtMoney(totals?.pending_amount ?? 0)} />
       </div>
 
       {missing.length > 0 && (

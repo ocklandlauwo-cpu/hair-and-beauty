@@ -14,6 +14,8 @@ import ChangeRentDialog from './ChangeRentDialog'
 import CorrectAgreementDialog from './CorrectAgreementDialog'
 import RecordPaymentDialog from './RecordPaymentDialog'
 import VoidPaymentDialog from './VoidPaymentDialog'
+import RejectPaymentDialog from './RejectPaymentDialog'
+import { PaymentStatusChip, ReceiptLink, smsLabel } from './paymentUi'
 
 const PERIOD_CHIP: Record<PeriodStatus, { label: string; variant: 'success' | 'warning' | 'danger' | 'info' | 'default' }> = {
   paid: { label: 'Paid', variant: 'success' },
@@ -54,8 +56,10 @@ export default function AgreementDetailPage() {
   const canManage = can('rent.manage')
   const canRecord = can('payments.record')
   const canVoid = can('payments.void')
+  const canApprove = can('payments.approve')
   const [dialog, setDialog] = useState<'change' | 'correct' | 'pay' | null>(null)
   const [voiding, setVoiding] = useState<RentPaymentRow | null>(null)
+  const [rejecting, setRejecting] = useState<RentPaymentRow | null>(null)
   const [editing, setEditing] = useState(false)
   const [deposit, setDeposit] = useState('')
   const [notes, setNotes] = useState('')
@@ -70,6 +74,23 @@ export default function AgreementDetailPage() {
     mutationFn: () => rentApi.updateAgreement(id, { deposit_amount: deposit.trim() === '' ? 0 : Number(deposit), notes: notes.trim() || null }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['rent'] }); setEditing(false); toast.success('Agreement updated.') },
     onError: err => setEditError(fieldErrorsOf(err) ? Object.values(fieldErrorsOf(err)!)[0] : apiErrorMessage(err, 'Could not update the agreement.')),
+  })
+  const paymentDone = (message: string, notice?: string | null) => {
+    qc.invalidateQueries({ queryKey: ['rent'] })
+    qc.invalidateQueries({ queryKey: ['vehicle-summary'] })
+    qc.invalidateQueries({ queryKey: ['sms-usage'] })
+    toast.success(message)
+    if (notice) toast.warning(notice)
+  }
+  const approve = useMutation({
+    mutationFn: (paymentId: number) => rentApi.approvePayment(paymentId),
+    onSuccess: res => paymentDone(`Payment approved. Receipt ${res.data.data.receipt_no}.`, res.data.sms_notice),
+    onError: err => toast.error(apiErrorMessage(err, 'Could not approve the payment.')),
+  })
+  const resendSms = useMutation({
+    mutationFn: (paymentId: number) => rentApi.resendPaymentSms(paymentId),
+    onSuccess: res => (res.data.sms_notice ? toast.warning(res.data.sms_notice) : paymentDone('SMS sent to the driver.')),
+    onError: err => toast.error(apiErrorMessage(err, 'Could not send the SMS.')),
   })
   const removeTerm = useMutation({
     mutationFn: (termId: number) => rentApi.deleteTerm(id, termId),
@@ -112,14 +133,38 @@ export default function AgreementDetailPage() {
     { key: 'amount', header: 'Amount', className: 'text-right', render: (p: RentPaymentRow) => fmtMoney(p.amount) },
     { key: 'method', header: 'Method', render: (p: RentPaymentRow) => p.payment_method },
     { key: 'ref', header: 'Reference', render: (p: RentPaymentRow) => p.reference ?? '—' },
+    { key: 'state', header: 'Status', render: (p: RentPaymentRow) => <PaymentStatusChip payment={p} /> },
+    { key: 'receipt', header: 'Receipt', render: (p: RentPaymentRow) => <ReceiptLink payment={p} /> },
+    { key: 'sms', header: 'SMS', render: (p: RentPaymentRow) => <span title={p.sms?.error ?? undefined}>{smsLabel(p)}</span> },
     {
       key: 'notes', header: 'Notes',
       render: (p: RentPaymentRow) => p.voided_at
         ? <span className="no-underline text-red-600">Void: {p.void_reason}</span>
-        : (p.notes ?? '—'),
+        : p.status === 'rejected'
+          ? <span className="text-gray-600">Rejected: {p.reject_reason}</span>
+          : (p.notes ?? '—'),
     },
-    ...(canVoid
-      ? [{ key: 'actions', header: '', render: (p: RentPaymentRow) => (p.voided_at ? null : <button type="button" onClick={() => setVoiding(p)} className={secondaryButton}>Void</button>) }]
+    ...(canVoid || canApprove
+      ? [{
+          key: 'actions', header: '',
+          render: (p: RentPaymentRow) => {
+            if (p.voided_at || p.status === 'rejected') return null
+            return (
+              <div className="flex justify-end gap-2">
+                {canApprove && p.status === 'pending' && (
+                  <>
+                    <button type="button" disabled={approve.isPending} onClick={() => approve.mutate(p.id)} className={primaryButton}>Approve</button>
+                    <button type="button" onClick={() => setRejecting(p)} className={secondaryButton}>Reject</button>
+                  </>
+                )}
+                {canApprove && p.status === 'approved' && p.sms?.status !== 'sent' && (
+                  <button type="button" disabled={resendSms.isPending} onClick={() => resendSms.mutate(p.id)} className={secondaryButton}>Send SMS</button>
+                )}
+                {canVoid && <button type="button" onClick={() => setVoiding(p)} className={secondaryButton}>Void</button>}
+              </div>
+            )
+          },
+        }]
       : []),
   ]
 
@@ -206,7 +251,7 @@ export default function AgreementDetailPage() {
 
       <section className="space-y-2">
         <h2 className="text-base font-semibold text-gray-900">Payments</h2>
-        <DataTable columns={paymentColumns} data={a.payments} emptyMessage="No payments yet." rowClassName={p => (p.voided_at ? 'line-through text-gray-400' : undefined)} />
+        <DataTable columns={paymentColumns} data={a.payments} emptyMessage="No payments yet." rowClassName={p => (p.voided_at || p.status === 'rejected' ? 'line-through text-gray-400' : p.status === 'pending' ? 'bg-amber-50/60' : undefined)} />
       </section>
 
       {a.corrections.length > 0 && (
@@ -220,6 +265,7 @@ export default function AgreementDetailPage() {
       {dialog === 'correct' && <CorrectAgreementDialog agreement={a} onClose={() => setDialog(null)} />}
       {dialog === 'pay' && <RecordPaymentDialog agreementId={a.id} onClose={() => setDialog(null)} />}
       {voiding && <VoidPaymentDialog payment={voiding} onClose={() => setVoiding(null)} />}
+      {rejecting && <RejectPaymentDialog payment={rejecting} onClose={() => setRejecting(null)} />}
     </div>
   )
 }

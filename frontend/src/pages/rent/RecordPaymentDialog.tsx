@@ -4,10 +4,15 @@ import { toast } from 'sonner'
 import { Field, Modal, apiErrorMessage, inputClass, primaryButton, secondaryButton } from '@/components/platform/platformUi'
 import { paymentMethodsApi } from '@/api/paymentMethods'
 import { darToday, fieldErrorsOf, fmtMoney, rentApi } from '@/api/rent'
+import { usePermissions } from '@/hooks/usePermissions'
+
+export const WAITS_FOR_APPROVAL = 'This payment will wait for approval before it counts.'
 
 /** Records a rent payment; with no `agreementId` the user first picks the agreement (search driver or plate). */
 export default function RecordPaymentDialog({ agreementId, onClose }: { agreementId?: number; onClose: () => void }) {
   const qc = useQueryClient()
+  const { can } = usePermissions()
+  const canApprove = can('payments.approve')
   const today = darToday()
   const [picked, setPicked] = useState(agreementId ? String(agreementId) : '')
   const [search, setSearch] = useState('')
@@ -47,10 +52,15 @@ export default function RecordPaymentDialog({ agreementId, onClose }: { agreemen
       reference: reference.trim().replace(/\s+/g, ' ') || null,
       notes: notes.trim() || null,
     }),
-    onSuccess: () => {
+    onSuccess: res => {
       qc.invalidateQueries({ queryKey: ['rent'] })
       qc.invalidateQueries({ queryKey: ['vehicle-summary'] })
-      toast.success('Payment recorded.')
+      qc.invalidateQueries({ queryKey: ['sms-usage'] })
+      const p = res.data.data
+      toast.success(p.status === 'pending'
+        ? 'Payment recorded. It is waiting for approval.'
+        : `Payment recorded. Receipt ${p.receipt_no}.`)
+      if (res.data.sms_notice) toast.warning(res.data.sms_notice)
       onClose()
     },
     onError: err => {
@@ -112,6 +122,7 @@ export default function RecordPaymentDialog({ agreementId, onClose }: { agreemen
         <Field id="rp-notes" label="Notes (optional)" error={errors.notes}>
           <textarea id="rp-notes" rows={2} value={notes} onChange={e => setNotes(e.target.value)} className={inputClass} />
         </Field>
+        {!canApprove && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{WAITS_FOR_APPROVAL}</p>}
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={secondaryButton}>Cancel</button>

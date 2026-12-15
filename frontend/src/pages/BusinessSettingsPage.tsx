@@ -8,6 +8,7 @@ import type { BusinessEntitlements, DirectPurchaseRole, User } from '@/types'
 import BrandingCard from './settings/BrandingCard'
 import PaymentMethodsCard from './settings/PaymentMethodsCard'
 import SmsCard from './settings/SmsCard'
+import PaymentSmsCard from './settings/PaymentSmsCard'
 
 const ROLES: { value: DirectPurchaseRole; label: string }[] = [
   { value: 'admin', label: 'Admin' },
@@ -49,12 +50,13 @@ export default function BusinessSettingsPage() {
     setRoles(prev => prev.includes(role) ? prev.filter(r => r !== role) : [...prev, role])
   }
 
-  // A vehicle business only has its identity: payment methods, SMS, wholesale and purchasing are retail.
+  // A vehicle business has its identity and the payment SMS switch: payment methods, summaries, wholesale and purchasing are retail.
   if (businessType === 'vehicle') {
     return (
       <div className="mx-auto max-w-2xl space-y-6">
         <h1 className="text-xl font-semibold text-gray-900">Business Settings</h1>
         <BrandingCard />
+        <PaymentSmsCard />
       </div>
     )
   }

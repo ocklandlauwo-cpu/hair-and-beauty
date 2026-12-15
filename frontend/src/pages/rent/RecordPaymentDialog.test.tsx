@@ -5,7 +5,7 @@ import { rentApi } from '@/api/rent'
 import { paymentMethodsApi } from '@/api/paymentMethods'
 import { signInVehicle } from '@/test/entitlements'
 import { axiosError, renderFleet } from '@/test/fleetTestUtils'
-import RecordPaymentDialog from './RecordPaymentDialog'
+import RecordPaymentDialog, { WAITS_FOR_APPROVAL } from './RecordPaymentDialog'
 
 vi.mock('@/api/rent', async (orig) => ({
   ...(await orig<typeof import('@/api/rent')>()),
@@ -45,6 +45,18 @@ describe('RecordPaymentDialog', () => {
     await userEvent.type(screen.getByLabelText('Find driver or plate'), 'mc')
     expect(screen.queryByRole('option', { name: /Baraka/ })).toBeNull()
     expect(screen.getByRole('option', { name: /Asha · MC1/ })).toBeInTheDocument()
+  })
+
+  it('warns a user who cannot approve that the payment will wait', async () => {
+    signInVehicle(['rent.view', 'payments.record'])
+    renderFleet(<RecordPaymentDialog agreementId={3} onClose={() => {}} />)
+    expect(await screen.findByText(WAITS_FOR_APPROVAL)).toBeInTheDocument()
+  })
+
+  it('does not warn an approver', async () => {
+    renderFleet(<RecordPaymentDialog agreementId={3} onClose={() => {}} />)
+    await screen.findByLabelText('Amount (TZS)')
+    expect(screen.queryByText(WAITS_FOR_APPROVAL)).toBeNull()
   })
 
   it('does not allow a date after today', async () => {

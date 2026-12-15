@@ -12,6 +12,7 @@ vi.mock('@/api/rent', async (orig) => ({
   rentApi: {
     getAgreement: vi.fn(), previewTerms: vi.fn(), changeRent: vi.fn(), correctAgreement: vi.fn(),
     voidPayment: vi.fn(), deleteTerm: vi.fn(), updateAgreement: vi.fn(), recordPayment: vi.fn(), listAgreements: vi.fn(),
+    approvePayment: vi.fn(), rejectPayment: vi.fn(), resendPaymentSms: vi.fn(), receiptPdf: vi.fn(),
   },
 }))
 vi.mock('@/api/paymentMethods', async (orig) => ({ ...(await orig<typeof import('@/api/paymentMethods')>()), paymentMethodsApi: { list: vi.fn() } }))
@@ -21,7 +22,7 @@ function detail(over: Partial<RentAgreementDetail> = {}): RentAgreementDetail {
     id: 4, status: 'active', starts_on: '2026-11-01', ends_on: null,
     driver: { id: 10, full_name: 'Asha Juma', phone: null }, vehicle: { id: 5, plate_number: 'MC123' },
     current_term: { amount: 70000, frequency: 'weekly', due_weekday: 6, grace_days: 1 },
-    due_to_date: 140000, paid: 70000, arrears: 70000, ahead: 0, days_overdue: 4,
+    due_to_date: 140000, paid: 70000, arrears: 70000, ahead: 0, days_overdue: 4, pending: 0, pending_count: 0,
     deposit_amount: 100000, notes: null, assignment: { id: 9, starts_on: '2026-11-01', ends_on: null },
     terms: [{ id: 21, effective_from: '2026-11-01', amount: 70000, frequency: 'weekly', due_weekday: 6, grace_days: 1, can_delete: false }],
     corrections: [],
@@ -32,6 +33,8 @@ function detail(over: Partial<RentAgreementDetail> = {}): RentAgreementDetail {
     payments: [{
       id: 31, rental_agreement_id: 4, driver: null, vehicle: null, amount: 70000, paid_on: '2026-11-08', payment_method: 'cash',
       reference: 'MP1', notes: null, recorded_by: null, voided_at: null, void_reason: null,
+      status: 'approved', receipt_no: 'RC-000007', approved_by: null, approved_at: '2026-11-08T10:00:00+03:00',
+      rejected_by: null, rejected_at: null, reject_reason: null, arrears_after: 0, credit_after: 0, sms: { status: 'sent', error: null },
     }],
     ...over,
   }
@@ -123,11 +126,46 @@ describe('AgreementDetailPage', () => {
     expect(row.className).toContain('line-through')
   })
 
+  it('shows status chips, opens the receipt PDF and approves a pending payment', async () => {
+    const approved = detail().payments[0]
+    const pending = { ...approved, id: 32, status: 'pending' as const, receipt_no: null, approved_at: null, sms: null, reference: 'MP2' }
+    vi.mocked(rentApi.getAgreement).mockResolvedValue({ data: { data: detail({ payments: [pending, approved] }) } } as never)
+    vi.mocked(rentApi.receiptPdf).mockResolvedValue({ data: new Blob(['%PDF']) } as never)
+    vi.mocked(rentApi.approvePayment).mockResolvedValue({ data: { data: { ...approved, id: 32 }, sms_notice: 'The SMS was not sent: SMS is not available for this business.' } } as never)
+    const tab = { location: { href: '' }, close: vi.fn() }
+    vi.spyOn(window, 'open').mockReturnValue(tab as never)
+    URL.createObjectURL = vi.fn(() => 'blob:receipt')
+    URL.revokeObjectURL = vi.fn()
+    render()
+
+    const approvedRow = (await screen.findByText('MP1')).closest('tr')!
+    expect(within(approvedRow).getByText('Approved')).toBeInTheDocument()
+    expect(within(approvedRow).getByText('Sent')).toBeInTheDocument()
+    await userEvent.click(within(approvedRow).getByRole('button', { name: 'RC-000007' }))
+    await waitFor(() => expect(rentApi.receiptPdf).toHaveBeenCalledWith(31))
+    await waitFor(() => expect(tab.location.href).toBe('blob:receipt'))
+
+    const pendingRow = screen.getByText('MP2').closest('tr')!
+    expect(within(pendingRow).getByText('Pending')).toBeInTheDocument()
+    await userEvent.click(within(pendingRow).getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(rentApi.approvePayment).toHaveBeenCalledWith(32))
+  })
+
+  it('marks a rejected payment and offers no actions on it', async () => {
+    const rejected = { ...detail().payments[0], status: 'rejected' as const, receipt_no: null, sms: null, reject_reason: 'Not received' }
+    vi.mocked(rentApi.getAgreement).mockResolvedValue({ data: { data: detail({ payments: [rejected] }) } } as never)
+    render()
+    const row = (await screen.findByText('Rejected: Not received')).closest('tr')!
+    expect(within(row).getByText('Rejected')).toBeInTheDocument()
+    expect(row.className).toContain('line-through')
+    expect(within(row).queryByRole('button')).toBeNull()
+  })
+
   it('shows no write buttons to a rent.view-only role', async () => {
     signInVehicle(['fleet.view', 'rent.view'])
     render()
     await screen.findByRole('link', { name: 'Asha Juma' })
-    for (const name of ['Change rent', 'Correct', 'Record payment', 'Void', 'Edit deposit and notes']) {
+    for (const name of ['Change rent', 'Correct', 'Record payment', 'Void', 'Edit deposit and notes', 'Approve', 'Reject', 'Send SMS']) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
   })

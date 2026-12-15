@@ -9,7 +9,7 @@ import RentPage from './RentPage'
 
 vi.mock('@/api/rent', async (orig) => ({
   ...(await orig<typeof import('@/api/rent')>()),
-  rentApi: { listAgreements: vi.fn(), createAgreement: vi.fn(), recordPayment: vi.fn() },
+  rentApi: { listAgreements: vi.fn(), createAgreement: vi.fn(), recordPayment: vi.fn(), listPayments: vi.fn(), approvePayment: vi.fn(), rejectPayment: vi.fn(), smsUsage: vi.fn() },
 }))
 vi.mock('@/api/paymentMethods', async (orig) => ({
   ...(await orig<typeof import('@/api/paymentMethods')>()),
@@ -22,16 +22,16 @@ const list: RentListResponse = {
       id: 1, status: 'active', starts_on: '2026-12-01', ends_on: null,
       driver: { id: 10, full_name: 'Asha Juma', phone: '255711000001' }, vehicle: { id: 5, plate_number: 'MC123ABC' },
       current_term: { amount: 70000, frequency: 'weekly', due_weekday: 6, grace_days: 0 },
-      due_to_date: 140000, paid: 70000, arrears: 70000, ahead: 0, days_overdue: 3,
+      due_to_date: 140000, paid: 70000, arrears: 70000, ahead: 0, days_overdue: 3, pending: 0, pending_count: 0,
     },
     {
       id: 2, status: 'ended', starts_on: '2026-10-01', ends_on: '2026-11-01',
       driver: { id: 11, full_name: 'Baraka', phone: null }, vehicle: { id: 6, plate_number: 'T999' },
       current_term: { amount: 15000, frequency: 'daily', due_weekday: null, grace_days: 0 },
-      due_to_date: 15000, paid: 15000, arrears: 0, ahead: 0, days_overdue: 0,
+      due_to_date: 15000, paid: 15000, arrears: 0, ahead: 0, days_overdue: 0, pending: 0, pending_count: 0,
     },
   ],
-  totals: { arrears: 70000, ahead: 0, arrears_from_ended: 0, drivers_behind: 1 },
+  totals: { arrears: 70000, ahead: 0, arrears_from_ended: 0, drivers_behind: 1, pending_amount: 0, pending_count: 0 },
   without_agreement: [{ assignment_id: 77, vehicle: { id: 7, plate_number: 'MC777' }, driver: { id: 12, full_name: 'Chausiku' }, starts_on: '2026-12-10' }],
 }
 
@@ -40,6 +40,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   signInVehicle()
   vi.mocked(rentApi.listAgreements).mockResolvedValue({ data: list } as never)
+  vi.mocked(rentApi.listPayments).mockResolvedValue({ data: { data: [], meta: { current_page: 1, last_page: 1, per_page: 50, total: 0 } } } as never)
+  vi.mocked(rentApi.smsUsage).mockResolvedValue({ data: { data: { left: 57, enabled: true } } } as never)
   vi.mocked(paymentMethodsApi.list).mockResolvedValue({ data: { data: [
     { id: 1, code: 'cash', name: 'Cash', type: 'cash', is_active: true, sort_order: 1 },
     { id: 2, code: 'tigo', name: 'Tigo', type: 'mobile_money', is_active: false, sort_order: 2 },
@@ -97,6 +99,51 @@ describe('RentPage', () => {
     await waitFor(() => expect(rentApi.recordPayment).toHaveBeenCalledWith(expect.objectContaining({
       rental_agreement_id: 1, amount: 70000, payment_method: 'cash', reference: 'MP 123',
     })))
+  })
+
+  it('shows the approval queue to an approver; Approve and Reject (with a reason) call the API', async () => {
+    const pending = {
+      id: 41, rental_agreement_id: 1, driver: { id: 10, full_name: 'Asha Juma' }, vehicle: { id: 5, plate_number: 'MC123ABC' },
+      amount: 20000, paid_on: '2026-12-14', payment_method: 'cash', reference: 'MP9', notes: null, recorded_by: { id: 3, name: 'Cashier' },
+      status: 'pending', receipt_no: null, approved_by: null, approved_at: null, rejected_by: null, rejected_at: null, reject_reason: null,
+      arrears_after: null, credit_after: null, sms: null, voided_at: null, void_reason: null,
+    }
+    vi.mocked(rentApi.listPayments).mockResolvedValue({ data: { data: [pending], meta: { current_page: 1, last_page: 1, per_page: 50, total: 1 } } } as never)
+    vi.mocked(rentApi.approvePayment).mockResolvedValue({ data: { data: { ...pending, status: 'approved', receipt_no: 'RC-000001' }, sms_notice: null } } as never)
+    vi.mocked(rentApi.rejectPayment).mockResolvedValue({ data: { data: pending } } as never)
+    render()
+    const panel = await screen.findByRole('region', { name: 'Waiting for approval' })
+    expect(within(panel).getByText(/Waiting for approval \(1 · TZS 20,000\)/)).toBeInTheDocument()
+    expect(rentApi.listPayments).toHaveBeenCalledWith({ status: 'pending' })
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(rentApi.approvePayment).toHaveBeenCalledWith(41))
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Reject' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reject payment' }))
+    expect(await screen.findByText('Say why this payment is rejected.')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Reason'), 'Not received')
+    await userEvent.click(screen.getByRole('button', { name: 'Reject payment' }))
+    await waitFor(() => expect(rentApi.rejectPayment).toHaveBeenCalledWith(41, 'Not received'))
+  })
+
+  it('hides the approval queue from a user who cannot approve', async () => {
+    signInVehicle(['fleet.view', 'rent.view', 'payments.record'])
+    render()
+    await screen.findByText('Asha Juma')
+    expect(rentApi.listPayments).not.toHaveBeenCalled()
+    expect(screen.queryByRole('region', { name: 'Waiting for approval' })).toBeNull()
+  })
+
+  it('shows SMS left and the pending amount under Paid', async () => {
+    vi.mocked(rentApi.listAgreements).mockResolvedValue({ data: {
+      ...list, data: [{ ...list.data[0], pending: 5000, pending_count: 1 }, list.data[1]],
+      totals: { ...list.totals, pending_amount: 5000, pending_count: 1 },
+    } } as never)
+    render()
+    expect(await screen.findByText('SMS left: 57')).toBeInTheDocument()
+    expect(await screen.findByText('+5,000 pending')).toBeInTheDocument()
+    expect(screen.getByText('Waiting for approval (1)').nextSibling).toHaveTextContent('5,000')
   })
 
   it('hides Record payment and Add agreement for a rent.view-only role', async () => {
