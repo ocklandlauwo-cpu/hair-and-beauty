@@ -3,6 +3,8 @@
 namespace App\Services\Rent;
 
 use App\Models\RentalAgreement;
+use App\Models\RentalCorrection;
+use App\Models\RentalTerm;
 use App\Models\User;
 use App\Models\VehicleAssignment;
 use App\Services\Fleet\VehicleStatusService;
@@ -15,6 +17,10 @@ use Illuminate\Validation\ValidationException;
 class RentalAgreements
 {
     public const EXISTS = 'This assignment already has a rent agreement.';
+
+    public const ENDED = 'This agreement has ended.';
+
+    public const NOTHING_TO_CORRECT = 'Nothing to correct.';
 
     /**
      * @param  array{frequency: string, amount: numeric, due_weekday?: ?int, grace_days?: ?int}  $terms
@@ -54,6 +60,169 @@ class RentalAgreements
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['vehicle_assignment_id' => self::EXISTS]);
         }
+    }
+
+    private static function today(): string
+    {
+        return Carbon::now(VehicleStatusService::TIMEZONE)->toDateString();
+    }
+
+    /**
+     * When a change chosen for $date can start under the latest term: daily on $date; weekly on the
+     * day after a due day, so a period is never split (a date that is already the day after a due day stays).
+     */
+    public function snapEffectiveFrom(RentalAgreement $a, string $date): string
+    {
+        $latest = $a->terms()->get()->last();
+        if ($latest === null || $latest->frequency !== 'weekly') {
+            return $date;
+        }
+        $due = (int) $latest->due_weekday;
+        $d = Carbon::createFromFormat('!Y-m-d', $date);
+        if ($d->copy()->subDay()->dayOfWeekIso === $due) {
+            return $date;
+        }
+
+        return $d->addDays(($due - $d->dayOfWeekIso + 7) % 7 + 1)->toDateString();
+    }
+
+    /** @param  array{effective_from: string, frequency: string, amount: numeric, due_weekday?: ?int, grace_days?: ?int}  $v */
+    public function addTerm(RentalAgreement $a, array $v, User $by): RentalAgreement
+    {
+        return DB::transaction(function () use ($a, $v, $by) {
+            $locked = RentalAgreement::whereKey($a->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'active') {
+                throw ValidationException::withMessages(['agreement' => self::ENDED]);
+            }
+            if ($v['effective_from'] < self::today()) {
+                throw ValidationException::withMessages(['effective_from' => 'A rent change cannot start in the past. Use a correction to fix past rent.']);
+            }
+            $from = $this->snapEffectiveFrom($locked, $v['effective_from']);
+            $latestFrom = $locked->terms()->max('effective_from');
+            if ($latestFrom !== null && $from <= Carbon::parse($latestFrom)->toDateString()) {
+                throw ValidationException::withMessages(['effective_from' => 'A rent change must start after the latest change ('.Carbon::parse($latestFrom)->toDateString().').']);
+            }
+
+            $locked->terms()->create([
+                'effective_from' => $from, 'frequency' => $v['frequency'], 'amount' => $v['amount'],
+                'due_weekday' => $v['frequency'] === 'weekly' ? ($v['due_weekday'] ?? null) : null,
+                'grace_days' => (int) ($v['grace_days'] ?? 0), 'created_by' => $by->id,
+            ]);
+
+            return $locked->fresh();
+        });
+    }
+
+    /** Removes a rent change that has not started yet; the first term can never be removed. */
+    public function deleteTerm(RentalAgreement $a, RentalTerm $term): RentalAgreement
+    {
+        return DB::transaction(function () use ($a, $term) {
+            $locked = RentalAgreement::whereKey($a->id)->lockForUpdate()->firstOrFail();
+            $firstId = $locked->terms()->value('id'); // earliest effective_from
+            if ($term->id === $firstId || $term->effective_from->toDateString() <= self::today()) {
+                throw ValidationException::withMessages(['term' => 'Only a rent change that has not started yet can be removed.']);
+            }
+            $term->delete();
+
+            return $locked->fresh();
+        });
+    }
+
+    /**
+     * Corrects past terms with an audit row per changed field. `$terms` items hold only the keys to change;
+     * a present `due_weekday` key (even null) sets it, and switching to daily clears it.
+     *
+     * @param  list<array{id: int, amount?: numeric, frequency?: string, due_weekday?: ?int, grace_days?: int}>  $terms
+     */
+    public function correct(RentalAgreement $a, string $reason, ?string $startsOn, array $terms, User $by): RentalAgreement
+    {
+        return DB::transaction(function () use ($a, $reason, $startsOn, $terms, $by) {
+            $locked = RentalAgreement::whereKey($a->id)->lockForUpdate()->firstOrFail();
+            $existing = $locked->terms()->get();
+            $byId = $existing->keyBy('id');
+            $changes = []; // [term id|null, field, old, new]
+            $termUpdates = [];
+
+            $oldStart = $locked->starts_on->toDateString();
+            if ($startsOn !== null && $startsOn !== $oldStart) {
+                $assignmentStart = $locked->assignment()->value('starts_on');
+                $second = $existing->get(1)?->effective_from?->toDateString();
+                $error = match (true) {
+                    $startsOn < Carbon::parse($assignmentStart)->toDateString() => 'The rent start cannot be before the assignment start.',
+                    $startsOn > self::today() => 'The rent start cannot be in the future.',
+                    $locked->ends_on !== null && $startsOn > $locked->ends_on->toDateString() => 'The rent start cannot be after the agreement end.',
+                    $second !== null && $startsOn >= $second => "The rent start must be before the next rent change ({$second}).",
+                    default => null,
+                };
+                if ($error !== null) {
+                    throw ValidationException::withMessages(['starts_on' => $error]);
+                }
+                $changes[] = [null, 'starts_on', $oldStart, $startsOn];
+            }
+
+            foreach ($terms as $i => $in) {
+                $t = $byId->get($in['id']);
+                if ($t === null) {
+                    throw ValidationException::withMessages(["terms.{$i}.id" => 'The selected term is invalid.']);
+                }
+                $old = [
+                    'amount' => number_format((float) $t->amount, 2, '.', ''),
+                    'frequency' => $t->frequency,
+                    'due_weekday' => $t->due_weekday,
+                    'grace_days' => $t->grace_days,
+                ];
+                $new = $old;
+                if (array_key_exists('amount', $in)) {
+                    $new['amount'] = number_format((float) $in['amount'], 2, '.', '');
+                }
+                if (array_key_exists('frequency', $in)) {
+                    $new['frequency'] = $in['frequency'];
+                }
+                if (array_key_exists('due_weekday', $in)) {
+                    $new['due_weekday'] = $in['due_weekday'] === null ? null : (int) $in['due_weekday'];
+                } elseif ($new['frequency'] === 'daily') {
+                    $new['due_weekday'] = null;
+                }
+                if (array_key_exists('grace_days', $in)) {
+                    $new['grace_days'] = (int) $in['grace_days'];
+                }
+                if ($new['frequency'] === 'weekly' && $new['due_weekday'] === null) {
+                    throw ValidationException::withMessages(["terms.{$i}.due_weekday" => 'Weekly rent needs a due weekday.']);
+                }
+                if ($new['frequency'] === 'daily' && $new['due_weekday'] !== null) {
+                    throw ValidationException::withMessages(["terms.{$i}.due_weekday" => 'Daily rent has no due weekday.']);
+                }
+
+                foreach ($new as $field => $value) {
+                    if ($value !== $old[$field]) {
+                        $changes[] = [$t->id, $field, $old[$field], $value];
+                        $termUpdates[$t->id][$field] = $value;
+                    }
+                }
+            }
+
+            if ($changes === []) {
+                throw ValidationException::withMessages(['correction' => self::NOTHING_TO_CORRECT]);
+            }
+
+            if ($startsOn !== null && $startsOn !== $oldStart) {
+                $locked->update(['starts_on' => $startsOn]);
+                $termUpdates[$existing->first()->id]['effective_from'] = $startsOn;
+            }
+            foreach ($termUpdates as $id => $fields) {
+                $byId[$id]->update($fields);
+            }
+            foreach ($changes as [$termId, $field, $oldValue, $newValue]) {
+                RentalCorrection::create([
+                    'rental_agreement_id' => $locked->id, 'rental_term_id' => $termId, 'field' => $field,
+                    'old_value' => $oldValue === null ? null : (string) $oldValue,
+                    'new_value' => $newValue === null ? null : (string) $newValue,
+                    'reason' => $reason, 'corrected_by' => $by->id,
+                ]);
+            }
+
+            return $locked->fresh();
+        });
     }
 
     /** Ends the assignment's active agreement on the assignment's end date. Call after `ends_on` is set. */

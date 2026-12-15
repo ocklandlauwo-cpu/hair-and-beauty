@@ -272,7 +272,14 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('/vehicles', [VehicleController::class, 'store'])->middleware('permission:fleet.manage')->name('vehicles.store');
                 Route::post('/assignments', [AssignmentController::class, 'store'])->middleware('permission:assignments.manage')->name('assignments.store');
                 Route::post('/rental-agreements', [RentalAgreementController::class, 'store'])->middleware('permission:rent.manage')->name('rental-agreements.store');
+                Route::post('/rental-agreements/{agreement}/terms', [RentalAgreementController::class, 'storeTerm'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.terms.store');
+                Route::post('/rental-agreements/{agreement}/corrections', [RentalAgreementController::class, 'correct'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.corrections.store');
             });
+
+            // Rent agreements: changes and corrections need rent.manage.
+            Route::patch('/rental-agreements/{agreement}', [RentalAgreementController::class, 'update'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.update');
+            Route::get('/rental-agreements/{agreement}/terms/preview', [RentalAgreementController::class, 'previewTerm'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.terms.preview');
+            Route::delete('/rental-agreements/{agreement}/terms/{term}', [RentalAgreementController::class, 'destroyTerm'])->whereNumber(['agreement', 'term'])->middleware('permission:rent.manage')->name('rental-agreements.terms.destroy');
             Route::post('/vehicles/{vehicle}/status', [VehicleStatusController::class, 'store'])->whereNumber('vehicle')->middleware('permission:fleet.manage')->name('vehicles.status');
 
             // Assignments: reads need fleet.view, writes assignments.manage.
