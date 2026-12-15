@@ -9,7 +9,12 @@ use App\Http\Requests\Api\V1\Rent\StoreRentalAgreementRequest;
 use App\Models\RentalAgreement;
 use App\Models\RentalTerm;
 use App\Models\VehicleAssignment;
+use App\Models\RentPayment;
+use App\Services\Fleet\VehicleStatusService;
 use App\Services\Rent\RentalAgreements;
+use App\Services\Rent\RentLedger;
+use App\Services\Rent\RentOverview;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -53,6 +58,58 @@ class RentalAgreementController extends Controller
         $agreement = $service->create($assignment, $v, $v['starts_on'], (float) ($v['deposit_amount'] ?? 0), $v['notes'] ?? null, $request->user());
 
         return response()->json(['data' => self::row($agreement)], 201);
+    }
+
+    public function index(Request $request, RentOverview $overview): JsonResponse
+    {
+        return response()->json($overview->list([
+            'status' => (string) $request->query('status', 'all'),
+            'behind' => (string) $request->query('behind') === '1',
+            'search' => (string) $request->query('search', ''),
+            'driver_id' => $request->query('driver_id'),
+            'vehicle_id' => $request->query('vehicle_id'),
+        ]));
+    }
+
+    public function show(int $agreement): JsonResponse
+    {
+        $a = RentalAgreement::with(['driver:id,full_name,phone', 'vehicle:id,plate_number', 'assignment:id,starts_on,ends_on', 'terms', 'corrections.correctedBy:id,name'])
+            ->findOrFail($agreement);
+        $today = Carbon::now(VehicleStatusService::TIMEZONE)->toDateString();
+        $ledger = RentLedger::for($a, $today);
+        $firstTermId = $a->terms->first()?->id;
+
+        return response()->json(['data' => RentOverview::row($a, $ledger, $today) + [
+            'deposit_amount' => (float) $a->deposit_amount,
+            'notes' => $a->notes,
+            'assignment' => $a->assignment ? [
+                'id' => $a->assignment->id,
+                'starts_on' => $a->assignment->starts_on->toDateString(),
+                'ends_on' => $a->assignment->ends_on?->toDateString(),
+            ] : null,
+            'terms' => $a->terms->map(fn (RentalTerm $t) => [
+                'id' => $t->id,
+                'effective_from' => $t->effective_from->toDateString(),
+                'frequency' => $t->frequency,
+                'amount' => (float) $t->amount,
+                'due_weekday' => $t->due_weekday,
+                'grace_days' => $t->grace_days,
+                'can_delete' => $t->id !== $firstTermId && $t->effective_from->toDateString() > $today,
+            ])->all(),
+            'corrections' => $a->corrections->sortByDesc('id')->values()->map(fn ($c) => [
+                'field' => $c->field,
+                'old_value' => $c->old_value,
+                'new_value' => $c->new_value,
+                'reason' => $c->reason,
+                'corrected_by' => $c->correctedBy ? ['id' => $c->correctedBy->id, 'name' => $c->correctedBy->name] : null,
+                'created_at' => $c->created_at?->toIso8601String(),
+                'rental_term_id' => $c->rental_term_id,
+            ])->all(),
+            'schedule' => array_reverse($ledger['periods']),
+            'payments' => RentPayment::with(RentPaymentController::RELATIONS)->where('rental_agreement_id', $a->id)
+                ->orderByDesc('paid_on')->orderByDesc('id')->get()
+                ->map(fn (RentPayment $p) => RentPaymentController::row($p))->all(),
+        ]]);
     }
 
     /** Business-scoped: another business's agreement is simply not found. */

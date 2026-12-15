@@ -24,4 +24,9 @@ class RentalCorrection extends Model
     {
         return $this->belongsTo(RentalTerm::class, 'rental_term_id');
     }
+
+    public function correctedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'corrected_by');
+    }
 }

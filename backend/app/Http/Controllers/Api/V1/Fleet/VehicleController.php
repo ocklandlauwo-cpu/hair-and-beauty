@@ -8,6 +8,8 @@ use App\Http\Requests\Api\V1\Fleet\VehicleRequest;
 use App\Models\Vehicle;
 use App\Models\VehicleStatusChange;
 use App\Services\Fleet\FleetDocuments;
+use App\Services\Rent\RentOverview;
+use App\Support\Permissions;
 use App\Support\PlateNumber;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -95,7 +97,7 @@ class VehicleController extends Controller
         ]);
     }
 
-    public function summary(Request $request): JsonResponse
+    public function summary(Request $request, RentOverview $overview): JsonResponse
     {
         $counts = Vehicle::select('status', DB::raw('count(*) as n'))->groupBy('status')->pluck('n', 'status');
         $byStatus = [];
@@ -110,6 +112,7 @@ class VehicleController extends Controller
             'by_status' => $byStatus,
             'without_driver' => $without,
             'limit' => Entitlements::forUser($request->user())?->limit('vehicles'),
+            'rent' => Permissions::has($request->user(), 'rent.view') ? $overview->summary() : null,
         ]]);
     }
 
