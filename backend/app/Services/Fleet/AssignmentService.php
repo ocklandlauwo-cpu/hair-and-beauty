@@ -3,9 +3,11 @@
 namespace App\Services\Fleet;
 
 use App\Models\Driver;
+use App\Models\RentalAgreement;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleAssignment;
+use App\Services\Rent\RentalAgreements;
 use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +20,7 @@ class AssignmentService
 
     public const DRIVER_TAKEN = 'This driver already has a vehicle.';
 
-    public function __construct(private readonly VehicleStatusService $statuses) {}
+    public function __construct(private readonly VehicleStatusService $statuses, private readonly RentalAgreements $rentals) {}
 
     /** Calendar dates compare as Y-m-d strings so the timezone of the parsed date cannot skew them. */
     private function today(): string
@@ -87,7 +89,13 @@ class AssignmentService
                 throw ValidationException::withMessages(['ends_on' => 'The end date cannot be before the start date.']);
             }
 
+            $rentStart = RentalAgreement::where('vehicle_assignment_id', $a->id)->where('status', 'active')->value('starts_on');
+            if ($rentStart !== null && Carbon::parse($rentStart)->toDateString() > $endsOn->toDateString()) {
+                throw ValidationException::withMessages(['ends_on' => "The end date cannot be before the rent agreement's start (".Carbon::parse($rentStart)->toDateString().').']);
+            }
+
             $a->update(['ends_on' => $endsOn->toDateString(), 'end_reason' => $reason, 'ended_by' => $by->id]);
+            $this->rentals->endFor($a, $by);
 
             // Maintenance / accident keep their status; only `assigned` returns to `available`.
             if ($v->status === 'assigned') {

@@ -9,9 +9,12 @@ use App\Models\Driver;
 use App\Models\Vehicle;
 use App\Models\VehicleAssignment;
 use App\Services\Fleet\AssignmentService;
+use App\Services\Rent\RentalAgreements;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class AssignmentController extends Controller
 {
@@ -49,7 +52,7 @@ class AssignmentController extends Controller
         ]);
     }
 
-    public function store(AssignmentRequest $request, AssignmentService $service): JsonResponse
+    public function store(AssignmentRequest $request, AssignmentService $service, RentalAgreements $rentals): JsonResponse
     {
         // Business-scoped lookups: another business's ids are simply not found.
         $vehicle = Vehicle::find($request->validated('vehicle_id'));
@@ -65,9 +68,31 @@ class AssignmentController extends Controller
             return response()->json(['message' => reset($errors)[0], 'errors' => $errors], 422);
         }
 
-        $a = $service->assign($vehicle, $driver, Carbon::createFromFormat('Y-m-d', $request->validated('starts_on')), $request->user());
+        $rent = $request->validated('rent');
+        $startsOn = Carbon::createFromFormat('Y-m-d', $request->validated('starts_on'));
 
-        return response()->json(['data' => $this->row($a->load(['vehicle:id,plate_number', 'driver:id,full_name']))], 201);
+        // The assignment and its rent agreement succeed or fail together.
+        $agreement = null;
+        $a = DB::transaction(function () use ($service, $rentals, $vehicle, $driver, $startsOn, $rent, $request, &$agreement) {
+            $a = $service->assign($vehicle, $driver, $startsOn, $request->user());
+            if ($rent !== null) {
+                try {
+                    $agreement = $rentals->create(
+                        $a, $rent, $rent['starts_on'] ?? $startsOn->toDateString(),
+                        (float) ($rent['deposit_amount'] ?? 0), $rent['notes'] ?? null, $request->user(),
+                    );
+                } catch (ValidationException $e) {
+                    throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn ($m, $k) => ["rent.{$k}" => $m])->all());
+                }
+            }
+
+            return $a;
+        });
+
+        $row = $this->row($a->load(['vehicle:id,plate_number', 'driver:id,full_name']));
+        $row['rental_agreement_id'] = $agreement?->id;
+
+        return response()->json(['data' => $row], 201);
     }
 
     public function end(EndAssignmentRequest $request, AssignmentService $service, int $id): JsonResponse

@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AttendanceController;
 use App\Http\Controllers\Api\V1\AskedProductController;
 use App\Http\Controllers\Api\V1\ChartController;
 use App\Http\Controllers\Api\V1\Fleet\AssignmentController;
+use App\Http\Controllers\Api\V1\Rent\RentalAgreementController;
 use App\Http\Controllers\Api\V1\Fleet\DriverController;
 use App\Http\Controllers\Api\V1\Fleet\FleetDocumentController;
 use App\Http\Controllers\Api\V1\Fleet\GuarantorController;
@@ -270,6 +271,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('/vehicle-types', [VehicleTypeController::class, 'store'])->middleware('permission:fleet.manage')->name('vehicle-types.store');
                 Route::post('/vehicles', [VehicleController::class, 'store'])->middleware('permission:fleet.manage')->name('vehicles.store');
                 Route::post('/assignments', [AssignmentController::class, 'store'])->middleware('permission:assignments.manage')->name('assignments.store');
+                Route::post('/rental-agreements', [RentalAgreementController::class, 'store'])->middleware('permission:rent.manage')->name('rental-agreements.store');
             });
             Route::post('/vehicles/{vehicle}/status', [VehicleStatusController::class, 'store'])->whereNumber('vehicle')->middleware('permission:fleet.manage')->name('vehicles.status');
 

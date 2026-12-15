@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleAssignment;
 use App\Models\VehicleStatusChange;
+use App\Services\Rent\RentalAgreements;
 use App\Support\Subscription\Entitlements;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +16,8 @@ use Illuminate\Validation\ValidationException;
 class VehicleStatusService
 {
     public const TIMEZONE = 'Africa/Dar_es_Salaam';
+
+    public function __construct(private readonly RentalAgreements $rentals) {}
 
     public function change(Vehicle $vehicle, string $to, ?string $reason, User $by): Vehicle
     {
@@ -57,6 +60,7 @@ class VehicleStatusService
                     'end_reason' => $to,
                     'ended_by' => $by->id,
                 ]);
+                $this->rentals->endFor($open, $by);
             }
 
             $this->transition($v, $target, $reason, $by);

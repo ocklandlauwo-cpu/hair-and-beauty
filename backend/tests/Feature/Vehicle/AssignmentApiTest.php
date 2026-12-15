@@ -9,6 +9,7 @@ use Carbon\Carbon;
 
 /* Vehicle V1, Task 8: driver-to-vehicle assignments API. */
 
+/* Rent (V2): these V1 tests act as a role without rent.manage, so assigning needs no rent agreement. */
 require_once __DIR__.'/fleet_helpers.php';
 
 function asgToday(): string
@@ -40,7 +41,7 @@ it('assigns a driver, sets the vehicle assigned and writes history', function ()
     $b = fltBusiness();
     $v = fltVehicle($b, fltType($b), 'AS1');
     $d = asgDriver($b, '255700000101');
-    $user = fltActAs($b);
+    $user = fltActAs($b, ['fleet.view', 'assignments.manage']);
 
     $this->postJson('/api/v1/assignments', ['vehicle_id' => $v->id, 'driver_id' => $d->id, 'starts_on' => asgToday()])
         ->assertCreated()
@@ -58,7 +59,7 @@ it('refuses a future start date', function () {
     $b = fltBusiness();
     $v = fltVehicle($b, fltType($b), 'AS2');
     $d = asgDriver($b, '255700000102');
-    fltActAs($b);
+    fltActAs($b, ['fleet.view', 'assignments.manage']);
 
     $this->postJson('/api/v1/assignments', ['vehicle_id' => $v->id, 'driver_id' => $d->id, 'starts_on' => Carbon::now('Africa/Dar_es_Salaam')->addDay()->toDateString()])
         ->assertStatus(422)->assertJsonValidationErrors('starts_on');
@@ -69,7 +70,7 @@ it('refuses a vehicle that is not available', function (string $status) {
     $b = fltBusiness();
     $v = fltVehicle($b, fltType($b), 'AS3', $status);
     $d = asgDriver($b, '255700000103');
-    fltActAs($b);
+    fltActAs($b, ['fleet.view', 'assignments.manage']);
 
     $this->postJson('/api/v1/assignments', ['vehicle_id' => $v->id, 'driver_id' => $d->id, 'starts_on' => asgToday()])
         ->assertStatus(422)->assertJsonPath('errors.vehicle_id.0', 'This vehicle is not available.');
@@ -79,7 +80,7 @@ it('refuses an inactive or blacklisted driver', function (string $status) {
     $b = fltBusiness();
     $v = fltVehicle($b, fltType($b), 'AS4');
     $d = asgDriver($b, '255700000104', $status);
-    fltActAs($b);
+    fltActAs($b, ['fleet.view', 'assignments.manage']);
 
     $this->postJson('/api/v1/assignments', ['vehicle_id' => $v->id, 'driver_id' => $d->id, 'starts_on' => asgToday()])
         ->assertStatus(422)->assertJsonPath('errors.driver_id.0', 'This driver is not active.');
@@ -93,7 +94,7 @@ it('refuses a driver who already has a vehicle', function () {
     $v2 = fltVehicle($b, $t, 'AS5B');
     $d = asgDriver($b, '255700000105');
     asgRaw($b, $v1, $d);
-    fltActAs($b);
+    fltActAs($b, ['fleet.view', 'assignments.manage']);
 
     $this->postJson('/api/v1/assignments', ['vehicle_id' => $v2->id, 'driver_id' => $d->id, 'starts_on' => asgToday()])
         ->assertStatus(422)->assertJsonPath('errors.driver_id.0', 'This driver already has a vehicle.');
@@ -107,7 +108,7 @@ it('answers 422, not 500, when an open assignment was inserted behind the vehicl
     $other = asgDriver($b, '255700000106');
     $mine = asgDriver($b, '255700000107');
     asgRaw($b, $v, $other);
-    fltActAs($b);
+    fltActAs($b, ['fleet.view', 'assignments.manage']);
 
     $this->postJson('/api/v1/assignments', ['vehicle_id' => $v->id, 'driver_id' => $mine->id, 'starts_on' => asgToday()])
         ->assertStatus(422)->assertJsonPath('errors.vehicle_id.0', 'This vehicle is not available.');
@@ -118,7 +119,7 @@ it('ends an assignment, returns the vehicle to available and records the reason'
     $v = fltVehicle($b, fltType($b), 'AS8', 'assigned');
     $d = asgDriver($b, '255700000110');
     $a = asgRaw($b, $v, $d, '2026-01-01');
-    $user = fltActAs($b);
+    $user = fltActAs($b, ['fleet.view', 'assignments.manage']);
 
     $this->postJson("/api/v1/assignments/{$a->id}/end", ['ends_on' => asgToday(), 'reason' => 'Returned'])
         ->assertOk()->assertJsonPath('data.end_reason', 'Returned')->assertJsonPath('data.ends_on', asgToday());
@@ -133,7 +134,7 @@ it('validates end dates and double ends', function () {
     $v = fltVehicle($b, fltType($b), 'AS9', 'assigned');
     $d = asgDriver($b, '255700000111');
     $a = asgRaw($b, $v, $d, '2026-01-10');
-    fltActAs($b);
+    fltActAs($b, ['fleet.view', 'assignments.manage']);
 
     $this->postJson("/api/v1/assignments/{$a->id}/end", ['ends_on' => '2026-01-09', 'reason' => 'x'])->assertStatus(422)->assertJsonValidationErrors('ends_on');
     $this->postJson("/api/v1/assignments/{$a->id}/end", ['ends_on' => Carbon::now('Africa/Dar_es_Salaam')->addDay()->toDateString(), 'reason' => 'x'])->assertStatus(422)->assertJsonValidationErrors('ends_on');
@@ -147,7 +148,7 @@ it('keeps maintenance when ending, and a later change to available goes to avail
     $v = fltVehicle($b, fltType($b), 'AS10', 'maintenance');
     $d = asgDriver($b, '255700000112');
     $a = asgRaw($b, $v, $d);
-    fltActAs($b);
+    fltActAs($b, ['fleet.view', 'fleet.manage', 'assignments.manage']);
 
     $this->postJson("/api/v1/assignments/{$a->id}/end", ['ends_on' => asgToday(), 'reason' => 'Driver quit'])->assertOk();
     expect(asgStatus($b, $v))->toBe('maintenance')->and(asgHistory($b, $v))->toBe([]);
@@ -166,7 +167,7 @@ it('lists latest first with filters', function () {
     $old = asgRaw($b, $v1, $d1, '2026-01-01');
     BusinessContext::run($b, fn () => $old->update(['ends_on' => '2026-02-01', 'end_reason' => 'x']));
     $open = asgRaw($b, $v2, $d2, '2026-03-01');
-    fltActAs($b);
+    fltActAs($b, ['fleet.view', 'assignments.manage']);
 
     $ids = fn ($qs) => collect($this->getJson('/api/v1/assignments'.$qs)->assertOk()->json('data'))->pluck('id')->all();
     expect($ids(''))->toBe([$open->id, $old->id])
@@ -194,7 +195,7 @@ it('does not see another business vehicle or driver', function () {
     $other = fltBusiness();
     $ov = fltVehicle($other, fltType($other), 'AS13');
     $od = asgDriver($other, '255700000116');
-    fltActAs($mine);
+    fltActAs($mine, ['fleet.view', 'assignments.manage']);
 
     $this->postJson('/api/v1/assignments', ['vehicle_id' => $ov->id, 'driver_id' => $od->id, 'starts_on' => asgToday()])
         ->assertStatus(422)->assertJsonValidationErrors(['vehicle_id', 'driver_id']);
@@ -204,7 +205,7 @@ it('refuses an end reason longer than the column allows', function () {
     $b = fltBusiness();
     $v = fltVehicle($b, fltType($b), 'AS9', 'assigned');
     $a = asgRaw($b, $v, asgDriver($b, '255700000199'), '2026-01-01');
-    fltActAs($b);
+    fltActAs($b, ['fleet.view', 'assignments.manage']);
 
     $this->postJson("/api/v1/assignments/{$a->id}/end", ['ends_on' => asgToday(), 'reason' => str_repeat('a', 256)])
         ->assertStatus(422)->assertJsonValidationErrors('reason');
