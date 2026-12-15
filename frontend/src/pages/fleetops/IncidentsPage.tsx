@@ -48,7 +48,8 @@ function AddIncidentDialog({ defaultVehicle, onClose }: { defaultVehicle: string
   const saved = useIncidentSaved(onClose, 'Incident recorded.')
 
   const types = INCIDENT_TYPES.filter(t => t.value !== 'repossession' || can('fleet.manage'))
-  const setsStatus = INCIDENT_TYPES.find(t => t.value === type)?.setsStatus
+  // Changing the vehicle status needs fleet.manage (as on the vehicle page).
+  const setsStatus = can('fleet.manage') ? INCIDENT_TYPES.find(t => t.value === type)?.setsStatus : undefined
 
   const save = useMutation({
     mutationFn: () => fleetOpsApi.createIncident({

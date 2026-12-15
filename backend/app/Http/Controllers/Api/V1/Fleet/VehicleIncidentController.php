@@ -19,7 +19,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Vehicle incidents (V5): listed with fleet.view; recorded, updated and resolved with fleet.incidents.
  * A repossession also needs fleet.manage and an authorisation reference (SRS FR-12). Recording can set
- * the vehicle's status (accident, stolen, maintenance) through VehicleStatusService, in one transaction.
+ * the vehicle's status (accident, stolen, maintenance) through VehicleStatusService, in one transaction;
+ * that also needs fleet.manage (the permission of the status endpoint).
  */
 class VehicleIncidentController extends Controller
 {
@@ -109,7 +110,10 @@ class VehicleIncidentController extends Controller
             'authorization_reference.required_if' => 'A repossession needs the legal authorisation reference.',
         ]);
 
-        if ($v['type'] === 'repossession' && ! $user->hasPermission('fleet.manage')) {
+        // Changing a vehicle's status (which for stolen also ends the assignment and rent) needs fleet.manage,
+        // like the status endpoint itself; so does a repossession.
+        $wantsStatus = ($v['set_vehicle_status'] ?? false) && isset(VehicleIncident::VEHICLE_STATUS[$v['type']]);
+        if (($v['type'] === 'repossession' || $wantsStatus) && ! $user->hasPermission('fleet.manage')) {
             return Permissions::deniedResponse('fleet.manage');
         }
 

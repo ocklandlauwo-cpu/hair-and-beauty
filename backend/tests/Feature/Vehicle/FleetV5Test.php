@@ -127,6 +127,17 @@ it('leaves the vehicle status alone unless asked, and fails whole when the statu
     expect(BusinessContext::run($b, fn () => DB::table('vehicle_incidents')->count()))->toBe(1);
 });
 
+it('needs fleet.manage to set the vehicle status from an incident', function () {
+    [$b, $v] = v5Assigned('IN6');
+    fltActAs($b, ['fleet.view', 'fleet.incidents']);
+    $body = ['vehicle_id' => $v->id, 'type' => 'theft', 'occurred_on' => v5Date(0), 'description' => 'Taken'];
+
+    $this->postJson('/api/v1/vehicle-incidents', $body + ['set_vehicle_status' => true])->assertForbidden();
+    expect(BusinessContext::run($b, fn () => Vehicle::find($v->id)->status))->toBe('assigned');
+
+    $this->postJson('/api/v1/vehicle-incidents', $body)->assertCreated()->assertJsonPath('data.vehicle.status', 'assigned');
+});
+
 it('needs fleet.manage and an authorisation reference for a repossession', function () {
     [$b, $v] = v5Assigned('IN4');
     fltActAs($b, ['fleet.view', 'fleet.incidents']);

@@ -22,7 +22,7 @@ A vehicle owner today can see rent coming in, but nothing about money going out 
 2. **Incidents (FR-12).**
    - Record each accident, theft, breakdown, repossession or other incident.
    - Each incident keeps: date, location, driver, police reference, estimated loss, insurance claim (reference, status, amount received), description, and a resolution with its date.
-   - Recording one can also set the vehicle's status: accident → *accident*, theft → *stolen*, breakdown → *maintenance*. Doing so uses V1's rules, so stolen ends the assignment and rent.
+   - Recording one can also set the vehicle's status: accident → *accident*, theft → *stolen*, breakdown → *maintenance*. Doing so uses V1's rules, so stolen ends the assignment and rent. It needs `fleet.manage`, the permission of V1's status change (found by a security review).
    - Repossession needs authority (SRS): only `fleet.manage` holders may record it, and an authorisation reference is required.
 3. **Expiry reminders (FR-13).**
    - Dated reminders on a vehicle (insurance, road licence, permit, inspection, service, other), each with a "remind me N days before" setting (default 14).

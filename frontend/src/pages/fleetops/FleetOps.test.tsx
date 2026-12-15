@@ -106,6 +106,22 @@ describe('IncidentsPage', () => {
     })))
   })
 
+  it('offers no status change to a user without fleet.manage', async () => {
+    signInVehicle(['fleet.view', 'fleet.incidents'])
+    vi.mocked(fleetOpsApi.createIncident).mockResolvedValue({ data: { data: incident } } as never)
+    renderFleet(<IncidentsPage />, '/incidents', '/incidents')
+    await userEvent.click(await screen.findByRole('button', { name: /Record incident/ }))
+    const dialog = screen.getByRole('dialog')
+    await within(dialog).findByRole('option', { name: 'MC123' })
+    await userEvent.selectOptions(within(dialog).getByLabelText('Vehicle'), '5')
+    await userEvent.selectOptions(within(dialog).getByLabelText('What happened'), 'theft')
+    expect(within(dialog).queryByLabelText('Also set the vehicle to Stolen')).toBeNull()
+    expect(within(dialog).queryByRole('option', { name: 'Repossession' })).toBeNull()
+    await userEvent.type(within(dialog).getByLabelText('Description'), 'Taken')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Record incident' }))
+    await waitFor(() => expect(fleetOpsApi.createIncident).toHaveBeenCalledWith(expect.objectContaining({ set_vehicle_status: false })))
+  })
+
   it('asks for the authorisation reference on a repossession', async () => {
     renderFleet(<IncidentsPage />, '/incidents', '/incidents')
     await userEvent.click(await screen.findByRole('button', { name: /Record incident/ }))
