@@ -18,10 +18,10 @@ const names = () => screen.getAllByRole('link').map((l) => l.textContent)
 describe('Sidebar for a vehicle business', () => {
   beforeEach(() => localStorage.clear())
 
-  it('shows exactly Fleet, Drivers, Assignments, Users, Roles, Settings, Subscription', () => {
+  it('shows exactly Fleet, Drivers, Assignments, Rent, Users, Roles, Settings, Subscription', () => {
     signInVehicle()
     renderSidebar()
-    expect(names()).toEqual(['Fleet', 'Drivers', 'Assignments', 'Users', 'Roles', 'Settings', 'Subscription'])
+    expect(names()).toEqual(['Fleet', 'Drivers', 'Assignments', 'Rent', 'Users', 'Roles', 'Settings', 'Subscription'])
     expect(screen.queryByRole('button', { name: 'Product Cycle' })).toBeNull()
   })
 
@@ -29,6 +29,12 @@ describe('Sidebar for a vehicle business', () => {
     signInVehicle(['fleet.view'])
     renderSidebar()
     expect(names()).toEqual(['Fleet', 'Drivers', 'Assignments'])
+  })
+
+  it('shows Rent only with rent.view', () => {
+    signInVehicle(['fleet.view', 'rent.view'])
+    renderSidebar()
+    expect(names()).toEqual(['Fleet', 'Drivers', 'Assignments', 'Rent'])
   })
 
   it('hides the Fleet screens without fleet.view', () => {

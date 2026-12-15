@@ -53,6 +53,7 @@ export function signIn(role: Role, entitlements?: BusinessEntitlements, extra: {
 
 export const VEHICLE_PERMISSIONS = [
   'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'users.manage', 'roles.manage', 'settings.manage',
+  'rent.view', 'rent.manage', 'payments.record', 'payments.void',
 ]
 
 /** A vehicle business's entitlements: no modules, vehicle and user limits. */

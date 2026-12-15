@@ -49,6 +49,7 @@ import DriversPage from '@/pages/drivers/DriversPage'
 import DriverFormPage from '@/pages/drivers/DriverFormPage'
 import DriverDetailPage from '@/pages/drivers/DriverDetailPage'
 import AssignmentsPage from '@/pages/assignments/AssignmentsPage'
+import RentPage from '@/pages/rent/RentPage'
 import FleetPage from '@/pages/fleet/FleetPage'
 import VehicleFormPage from '@/pages/fleet/VehicleFormPage'
 import VehicleDetailPage from '@/pages/fleet/VehicleDetailPage'
@@ -102,7 +103,7 @@ export const appRoutes: RouteObject[] = [
           ] },
           { element: <PermissionRoute perm="users.manage" />, children: [{ path: 'users', element: <UsersPage /> }] },
           { element: <PermissionRoute perm="roles.manage" />, children: [{ path: 'roles', element: <RolesPage /> }] },
-          // Vehicle business: Fleet, Drivers, Assignments
+          // Vehicle business: Fleet, Drivers, Assignments, Rent
           {
             element: <BusinessTypeRoute type="vehicle" />,
             children: [
@@ -118,6 +119,12 @@ export const appRoutes: RouteObject[] = [
                   { path: 'drivers/:id', element: <DriverDetailPage /> },
                   { element: <PermissionRoute perm="drivers.manage" />, children: [{ path: 'drivers/:id/edit', element: <DriverFormPage /> }] },
                   { path: 'assignments', element: <AssignmentsPage /> },
+                ],
+              },
+              {
+                element: <PermissionRoute perm="rent.view" />,
+                children: [
+                  { path: 'rent', element: <RentPage /> },
                 ],
               },
             ],

@@ -5,7 +5,7 @@ import {
   Users, TrendingUp, Clock, Receipt, UserRound, Tag, BarChart2,
   BrainCircuit, TrendingDown, ChevronDown, Trophy, Zap, Settings, RefreshCw,
   FileBarChart, MessageSquare, Scissors, Landmark, BadgeCheck, Lock, SlidersHorizontal, ShieldCheck,
-  Car, IdCard, Link2,
+  Car, IdCard, Link2, Wallet,
   type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -125,6 +125,7 @@ const vehicleEntries: TopLevelEntry[] = [
   { kind: 'link', to: '/fleet',        label: 'Fleet',        icon: Car,              roles: ['admin'], perm: 'fleet.view' },
   { kind: 'link', to: '/drivers',      label: 'Drivers',      icon: IdCard,           roles: ['admin'], perm: 'fleet.view' },
   { kind: 'link', to: '/assignments',  label: 'Assignments',  icon: Link2,            roles: ['admin'], perm: 'fleet.view' },
+  { kind: 'link', to: '/rent',         label: 'Rent',         icon: Wallet,           roles: ['admin'], perm: 'rent.view' },
   { kind: 'link', to: '/users',        label: 'Users',        icon: Users,            roles: ['admin'], perm: 'users.manage' },
   { kind: 'link', to: '/roles',        label: 'Roles',        icon: ShieldCheck,      roles: ['admin'], perm: 'roles.manage' },
   { kind: 'link', to: '/settings',     label: 'Settings',     icon: SlidersHorizontal, roles: ['admin'], perm: 'settings.manage' },
