@@ -156,7 +156,7 @@ Reminders use the existing `fleet.manage`. Reading any of the three needs `fleet
 ### Frontend
 
 **Sidebar** (vehicle businesses), after Rent:
-- **Expenses** (`fleet.view`): `/expenses`.
+- **Expenses** (`fleet.view`): `/vehicle-expenses` (*built that way*: retail already uses `/expenses`).
 - **Incidents** (`fleet.view`): `/incidents`.
 - **Reminders** (`fleet.view`): `/reminders`.
 
