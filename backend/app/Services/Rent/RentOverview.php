@@ -5,6 +5,7 @@ namespace App\Services\Rent;
 use App\Models\RentalAgreement;
 use App\Models\RentalTerm;
 use App\Models\RentPayment;
+use App\Models\RentSuspension;
 use App\Models\VehicleAssignment;
 use App\Services\Fleet\VehicleStatusService;
 use App\Support\PhoneNumber;
@@ -49,7 +50,9 @@ class RentOverview
         $rows = $rows->sort(fn (array $x, array $y) => [$y['arrears'], $y['days_overdue'], mb_strtolower($x['driver']['full_name'] ?? '')]
             <=> [$x['arrears'], $x['days_overdue'], mb_strtolower($y['driver']['full_name'] ?? '')])->values()->all();
 
-        return ['data' => $rows, 'totals' => self::totals($rows), 'without_agreement' => $this->withoutAgreement($search)];
+        $totals = self::totals($rows) + ['pending_suspensions' => RentSuspension::where('status', 'pending')->count()];
+
+        return ['data' => $rows, 'totals' => $totals, 'without_agreement' => $this->withoutAgreement($search)];
     }
 
     /** Fleet-wide totals for the vehicle summary card. */

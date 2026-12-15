@@ -13,6 +13,7 @@ use App\Services\BusinessLogo;
 use App\Services\Fleet\VehicleStatusService;
 use App\Services\Rent\RentPayments;
 use App\Services\Rent\RentPaymentSms;
+use App\Services\Rent\RentReconciliations;
 use App\Support\BusinessContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -120,12 +121,16 @@ class RentPaymentController extends Controller
 
         try {
             // A savepoint, so a unique-index race leaves the outer transaction usable.
-            $payment = DB::transaction(fn () => RentPayment::create([
-                'rental_agreement_id' => $agreement->id, 'driver_id' => $agreement->driver_id,
-                'amount' => $v['amount'], 'paid_on' => $v['paid_on'], 'payment_method' => $v['payment_method'],
-                'reference' => $reference, 'notes' => $v['notes'] ?? null, 'recorded_by' => $user->id,
-                'status' => 'pending',
-            ]));
+            $payment = DB::transaction(function () use ($agreement, $v, $reference, $user) {
+                RentReconciliations::assertOpen($v['paid_on']);
+
+                return RentPayment::create([
+                    'rental_agreement_id' => $agreement->id, 'driver_id' => $agreement->driver_id,
+                    'amount' => $v['amount'], 'paid_on' => $v['paid_on'], 'payment_method' => $v['payment_method'],
+                    'reference' => $reference, 'notes' => $v['notes'] ?? null, 'recorded_by' => $user->id,
+                    'status' => 'pending',
+                ]);
+            });
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['reference' => self::DUPLICATE_REFERENCE]);
         }
@@ -215,6 +220,7 @@ class RentPaymentController extends Controller
             if ($p->status === 'rejected') {
                 throw ValidationException::withMessages(['payment' => self::REJECTED_NOT_VOIDABLE]);
             }
+            RentReconciliations::assertOpen($p->paid_on->toDateString(), 'payment');
             $p->update(['voided_at' => now(), 'voided_by' => $request->user()->id, 'void_reason' => $request->validated('reason')]);
 
             return $p;

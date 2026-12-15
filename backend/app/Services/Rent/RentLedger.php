@@ -4,7 +4,9 @@ namespace App\Services\Rent;
 
 use App\Models\RentalAgreement;
 use App\Models\RentalTerm;
+use App\Models\RentalVehicleChange;
 use App\Models\RentPayment;
+use App\Models\RentSuspension;
 use App\Services\Fleet\VehicleStatusService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -44,7 +46,10 @@ class RentLedger
 
         // Days after today are not known yet, so paused days stop at today.
         $from = $agreements->min(fn (RentalAgreement $a) => $a->starts_on->toDateString());
-        $paused = PausedDays::forVehicles($agreements->pluck('vehicle_id')->unique()->values()->all(), $from, $today);
+        $segments = self::vehicleSegments($agreements, $today);
+        $vehicleIds = collect($segments)->flatten(1)->pluck('vehicle_id')->unique()->values()->all();
+        $vehiclePaused = PausedDays::forVehicles($vehicleIds, $from, $today);
+        $suspended = self::suspendedDays($ids, $today);
 
         $result = [];
         foreach ($agreements as $a) {
@@ -59,7 +64,7 @@ class RentLedger
                 ])->values()->all(),
                 $a->starts_on->toDateString(),
                 $a->ends_on?->toDateString(),
-                $paused[$a->vehicle_id] ?? [],
+                self::pausedFor($segments[$a->id], $vehiclePaused, $suspended[$a->id] ?? []),
                 self::cents($paid[$a->id] ?? '0'),
                 $today,
             );
@@ -67,6 +72,82 @@ class RentLedger
         }
 
         return $result;
+    }
+
+    /**
+     * The vehicle the driver had on each stretch of the agreement (V4 replacements): the first
+     * change's from-vehicle until the day before it, then each to-vehicle from its changed_on.
+     *
+     * @return array<int, list<array{vehicle_id: int, from: string, to: string}>> agreement id => segments
+     */
+    public static function vehicleSegments(Collection $agreements, string $today): array
+    {
+        $changes = RentalVehicleChange::whereIn('rental_agreement_id', $agreements->pluck('id')->all())
+            ->orderBy('changed_on')->get()->groupBy('rental_agreement_id');
+
+        $result = [];
+        foreach ($agreements as $a) {
+            $start = $a->starts_on->toDateString();
+            $list = $changes[$a->id] ?? collect();
+            if ($list->isEmpty()) {
+                $result[$a->id] = [['vehicle_id' => (int) $a->vehicle_id, 'from' => $start, 'to' => $today]];
+
+                continue;
+            }
+            $segments = [];
+            $vehicle = (int) $list->first()->from_vehicle_id;
+            foreach ($list as $c) {
+                $changedOn = $c->changed_on->toDateString();
+                $segments[] = ['vehicle_id' => $vehicle, 'from' => $start, 'to' => self::dayBefore($changedOn)];
+                $vehicle = (int) $c->to_vehicle_id;
+                $start = $changedOn;
+            }
+            $segments[] = ['vehicle_id' => $vehicle, 'from' => $start, 'to' => $today];
+            $result[$a->id] = $segments;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Days of approved suspensions, up to today.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array<string, true>> agreement id => [Y-m-d => true]
+     */
+    private static function suspendedDays(array $ids, string $today): array
+    {
+        $result = [];
+        $rows = RentSuspension::whereIn('rental_agreement_id', $ids)->inEffect()
+            ->where('starts_on', '<=', $today)->get(['rental_agreement_id', 'starts_on', 'ends_on']);
+        foreach ($rows as $s) {
+            $end = min($s->ends_on->toDateString(), $today);
+            for ($d = $s->starts_on->toImmutable(); $d->toDateString() <= $end; $d = $d->addDay()) {
+                $result[$s->rental_agreement_id][$d->toDateString()] = true;
+            }
+        }
+
+        return $result;
+    }
+
+    /** Vehicle paused days within each segment, plus suspended days (a day counts once). */
+    private static function pausedFor(array $segments, array $vehiclePaused, array $suspended): array
+    {
+        $days = $suspended;
+        foreach ($segments as $seg) {
+            foreach ($vehiclePaused[$seg['vehicle_id']] ?? [] as $day => $_) {
+                if ($day >= $seg['from'] && $day <= $seg['to']) {
+                    $days[$day] = true;
+                }
+            }
+        }
+
+        return $days;
+    }
+
+    private static function dayBefore(string $date): string
+    {
+        return (new \DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d');
     }
 
     private static function toShillings(array $schedule): array

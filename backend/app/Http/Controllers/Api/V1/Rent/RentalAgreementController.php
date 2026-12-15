@@ -8,12 +8,15 @@ use App\Http\Requests\Api\V1\Rent\CorrectAgreementRequest;
 use App\Http\Requests\Api\V1\Rent\StoreRentalAgreementRequest;
 use App\Models\RentalAgreement;
 use App\Models\RentalTerm;
-use App\Models\VehicleAssignment;
+use App\Models\RentalVehicleChange;
 use App\Models\RentPayment;
+use App\Models\RentSuspension;
+use App\Models\VehicleAssignment;
 use App\Services\Fleet\VehicleStatusService;
 use App\Services\Rent\RentalAgreements;
 use App\Services\Rent\RentLedger;
 use App\Services\Rent\RentOverview;
+use App\Services\Rent\RentVehicleReplacement;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -109,6 +112,19 @@ class RentalAgreementController extends Controller
             'payments' => RentPayment::with(RentPaymentController::RELATIONS)->where('rental_agreement_id', $a->id)
                 ->orderByDesc('paid_on')->orderByDesc('id')->get()
                 ->map(fn (RentPayment $p) => RentPaymentController::row($p))->all(),
+            'suspensions' => RentSuspension::with(RentSuspensionController::RELATIONS)->where('rental_agreement_id', $a->id)
+                ->orderByDesc('starts_on')->orderByDesc('id')->get()
+                ->map(fn (RentSuspension $s) => RentSuspensionController::row($s))->all(),
+            'vehicle_changes' => RentalVehicleChange::with(['fromVehicle:id,plate_number', 'toVehicle:id,plate_number', 'changedBy:id,name'])
+                ->where('rental_agreement_id', $a->id)->orderByDesc('changed_on')->get()
+                ->map(fn (RentalVehicleChange $c) => [
+                    'id' => $c->id,
+                    'changed_on' => $c->changed_on->toDateString(),
+                    'from_vehicle' => $c->fromVehicle ? ['id' => $c->fromVehicle->id, 'plate_number' => $c->fromVehicle->plate_number] : null,
+                    'to_vehicle' => $c->toVehicle ? ['id' => $c->toVehicle->id, 'plate_number' => $c->toVehicle->plate_number] : null,
+                    'reason' => $c->reason,
+                    'changed_by' => $c->changedBy ? ['id' => $c->changedBy->id, 'name' => $c->changedBy->name] : null,
+                ])->all(),
         ]]);
     }
 
@@ -150,6 +166,19 @@ class RentalAgreementController extends Controller
         $t = RentalTerm::where('rental_agreement_id', $a->id)->findOrFail($term);
 
         return response()->json(['data' => self::row($service->deleteTerm($a, $t))]);
+    }
+
+    /** V4: move the driver to another vehicle under this agreement (needs rent.manage and assignments.manage). */
+    public function replaceVehicle(Request $request, RentVehicleReplacement $service, int $agreement): JsonResponse
+    {
+        $v = $request->validate([
+            'vehicle_id' => ['required', 'integer'],
+            'changed_on' => ['required', 'date_format:Y-m-d'],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+        $a = $service->replace($agreement, (int) $v['vehicle_id'], $v['changed_on'], trim($v['reason']), $request->user());
+
+        return response()->json(['data' => self::row($a->fresh())]);
     }
 
     public function correct(CorrectAgreementRequest $request, RentalAgreements $service, int $agreement): JsonResponse

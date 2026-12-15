@@ -34,6 +34,7 @@ final class RentPayments
             if ($p->status !== 'pending' || $p->voided_at !== null) {
                 throw ValidationException::withMessages(['payment' => self::NOT_PENDING_APPROVE]);
             }
+            RentReconciliations::assertOpen($p->paid_on->toDateString(), 'payment');
 
             $p->update([
                 'status' => 'approved', 'approved_by' => $by->id, 'approved_at' => now(),
@@ -54,6 +55,7 @@ final class RentPayments
             if ($p->status !== 'pending' || $p->voided_at !== null) {
                 throw ValidationException::withMessages(['payment' => self::NOT_PENDING_REJECT]);
             }
+            RentReconciliations::assertOpen($p->paid_on->toDateString(), 'payment');
             $p->update(['status' => 'rejected', 'rejected_by' => $by->id, 'rejected_at' => now(), 'reject_reason' => $reason]);
 
             return $p;

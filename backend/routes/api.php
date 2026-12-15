@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\V1\ChartController;
 use App\Http\Controllers\Api\V1\Fleet\AssignmentController;
 use App\Http\Controllers\Api\V1\Rent\RentalAgreementController;
 use App\Http\Controllers\Api\V1\Rent\RentPaymentController;
+use App\Http\Controllers\Api\V1\Rent\RentReconciliationController;
+use App\Http\Controllers\Api\V1\Rent\RentSuspensionController;
 use App\Http\Controllers\Api\V1\Fleet\DriverController;
 use App\Http\Controllers\Api\V1\Fleet\FleetDocumentController;
 use App\Http\Controllers\Api\V1\Fleet\GuarantorController;
@@ -280,6 +282,9 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('/rent-payments', [RentPaymentController::class, 'store'])->middleware('permission:payments.record')->name('rent-payments.store');
                 Route::post('/rent-payments/{payment}/approve', [RentPaymentController::class, 'approve'])->whereNumber('payment')->middleware('permission:payments.approve')->name('rent-payments.approve');
                 Route::post('/rent-payments/{payment}/sms', [RentPaymentController::class, 'resendSms'])->whereNumber('payment')->middleware('permission:payments.approve')->name('rent-payments.sms');
+                Route::post('/rental-agreements/{agreement}/suspensions', [RentSuspensionController::class, 'store'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rent-suspensions.store');
+                Route::post('/rental-agreements/{agreement}/replace-vehicle', [RentalAgreementController::class, 'replaceVehicle'])->whereNumber('agreement')->middleware(['permission:rent.manage', 'permission:assignments.manage'])->name('rental-agreements.replace-vehicle');
+                Route::post('/rent-reconciliations', [RentReconciliationController::class, 'store'])->middleware('permission:rent.reconcile')->name('rent-reconciliations.store');
             });
 
             // Rent payments: list and receipts need rent.view; approve / reject / resend SMS need payments.approve.
@@ -287,6 +292,16 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('/rent-payments/{payment}/void', [RentPaymentController::class, 'void'])->whereNumber('payment')->middleware('permission:payments.void')->name('rent-payments.void');
             Route::post('/rent-payments/{payment}/reject', [RentPaymentController::class, 'reject'])->whereNumber('payment')->middleware('permission:payments.approve')->name('rent-payments.reject');
             Route::get('/rent-payments/{payment}/receipt', [RentPaymentController::class, 'receipt'])->whereNumber('payment')->middleware('permission:rent.view')->name('rent-payments.receipt');
+
+            // Rent reconciliation (V4): the report and list need rent.view; close / reopen rent.reconcile.
+            Route::get('/rent-reconciliation', [RentReconciliationController::class, 'report'])->middleware('permission:rent.view')->name('rent-reconciliation.report');
+            Route::get('/rent-reconciliations', [RentReconciliationController::class, 'index'])->middleware('permission:rent.view')->name('rent-reconciliations.index');
+            Route::post('/rent-reconciliations/{reconciliation}/reopen', [RentReconciliationController::class, 'reopen'])->whereNumber('reconciliation')->middleware('permission:rent.reconcile')->name('rent-reconciliations.reopen');
+
+            // Rent suspensions (V4): decisions need suspensions.approve.
+            Route::post('/rent-suspensions/{suspension}/approve', [RentSuspensionController::class, 'approve'])->whereNumber('suspension')->middleware('permission:suspensions.approve')->name('rent-suspensions.approve');
+            Route::post('/rent-suspensions/{suspension}/reject', [RentSuspensionController::class, 'reject'])->whereNumber('suspension')->middleware('permission:suspensions.approve')->name('rent-suspensions.reject');
+            Route::post('/rent-suspensions/{suspension}/cancel', [RentSuspensionController::class, 'cancel'])->whereNumber('suspension')->middleware('permission:suspensions.approve')->name('rent-suspensions.cancel');
 
             // Rent agreements: reads need rent.view; changes and corrections need rent.manage.
             Route::get('/rental-agreements', [RentalAgreementController::class, 'index'])->middleware('permission:rent.view')->name('rental-agreements.index');

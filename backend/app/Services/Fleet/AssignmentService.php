@@ -69,13 +69,14 @@ class AssignmentService
         }
     }
 
-    public function end(VehicleAssignment $assignment, Carbon $endsOn, string $reason, User $by): VehicleAssignment
+    /** With $keepRent (V4 vehicle replacement) the rent agreement is left open: the caller moves it to the new assignment. */
+    public function end(VehicleAssignment $assignment, Carbon $endsOn, string $reason, User $by, bool $keepRent = false): VehicleAssignment
     {
         if ($endsOn->toDateString() > $this->today()) {
             throw ValidationException::withMessages(['ends_on' => 'The end date cannot be in the future.']);
         }
 
-        return DB::transaction(function () use ($assignment, $endsOn, $reason, $by) {
+        return DB::transaction(function () use ($assignment, $endsOn, $reason, $by, $keepRent) {
             // Vehicle first, then the assignment, so a concurrent status change cannot interleave.
             /** @var Vehicle $v */
             $v = Vehicle::whereKey($assignment->vehicle_id)->lockForUpdate()->firstOrFail();
@@ -95,7 +96,9 @@ class AssignmentService
             }
 
             $a->update(['ends_on' => $endsOn->toDateString(), 'end_reason' => $reason, 'ended_by' => $by->id]);
-            $this->rentals->endFor($a, $by);
+            if (! $keepRent) {
+                $this->rentals->endFor($a, $by);
+            }
 
             // Maintenance / accident keep their status; only `assigned` returns to `available`.
             if ($v->status === 'assigned') {

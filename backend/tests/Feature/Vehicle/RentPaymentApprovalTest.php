@@ -2,9 +2,10 @@
 
 use App\Models\Business;
 use App\Models\Driver;
+use App\Models\Plan;
 use App\Models\RentalAgreement;
-use App\Models\RentPayment;
 use App\Models\SmsMessage;
+use App\Models\User;
 use App\Models\VehicleAssignment;
 use App\Services\Rent\RentLedger;
 use App\Services\Rent\RentPayments;
@@ -12,6 +13,7 @@ use App\Support\BusinessContext;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
 
 /* Vehicle V3: payment approval, receipt numbers, payment SMS and receipts. */
 
@@ -279,10 +281,10 @@ it('resends a failed payment SMS', function () {
 it('refuses rent_payment_sms for a retail business', function () {
     $b = Business::create([
         'name' => 'Retail', 'slug' => 'apv-retail-'.uniqid(), 'owner_name' => 'O', 'industry' => 'retail',
-        'is_active' => true, 'plan_id' => \App\Models\Plan::where('code', 'business')->value('id'),
+        'is_active' => true, 'plan_id' => Plan::where('code', 'business')->value('id'),
         'trial_ends_at' => now()->addDays(20)->toDateString(),
     ])->refresh();
-    \Laravel\Sanctum\Sanctum::actingAs(BusinessContext::run($b, fn () => \App\Models\User::factory()->admin()->create(['business_id' => $b->id])));
+    Sanctum::actingAs(BusinessContext::run($b, fn () => User::factory()->admin()->create(['business_id' => $b->id])));
 
     $this->putJson('/api/v1/business/settings', ['rent_payment_sms' => true])
         ->assertStatus(422)->assertJsonPath('errors.rent_payment_sms.0', 'This setting is for vehicle businesses.');

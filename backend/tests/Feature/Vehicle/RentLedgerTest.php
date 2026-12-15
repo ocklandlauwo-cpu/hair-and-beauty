@@ -162,7 +162,7 @@ it('runs forMany in a fixed number of queries', function () {
         [$five, $r5] = $count($make(5));
 
         expect($five)->toBe($one)
-            ->and($one)->toBeLessThanOrEqual(3)
+            ->and($one)->toBeLessThanOrEqual(5) // terms, payments, vehicle changes, suspensions, status changes
             ->and($r5)->toHaveCount(5)
             ->and(array_column(array_column($r5, 'totals'), 'paid'))->toBe([10000.0, 10000.0, 10000.0, 10000.0, 10000.0]);
     });
