@@ -13,7 +13,12 @@ vi.mock('@/api/rent', async (orig) => ({
     getAgreement: vi.fn(), previewTerms: vi.fn(), changeRent: vi.fn(), correctAgreement: vi.fn(),
     voidPayment: vi.fn(), deleteTerm: vi.fn(), updateAgreement: vi.fn(), recordPayment: vi.fn(), listAgreements: vi.fn(),
     approvePayment: vi.fn(), rejectPayment: vi.fn(), resendPaymentSms: vi.fn(), receiptPdf: vi.fn(),
+    createSuspension: vi.fn(), approveSuspension: vi.fn(), rejectSuspension: vi.fn(), cancelSuspension: vi.fn(), replaceVehicle: vi.fn(),
   },
+}))
+vi.mock('@/api/fleet', async (orig) => ({
+  ...(await orig<typeof import('@/api/fleet')>()),
+  fleetApi: { listVehicles: vi.fn(() => Promise.resolve({ data: { data: [{ id: 8, plate_number: 'MC999', type: null, make: null, model: null, status: 'available', current_driver: null }], meta: { current_page: 1, last_page: 1, per_page: 50, total: 1 } } })) },
 }))
 vi.mock('@/api/paymentMethods', async (orig) => ({ ...(await orig<typeof import('@/api/paymentMethods')>()), paymentMethodsApi: { list: vi.fn() } }))
 
@@ -30,6 +35,8 @@ function detail(over: Partial<RentAgreementDetail> = {}): RentAgreementDetail {
       { term_id: 21, start: '2026-11-09', end: '2026-11-15', due_on: '2026-11-15', days: 7, paused_days: 7, due: 0, paid: 0, status: 'paused', grace_days: 1 },
       { term_id: 21, start: '2026-11-02', end: '2026-11-08', due_on: '2026-11-08', days: 7, paused_days: 0, due: 70000, paid: 70000, status: 'paid', grace_days: 1 },
     ],
+    suspensions: [],
+    vehicle_changes: [],
     payments: [{
       id: 31, rental_agreement_id: 4, driver: null, vehicle: null, amount: 70000, paid_on: '2026-11-08', payment_method: 'cash',
       reference: 'MP1', notes: null, recorded_by: null, voided_at: null, void_reason: null,
@@ -161,11 +168,53 @@ describe('AgreementDetailPage', () => {
     expect(within(row).queryByRole('button')).toBeNull()
   })
 
+  it('pauses rent with a reason and dates', async () => {
+    vi.mocked(rentApi.createSuspension).mockResolvedValue({ data: { data: { status: 'approved' } } } as never)
+    render()
+    await userEvent.click(await screen.findByRole('button', { name: 'Pause rent' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Pause rent' }))
+    expect(await screen.findByText('Choose a reason.')).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('Reason'), 'illness')
+    const from = screen.getByLabelText('First day')
+    await userEvent.clear(from)
+    await userEvent.type(from, '2026-11-10')
+    const to = screen.getByLabelText('Last day')
+    await userEvent.clear(to)
+    await userEvent.type(to, '2026-11-12')
+    await userEvent.type(screen.getByLabelText('Notes or evidence (optional)'), 'Hospital')
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Pause rent' }))
+    await waitFor(() => expect(rentApi.createSuspension).toHaveBeenCalledWith(4, { reason: 'illness', starts_on: '2026-11-10', ends_on: '2026-11-12', notes: 'Hospital' }))
+  })
+
+  it('lists suspensions and approves a pending one', async () => {
+    vi.mocked(rentApi.getAgreement).mockResolvedValue({ data: { data: detail({ suspensions: [{
+      id: 5, rental_agreement_id: 4, reason: 'breakdown', starts_on: '2026-11-10', ends_on: '2026-11-12', days: 3, notes: 'Clutch',
+      status: 'pending', requested_by: { id: 2, name: 'Cashier' }, decided_by: null, decided_at: null, decision_note: null,
+      cancelled_by: null, cancelled_at: null, cancel_reason: null, created_at: null,
+    }] }) } } as never)
+    vi.mocked(rentApi.approveSuspension).mockResolvedValue({ data: { data: {} } } as never)
+    render()
+    const row = (await screen.findByText('2026-11-10 – 2026-11-12 (3)')).closest('tr')!
+    expect(within(row).getByText('Breakdown')).toBeInTheDocument()
+    await userEvent.click(within(row).getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(rentApi.approveSuspension).toHaveBeenCalledWith(5))
+  })
+
+  it('replaces the vehicle with a reason', async () => {
+    vi.mocked(rentApi.replaceVehicle).mockResolvedValue({ data: { data: {} } } as never)
+    render()
+    await userEvent.click(await screen.findByRole('button', { name: 'Replace vehicle' }))
+    await userEvent.selectOptions(await screen.findByLabelText('New vehicle'), '8')
+    await userEvent.type(screen.getByLabelText('Reason'), 'Engine failure')
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Replace vehicle' }))
+    await waitFor(() => expect(rentApi.replaceVehicle).toHaveBeenCalledWith(4, expect.objectContaining({ vehicle_id: 8, reason: 'Engine failure' })))
+  })
+
   it('shows no write buttons to a rent.view-only role', async () => {
     signInVehicle(['fleet.view', 'rent.view'])
     render()
     await screen.findByRole('link', { name: 'Asha Juma' })
-    for (const name of ['Change rent', 'Correct', 'Record payment', 'Void', 'Edit deposit and notes', 'Approve', 'Reject', 'Send SMS']) {
+    for (const name of ['Change rent', 'Correct', 'Record payment', 'Void', 'Edit deposit and notes', 'Approve', 'Reject', 'Send SMS', 'Pause rent', 'Replace vehicle']) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
   })

@@ -25,6 +25,7 @@ export default function RentPage() {
   const canManage = can('rent.manage')
   const canRecord = can('payments.record')
   const canApprove = can('payments.approve')
+  const canApproveSuspension = can('suspensions.approve')
   const [status, setStatus] = useState<'all' | 'active' | 'ended'>('all')
   const [behind, setBehind] = useState(false)
   const [search, setSearch] = useState('')
@@ -85,14 +86,22 @@ export default function RentPage() {
             <span className="text-sm text-gray-500">{sms.enabled ? `SMS left: ${sms.left.toLocaleString('en-US')}` : 'Payment SMS not available'}</span>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <Link to="/rent/reconciliation" className={secondaryButton + ' inline-flex items-center'}>Reconcile</Link>
         {canRecord && (
           <button type="button" onClick={() => setPaying({})} className="flex items-center gap-2 rounded-xl bg-primary-600 px-4 h-10 text-sm font-semibold text-white hover:bg-primary-700">
             <Plus size={16} /> Record payment
           </button>
         )}
+        </div>
       </div>
 
       {canApprove && <PendingPaymentsPanel />}
+      {canApproveSuspension && (totals?.pending_suspensions ?? 0) > 0 && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Suspensions waiting for approval: {totals?.pending_suspensions}. Open the driver's agreement to approve or reject.
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Stat label="Total arrears" value={fmtMoney(totals?.arrears ?? 0)} tone={(totals?.arrears ?? 0) > 0 ? 'danger' : undefined} />

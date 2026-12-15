@@ -7,8 +7,9 @@ import Badge from '@/components/ui/Badge'
 import { apiErrorMessage, inputClass, primaryButton, secondaryButton } from '@/components/platform/platformUi'
 import { usePermissions } from '@/hooks/usePermissions'
 import {
-  WEEKDAYS, fieldErrorsOf, fmtMoney, fmtRent, rentApi,
-  type PeriodStatus, type RentCorrectionRow, type RentPaymentRow, type RentPeriod, type RentTermRow,
+  SUSPENSION_REASONS, WEEKDAYS, fieldErrorsOf, fmtMoney, fmtRent, rentApi,
+  type PeriodStatus, type RentCorrectionRow, type RentPaymentRow, type RentPeriod, type RentSuspensionRow, type RentTermRow,
+  type VehicleChangeRow,
 } from '@/api/rent'
 import ChangeRentDialog from './ChangeRentDialog'
 import CorrectAgreementDialog from './CorrectAgreementDialog'
@@ -16,6 +17,16 @@ import RecordPaymentDialog from './RecordPaymentDialog'
 import VoidPaymentDialog from './VoidPaymentDialog'
 import RejectPaymentDialog from './RejectPaymentDialog'
 import { PaymentStatusChip, ReceiptLink, smsLabel } from './paymentUi'
+import PauseRentDialog from './PauseRentDialog'
+import ReplaceVehicleDialog from './ReplaceVehicleDialog'
+import ReasonDialog from './ReasonDialog'
+
+const SUSPENSION_CHIP: Record<RentSuspensionRow['status'], { label: string; variant: 'warning' | 'success' | 'default' | 'danger' }> = {
+  pending: { label: 'Pending', variant: 'warning' },
+  approved: { label: 'Approved', variant: 'success' },
+  rejected: { label: 'Rejected', variant: 'default' },
+  cancelled: { label: 'Cancelled', variant: 'default' },
+}
 
 const PERIOD_CHIP: Record<PeriodStatus, { label: string; variant: 'success' | 'warning' | 'danger' | 'info' | 'default' }> = {
   paid: { label: 'Paid', variant: 'success' },
@@ -57,7 +68,10 @@ export default function AgreementDetailPage() {
   const canRecord = can('payments.record')
   const canVoid = can('payments.void')
   const canApprove = can('payments.approve')
-  const [dialog, setDialog] = useState<'change' | 'correct' | 'pay' | null>(null)
+  const canApproveSuspension = can('suspensions.approve')
+  const canReplace = can('rent.manage') && can('assignments.manage')
+  const [dialog, setDialog] = useState<'change' | 'correct' | 'pay' | 'pause' | 'replace' | null>(null)
+  const [deciding, setDeciding] = useState<{ kind: 'reject' | 'cancel'; suspension: RentSuspensionRow } | null>(null)
   const [voiding, setVoiding] = useState<RentPaymentRow | null>(null)
   const [rejecting, setRejecting] = useState<RentPaymentRow | null>(null)
   const [editing, setEditing] = useState(false)
@@ -91,6 +105,11 @@ export default function AgreementDetailPage() {
     mutationFn: (paymentId: number) => rentApi.resendPaymentSms(paymentId),
     onSuccess: res => (res.data.sms_notice ? toast.warning(res.data.sms_notice) : paymentDone('SMS sent to the driver.')),
     onError: err => toast.error(apiErrorMessage(err, 'Could not send the SMS.')),
+  })
+  const approveSuspension = useMutation({
+    mutationFn: (sid: number) => rentApi.approveSuspension(sid),
+    onSuccess: () => paymentDone('Suspension approved. Rent is paused for those days.'),
+    onError: err => toast.error(apiErrorMessage(err, 'Could not approve the suspension.')),
   })
   const removeTerm = useMutation({
     mutationFn: (termId: number) => rentApi.deleteTerm(id, termId),
@@ -168,6 +187,40 @@ export default function AgreementDetailPage() {
       : []),
   ]
 
+  const suspensionColumns = [
+    { key: 'dates', header: 'Days', render: (s: RentSuspensionRow) => `${s.starts_on} – ${s.ends_on} (${s.days})` },
+    { key: 'reason', header: 'Reason', render: (s: RentSuspensionRow) => SUSPENSION_REASONS.find(r => r.value === s.reason)?.label ?? s.reason },
+    { key: 'status', header: 'Status', render: (s: RentSuspensionRow) => <Badge variant={SUSPENSION_CHIP[s.status].variant}>{SUSPENSION_CHIP[s.status].label}</Badge> },
+    {
+      key: 'notes', header: 'Notes',
+      render: (s: RentSuspensionRow) => s.status === 'rejected' ? `Rejected: ${s.decision_note}`
+        : s.status === 'cancelled' ? `Cancelled: ${s.cancel_reason}` : (s.notes ?? '—'),
+    },
+    { key: 'by', header: 'Requested by', render: (s: RentSuspensionRow) => s.requested_by?.name ?? '—' },
+    ...(canApproveSuspension
+      ? [{
+          key: 'actions', header: '',
+          render: (s: RentSuspensionRow) => (
+            <div className="flex justify-end gap-2">
+              {s.status === 'pending' && (
+                <>
+                  <button type="button" disabled={approveSuspension.isPending} onClick={() => approveSuspension.mutate(s.id)} className={primaryButton}>Approve</button>
+                  <button type="button" onClick={() => setDeciding({ kind: 'reject', suspension: s })} className={secondaryButton}>Reject</button>
+                </>
+              )}
+              {s.status === 'approved' && <button type="button" onClick={() => setDeciding({ kind: 'cancel', suspension: s })} className={secondaryButton}>Cancel</button>}
+            </div>
+          ),
+        }]
+      : []),
+  ]
+  const vehicleChangeColumns = [
+    { key: 'on', header: 'From', render: (c: VehicleChangeRow) => c.changed_on },
+    { key: 'change', header: 'Vehicle', render: (c: VehicleChangeRow) => `${c.from_vehicle?.plate_number ?? '—'} → ${c.to_vehicle?.plate_number ?? '—'}` },
+    { key: 'reason', header: 'Reason', render: (c: VehicleChangeRow) => c.reason },
+    { key: 'by', header: 'By', render: (c: VehicleChangeRow) => c.changed_by?.name ?? '—' },
+  ]
+
   const correctionRows = a.corrections.map((c, i) => ({ ...c, id: i }))
   const correctionColumns = [
     { key: 'when', header: 'When', render: (c: CorrectionRow) => (c.created_at ? c.created_at.slice(0, 10) : '—') },
@@ -195,6 +248,8 @@ export default function AgreementDetailPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {canManage && active && <button type="button" onClick={() => setDialog('change')} className={secondaryButton}>Change rent</button>}
+          {canManage && active && <button type="button" onClick={() => setDialog('pause')} className={secondaryButton}>Pause rent</button>}
+          {canReplace && active && a.assignment && !a.assignment.ends_on && <button type="button" onClick={() => setDialog('replace')} className={secondaryButton}>Replace vehicle</button>}
           {canManage && <button type="button" onClick={() => setDialog('correct')} className={secondaryButton}>Correct</button>}
           {canRecord && <button type="button" onClick={() => setDialog('pay')} className={primaryButton}>Record payment</button>}
         </div>
@@ -254,6 +309,20 @@ export default function AgreementDetailPage() {
         <DataTable columns={paymentColumns} data={a.payments} emptyMessage="No payments yet." rowClassName={p => (p.voided_at || p.status === 'rejected' ? 'line-through text-gray-400' : p.status === 'pending' ? 'bg-amber-50/60' : undefined)} />
       </section>
 
+      {a.suspensions.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-base font-semibold text-gray-900">Suspensions</h2>
+          <DataTable columns={suspensionColumns} data={a.suspensions} rowClassName={s => (s.status === 'rejected' || s.status === 'cancelled' ? 'text-gray-400' : undefined)} />
+        </section>
+      )}
+
+      {a.vehicle_changes.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="text-base font-semibold text-gray-900">Vehicle history</h2>
+          <DataTable columns={vehicleChangeColumns} data={a.vehicle_changes} />
+        </section>
+      )}
+
       {a.corrections.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-base font-semibold text-gray-900">Correction history</h2>
@@ -266,6 +335,33 @@ export default function AgreementDetailPage() {
       {dialog === 'pay' && <RecordPaymentDialog agreementId={a.id} onClose={() => setDialog(null)} />}
       {voiding && <VoidPaymentDialog payment={voiding} onClose={() => setVoiding(null)} />}
       {rejecting && <RejectPaymentDialog payment={rejecting} onClose={() => setRejecting(null)} />}
+      {dialog === 'pause' && <PauseRentDialog agreementId={a.id} startsOn={a.starts_on} onClose={() => setDialog(null)} />}
+      {dialog === 'replace' && a.assignment && (
+        <ReplaceVehicleDialog
+          agreementId={a.id}
+          currentPlate={a.vehicle?.plate_number ?? '—'}
+          earliest={a.assignment.starts_on > a.starts_on ? a.assignment.starts_on : a.starts_on}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {deciding?.kind === 'reject' && (
+        <ReasonDialog
+          title="Reject suspension" label="Note" confirmLabel="Reject suspension" danger
+          description={`${deciding.suspension.starts_on} – ${deciding.suspension.ends_on}. Rent stays due for these days.`}
+          emptyError="Say why the suspension is rejected." successMessage="Suspension rejected."
+          submit={note => rentApi.rejectSuspension(deciding.suspension.id, note)}
+          onClose={() => setDeciding(null)}
+        />
+      )}
+      {deciding?.kind === 'cancel' && (
+        <ReasonDialog
+          title="Cancel suspension" label="Reason" confirmLabel="Cancel suspension" danger
+          description={`${deciding.suspension.starts_on} – ${deciding.suspension.ends_on}. Rent becomes due again for these days.`}
+          emptyError="Say why the suspension is cancelled." successMessage="Suspension cancelled."
+          submit={reason => rentApi.cancelSuspension(deciding.suspension.id, reason)}
+          onClose={() => setDeciding(null)}
+        />
+      )}
     </div>
   )
 }

@@ -51,6 +51,7 @@ import DriverDetailPage from '@/pages/drivers/DriverDetailPage'
 import AssignmentsPage from '@/pages/assignments/AssignmentsPage'
 import RentPage from '@/pages/rent/RentPage'
 import AgreementDetailPage from '@/pages/rent/AgreementDetailPage'
+import ReconciliationPage from '@/pages/rent/ReconciliationPage'
 import FleetPage from '@/pages/fleet/FleetPage'
 import VehicleFormPage from '@/pages/fleet/VehicleFormPage'
 import VehicleDetailPage from '@/pages/fleet/VehicleDetailPage'
@@ -126,6 +127,7 @@ export const appRoutes: RouteObject[] = [
                 element: <PermissionRoute perm="rent.view" />,
                 children: [
                   { path: 'rent', element: <RentPage /> },
+                  { path: 'rent/reconciliation', element: <ReconciliationPage /> },
                   { path: 'rent/:id', element: <AgreementDetailPage /> },
                 ],
               },

@@ -31,7 +31,7 @@ const list: RentListResponse = {
       due_to_date: 15000, paid: 15000, arrears: 0, ahead: 0, days_overdue: 0, pending: 0, pending_count: 0,
     },
   ],
-  totals: { arrears: 70000, ahead: 0, arrears_from_ended: 0, drivers_behind: 1, pending_amount: 0, pending_count: 0 },
+  totals: { arrears: 70000, ahead: 0, arrears_from_ended: 0, drivers_behind: 1, pending_amount: 0, pending_count: 0, pending_suspensions: 0 },
   without_agreement: [{ assignment_id: 77, vehicle: { id: 7, plate_number: 'MC777' }, driver: { id: 12, full_name: 'Chausiku' }, starts_on: '2026-12-10' }],
 }
 

@@ -39,6 +39,8 @@ export interface RentTotals {
   drivers_behind: number
   pending_amount: number
   pending_count: number
+  /** V4: suspension requests waiting for a decision (whole business). */
+  pending_suspensions: number
 }
 
 export interface AssignmentWithoutAgreement {
@@ -125,6 +127,79 @@ export interface PaymentActionResponse {
   sms_notice?: string | null
 }
 
+export type SuspensionReason = 'illness' | 'accident' | 'breakdown' | 'other'
+export type SuspensionStatus = 'pending' | 'approved' | 'rejected' | 'cancelled'
+
+export const SUSPENSION_REASONS: { value: SuspensionReason; label: string }[] = [
+  { value: 'illness', label: 'Illness' },
+  { value: 'accident', label: 'Accident' },
+  { value: 'breakdown', label: 'Breakdown' },
+  { value: 'other', label: 'Other' },
+]
+
+type UserRef = { id: number; name: string } | null
+
+export interface RentSuspensionRow {
+  id: number
+  rental_agreement_id: number
+  reason: SuspensionReason
+  starts_on: string
+  ends_on: string
+  days: number
+  notes: string | null
+  status: SuspensionStatus
+  requested_by: UserRef
+  decided_by: UserRef
+  decided_at: string | null
+  decision_note: string | null
+  cancelled_by: UserRef
+  cancelled_at: string | null
+  cancel_reason: string | null
+  created_at: string | null
+}
+
+export interface VehicleChangeRow {
+  id: number
+  changed_on: string
+  from_vehicle: { id: number; plate_number: string } | null
+  to_vehicle: { id: number; plate_number: string } | null
+  reason: string
+  changed_by: UserRef
+}
+
+export interface MethodTotal { method: string; name: string; count: number; amount: number }
+
+export interface ReconciliationRow {
+  id: number
+  from: string
+  to: string
+  expected: number
+  collected: number
+  by_method: MethodTotal[]
+  counted: Record<string, number | null>
+  counted_total: number
+  pending_amount: number
+  notes: string | null
+  closed_by: UserRef
+  closed_at: string | null
+  reopened_by: UserRef
+  reopened_at: string | null
+  reopen_reason: string | null
+}
+
+export interface ReconciliationReport {
+  from: string
+  to: string
+  expected: number
+  collected: number
+  by_method: MethodTotal[]
+  pending: { count: number; amount: number }
+  voided: { count: number; amount: number }
+  difference: number
+  closed: ReconciliationRow | null
+  overlaps: ReconciliationRow[]
+}
+
 export interface RentAgreementDetail extends RentRow {
   deposit_amount: number
   notes: string | null
@@ -133,6 +208,8 @@ export interface RentAgreementDetail extends RentRow {
   corrections: RentCorrectionRow[]
   schedule: RentPeriod[]
   payments: RentPaymentRow[]
+  suspensions: RentSuspensionRow[]
+  vehicle_changes: VehicleChangeRow[]
 }
 
 /** The rent terms a form collects; `due_weekday` only for weekly rent. */
@@ -199,6 +276,19 @@ export const rentApi = {
   /** The receipt PDF (approved payments only), fetched with the session so it can open in a new tab. */
   receiptPdf: (id: number) => api.get<Blob>(`/rent-payments/${id}/receipt`, { responseType: 'blob' }),
   smsUsage: () => api.get<ApiResponse<{ left: number; enabled: boolean }>>('/sms/usage'),
+  // V4
+  createSuspension: (agreementId: number, body: { reason: SuspensionReason; starts_on: string; ends_on: string; notes?: string | null }) =>
+    api.post<ApiResponse<RentSuspensionRow>>(`/rental-agreements/${agreementId}/suspensions`, body),
+  approveSuspension: (id: number) => api.post<ApiResponse<RentSuspensionRow>>(`/rent-suspensions/${id}/approve`),
+  rejectSuspension: (id: number, note: string) => api.post<ApiResponse<RentSuspensionRow>>(`/rent-suspensions/${id}/reject`, { note }),
+  cancelSuspension: (id: number, reason: string) => api.post<ApiResponse<RentSuspensionRow>>(`/rent-suspensions/${id}/cancel`, { reason }),
+  replaceVehicle: (agreementId: number, body: { vehicle_id: number; changed_on: string; reason: string }) =>
+    api.post<ApiResponse<RentAgreementRecord>>(`/rental-agreements/${agreementId}/replace-vehicle`, body),
+  reconciliationReport: (from: string, to: string) => api.get<ApiResponse<ReconciliationReport>>('/rent-reconciliation', { params: { from, to } }),
+  listReconciliations: () => api.get<ApiResponse<ReconciliationRow[]>>('/rent-reconciliations'),
+  closeReconciliation: (body: { from: string; to: string; counted: Record<string, number | null>; notes?: string | null }) =>
+    api.post<ApiResponse<ReconciliationRow>>('/rent-reconciliations', body),
+  reopenReconciliation: (id: number, reason: string) => api.post<ApiResponse<ReconciliationRow>>(`/rent-reconciliations/${id}/reopen`, { reason }),
 }
 
 export const WEEKDAYS: { value: number; short: string; long: string }[] = [
