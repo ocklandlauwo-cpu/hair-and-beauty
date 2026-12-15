@@ -30,4 +30,9 @@ class RentPayment extends Model
     {
         return $this->belongsTo(Driver::class);
     }
+
+    public function recordedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'recorded_by');
+    }
 }

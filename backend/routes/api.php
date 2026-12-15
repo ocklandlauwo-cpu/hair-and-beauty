@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AskedProductController;
 use App\Http\Controllers\Api\V1\ChartController;
 use App\Http\Controllers\Api\V1\Fleet\AssignmentController;
 use App\Http\Controllers\Api\V1\Rent\RentalAgreementController;
+use App\Http\Controllers\Api\V1\Rent\RentPaymentController;
 use App\Http\Controllers\Api\V1\Fleet\DriverController;
 use App\Http\Controllers\Api\V1\Fleet\FleetDocumentController;
 use App\Http\Controllers\Api\V1\Fleet\GuarantorController;
@@ -274,7 +275,12 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('/rental-agreements', [RentalAgreementController::class, 'store'])->middleware('permission:rent.manage')->name('rental-agreements.store');
                 Route::post('/rental-agreements/{agreement}/terms', [RentalAgreementController::class, 'storeTerm'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.terms.store');
                 Route::post('/rental-agreements/{agreement}/corrections', [RentalAgreementController::class, 'correct'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.corrections.store');
+                Route::post('/rent-payments', [RentPaymentController::class, 'store'])->middleware('permission:payments.record')->name('rent-payments.store');
             });
+
+            // Rent payments: list needs rent.view; recorded and voided only, never edited or deleted.
+            Route::get('/rent-payments', [RentPaymentController::class, 'index'])->middleware('permission:rent.view')->name('rent-payments.index');
+            Route::post('/rent-payments/{payment}/void', [RentPaymentController::class, 'void'])->whereNumber('payment')->middleware('permission:payments.void')->name('rent-payments.void');
 
             // Rent agreements: changes and corrections need rent.manage.
             Route::patch('/rental-agreements/{agreement}', [RentalAgreementController::class, 'update'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.update');
