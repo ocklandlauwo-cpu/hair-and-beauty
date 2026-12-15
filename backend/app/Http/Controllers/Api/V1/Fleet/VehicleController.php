@@ -113,6 +113,7 @@ class VehicleController extends Controller
             'without_driver' => $without,
             'limit' => Entitlements::forUser($request->user())?->limit('vehicles'),
             'rent' => Permissions::has($request->user(), 'rent.view') ? $overview->summary() : null,
+            'reminders_due' => count(FleetReminderController::due()),
         ]]);
     }
 

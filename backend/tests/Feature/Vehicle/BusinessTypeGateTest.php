@@ -20,7 +20,7 @@ use Laravel\Sanctum\Sanctum;
 
 const BTG_MISMATCH = ['code' => 'business_type_mismatch', 'message' => "This feature isn't available for this type of business."];
 
-const BTG_VEHICLE_KEYS = ['users.manage', 'roles.manage', 'settings.manage', 'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile'];
+const BTG_VEHICLE_KEYS = ['users.manage', 'roles.manage', 'settings.manage', 'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'fleet.expenses', 'fleet.incidents', 'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile'];
 
 function btgBusiness(string $type): Business
 {

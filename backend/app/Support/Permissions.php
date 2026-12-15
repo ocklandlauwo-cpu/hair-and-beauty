@@ -110,6 +110,8 @@ final class Permissions
         'fleet.manage' => ['label' => 'Add and edit vehicles and vehicle types', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
         'drivers.manage' => ['label' => 'Add and edit drivers and guarantors', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
         'assignments.manage' => ['label' => 'Assign drivers to vehicles', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
+        'fleet.expenses' => ['label' => 'Record and void vehicle expenses', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
+        'fleet.incidents' => ['label' => 'Record and resolve vehicle incidents', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
 
         'rent.view' => ['label' => 'View rent, payments and arrears', 'group' => 'Rent', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
         'rent.manage' => ['label' => 'Set, change and correct rent agreements', 'group' => 'Rent', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
@@ -132,7 +134,7 @@ final class Permissions
             'reports.pnl', 'reports.sales', 'reports.download', 'reports.insights', 'dashboard.business',
             'users.manage', 'roles.manage', 'attendance.clock', 'attendance.view_all',
             'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage',
-            'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage',
+            'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'fleet.expenses', 'fleet.incidents',
             'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile',
         ],
         'store_keeper' => [

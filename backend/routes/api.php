@@ -10,8 +10,11 @@ use App\Http\Controllers\Api\V1\Rent\RentReconciliationController;
 use App\Http\Controllers\Api\V1\Rent\RentSuspensionController;
 use App\Http\Controllers\Api\V1\Fleet\DriverController;
 use App\Http\Controllers\Api\V1\Fleet\FleetDocumentController;
+use App\Http\Controllers\Api\V1\Fleet\FleetReminderController;
 use App\Http\Controllers\Api\V1\Fleet\GuarantorController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleController;
+use App\Http\Controllers\Api\V1\Fleet\VehicleExpenseController;
+use App\Http\Controllers\Api\V1\Fleet\VehicleIncidentController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleStatusController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleTypeController;
 use App\Http\Controllers\Api\V1\Auth\EndImpersonationController;
@@ -276,6 +279,9 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('/vehicle-types', [VehicleTypeController::class, 'store'])->middleware('permission:fleet.manage')->name('vehicle-types.store');
                 Route::post('/vehicles', [VehicleController::class, 'store'])->middleware('permission:fleet.manage')->name('vehicles.store');
                 Route::post('/assignments', [AssignmentController::class, 'store'])->middleware('permission:assignments.manage')->name('assignments.store');
+                Route::post('/vehicle-expenses', [VehicleExpenseController::class, 'store'])->middleware('permission:fleet.expenses')->name('vehicle-expenses.store');
+                Route::post('/vehicle-incidents', [VehicleIncidentController::class, 'store'])->middleware('permission:fleet.incidents')->name('vehicle-incidents.store');
+                Route::post('/fleet-reminders', [FleetReminderController::class, 'store'])->middleware('permission:fleet.manage')->name('fleet-reminders.store');
                 Route::post('/rental-agreements', [RentalAgreementController::class, 'store'])->middleware('permission:rent.manage')->name('rental-agreements.store');
                 Route::post('/rental-agreements/{agreement}/terms', [RentalAgreementController::class, 'storeTerm'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.terms.store');
                 Route::post('/rental-agreements/{agreement}/corrections', [RentalAgreementController::class, 'correct'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.corrections.store');
@@ -310,6 +316,18 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('/rental-agreements/{agreement}/terms/preview', [RentalAgreementController::class, 'previewTerm'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.terms.preview');
             Route::delete('/rental-agreements/{agreement}/terms/{term}', [RentalAgreementController::class, 'destroyTerm'])->whereNumber(['agreement', 'term'])->middleware('permission:rent.manage')->name('rental-agreements.terms.destroy');
             Route::post('/vehicles/{vehicle}/status', [VehicleStatusController::class, 'store'])->whereNumber('vehicle')->middleware('permission:fleet.manage')->name('vehicles.status');
+
+            // V5: expenses (fleet.expenses), incidents (fleet.incidents), reminders (fleet.manage); reads need fleet.view.
+            Route::get('/vehicle-expenses', [VehicleExpenseController::class, 'index'])->middleware('permission:fleet.view')->name('vehicle-expenses.index');
+            Route::post('/vehicle-expenses/{expense}/void', [VehicleExpenseController::class, 'void'])->whereNumber('expense')->middleware('permission:fleet.expenses')->name('vehicle-expenses.void');
+            Route::get('/vehicle-incidents', [VehicleIncidentController::class, 'index'])->middleware('permission:fleet.view')->name('vehicle-incidents.index');
+            Route::patch('/vehicle-incidents/{incident}', [VehicleIncidentController::class, 'update'])->whereNumber('incident')->middleware('permission:fleet.incidents')->name('vehicle-incidents.update');
+            Route::post('/vehicle-incidents/{incident}/resolve', [VehicleIncidentController::class, 'resolve'])->whereNumber('incident')->middleware('permission:fleet.incidents')->name('vehicle-incidents.resolve');
+            Route::get('/fleet-reminders', [FleetReminderController::class, 'index'])->middleware('permission:fleet.view')->name('fleet-reminders.index');
+            Route::get('/fleet-reminders/due', [FleetReminderController::class, 'dueList'])->middleware('permission:fleet.view')->name('fleet-reminders.due');
+            Route::patch('/fleet-reminders/{reminder}', [FleetReminderController::class, 'update'])->whereNumber('reminder')->middleware('permission:fleet.manage')->name('fleet-reminders.update');
+            Route::post('/fleet-reminders/{reminder}/done', [FleetReminderController::class, 'done'])->whereNumber('reminder')->middleware('permission:fleet.manage')->name('fleet-reminders.done');
+            Route::delete('/fleet-reminders/{reminder}', [FleetReminderController::class, 'destroy'])->whereNumber('reminder')->middleware('permission:fleet.manage')->name('fleet-reminders.destroy');
 
             // Assignments: reads need fleet.view, writes assignments.manage.
             Route::get('/assignments', [AssignmentController::class, 'index'])->middleware('permission:fleet.view')->name('assignments.index');
