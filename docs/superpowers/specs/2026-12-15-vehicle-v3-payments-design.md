@@ -106,8 +106,8 @@ Inside a transaction, with the agreement row locked:
 
 After commit, `RentPaymentSms::send($payment)` runs:
 - It is skipped when the business setting `rent_payment_sms` is false. The default is true.
-- On SMS disabled, not enough SMS left, or a missing or invalid driver phone, it writes a `skipped` or `failed` row through the normal path, or simply nothing for an `SmsException`, and the payment stays approved. On `SmsException`, nothing is written and the reason is returned in the response as `sms: {status, message}`.
-- It calls `SmsSender::send($business, 'rent_payment', $text, [recipient], $user)` and sets `rent_payment_id` on the rows it creates.
+- The payment always stays approved. A driver without a valid phone gets a `skipped` row and Beem refusing gives a `failed` row, both through the normal `SmsSender` path. SMS disabled or not enough left (`SmsException`) writes nothing. In every case where nothing went out, the reason comes back to the screen as `sms_notice`.
+- It calls `SmsSender::send($business, 'rent_payment', $text, [recipient], $user, link: ['rent_payment_id' => …])`; `SmsSender` stores the link on the rows it creates.
 
 **SMS text** (Swahili, follows the SRS sample, one segment when the numbers are ordinary):
 `{NAME}: Tumepokea TZS {amount} kwa {plate} tarehe {dd/mm/yyyy}. Risiti {receipt_no}. {balance} Asante.`
@@ -146,7 +146,8 @@ The receipt PDF shows:
 - `GET /rent-payments` adds filter `status` (`pending|approved|rejected`), so the Rent page can show the approval queue.
 - `GET /rent-payments` and `GET /rental-agreements/{id}` return the new fields. Rejected and pending payments are listed. `include_voided` keeps its meaning.
 - **Arrears:** `RentLedger` counts `status = 'approved' AND voided_at IS NULL`, through the `RentPayment::scopeCounted()` scope.
-- **Summaries:** `RentOverview::list` and `summary()` add `pending_count` and `pending_amount` to their totals, plus a per-row `pending` amount.
+- **Summaries:** `RentOverview::list` adds `pending_count` and `pending_amount` to its totals, plus per-row `pending` and `pending_count`. The fleet summary card is unchanged (*built that way*: it keeps its V2 shape).
+- **`/auth/me`** returns `business.rent_payment_sms`, so the settings switch shows the stored value.
 - **SMS usage:** `GET /sms/usage` moves to the shared route group. Allowed with `dashboard.business` (retail) or `rent.view` (vehicle). The other SMS routes stay retail-only.
 
 **Business setting `rent_payment_sms`:**
