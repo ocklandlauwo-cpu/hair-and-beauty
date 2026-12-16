@@ -101,11 +101,11 @@ it('answers one generic message and locks after five wrong PINs', function () {
     RateLimiter::clear('portal-phone:'.$b->slug.'|255712000002');
     dpLogin($b, '255712000002', '000000' === $pin ? '111111' : '000000')->assertStatus(422);
     RateLimiter::clear('portal-phone:'.$b->slug.'|255712000002');
-    dpLogin($b, '255712000002', $pin)->assertStatus(429)->assertJsonPath('message', fn ($m) => str_starts_with($m, 'Too many wrong PINs.'));
-
-    // While locked, a wrong PIN gets the generic answer (the lock is not revealed).
+    // While locked, the correct PIN and a wrong one get the same generic answer: no oracle.
+    $locked = dpLogin($b, '255712000002', $pin)->assertStatus(422)->assertJsonPath('message', DriverPortalController::WRONG)->json();
     RateLimiter::clear('portal-phone:'.$b->slug.'|255712000002');
-    dpLogin($b, '255712000002', '000000' === $pin ? '111111' : '000000')->assertStatus(422)->assertJsonPath('message', DriverPortalController::WRONG);
+    expect(dpLogin($b, '255712000002', '000000' === $pin ? '111111' : '000000')->assertStatus(422)->json())->toBe($locked);
+    expect(BusinessContext::run($b, fn () => Driver::find($d->id)->portal_locked_until?->isFuture()))->toBeTrue();
 
     // Resetting the PIN clears the lock.
     $pin2 = dpPin($b, $d);

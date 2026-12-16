@@ -92,7 +92,7 @@ These are left for later:
 - The phone is normalised the same way V1 stores it.
 - Looks the business up by slug: it must be active, a vehicle business and not suspended. Then looks the driver up inside the business context.
 - Any mismatch gives one generic answer: 422 "Wrong phone number or PIN."
-- 5 wrong PINs lock the driver for 15 minutes. While locked, a wrong PIN still gets the generic 422; only the correct PIN gets 429 "Too many wrong PINs. Try again in N minutes.". A phone with no portal costs a dummy bcrypt check, so neither the message nor the timing reveals which phones exist (found by a security review).
+- 5 wrong PINs lock the driver for 15 minutes. While locked, every attempt gets the generic 422 and the real PIN is not checked (a dummy bcrypt check keeps the timing), so a guess during the lock learns nothing; staff see the lock and a new PIN clears it. A phone with no portal also costs a dummy check, so neither message nor timing reveals which phones exist (found by security reviews).
 - An inactive driver, or one without a PIN, gets the generic message.
 - On success, returns a token (random 40 bytes; only its hash is stored), the driver's name and the business name and logo.
 

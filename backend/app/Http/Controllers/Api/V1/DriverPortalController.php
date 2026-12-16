@@ -111,17 +111,13 @@ class DriverPortalController extends Controller
                     Hash::check($v['pin'], self::dummyHash());
                     throw ValidationException::withMessages(['pin' => self::WRONG]);
                 }
-                $correct = Hash::check($v['pin'], $driver->portal_pin_hash);
                 if ($driver->portal_locked_until?->isFuture()) {
-                    // Only someone who knows the PIN learns about the lock; others get the generic answer.
-                    if (! $correct) {
-                        throw ValidationException::withMessages(['pin' => self::WRONG]);
-                    }
-                    $minutes = max(1, (int) ceil(now()->diffInSeconds($driver->portal_locked_until) / 60));
-
-                    return response()->json(['message' => "Too many wrong PINs. Try again in {$minutes} minutes."], 429);
+                    // While locked the real PIN is never checked and every answer is the same, so guesses
+                    // during the lock learn nothing (no correct-PIN oracle). Staff see the lock and a new PIN clears it.
+                    Hash::check($v['pin'], self::dummyHash());
+                    throw ValidationException::withMessages(['pin' => self::WRONG]);
                 }
-                if (! $correct) {
+                if (! Hash::check($v['pin'], $driver->portal_pin_hash)) {
                     $attempts = $driver->portal_failed_attempts + 1;
                     $lock = $attempts >= self::MAX_ATTEMPTS;
                     $driver->forceFill([

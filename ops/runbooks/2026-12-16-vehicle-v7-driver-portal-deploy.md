@@ -81,7 +81,7 @@ Use the test business `ZZ Test Fleet` and a test driver whose phone number you c
    - **Payments** lists payments; for an approved one, **Receipt RC-…** opens the PDF.
 4. **Wrong PIN.**
    - Enter a wrong PIN: "Wrong phone number or PIN."
-   - After 5 wrong tries the driver is locked for 15 minutes. While locked, every wrong PIN still gets the same "Wrong phone number or PIN."; only the correct PIN shows "Too many wrong PINs…". This way a stranger cannot tell which phone numbers exist.
+   - After 5 wrong tries the driver is locked for 15 minutes. While locked, **every** attempt, even with the correct PIN, gets "Wrong phone number or PIN."; guessing during the lock learns nothing. The driver card shows "locked", and **Reset PIN** unlocks at once.
    - **Reset PIN** on the driver page unlocks the driver and gives a new PIN.
 5. **Requests.**
    - On **Requests**, send a pause for yesterday (Illness).
