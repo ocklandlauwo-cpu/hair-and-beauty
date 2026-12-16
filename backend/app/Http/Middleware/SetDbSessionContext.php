@@ -42,29 +42,24 @@ class SetDbSessionContext
 
             return $next($request);
         } finally {
+            // Each value is restored on its own, so one failure (e.g. a connection in an error state)
+            // cannot leave the others from this request in place.
             try {
                 BusinessContext::set($prevBusinessId);
-
-                // Restore to whatever was set before this request (empty string → RESET).
-                if ($prev->user_id !== null && $prev->user_id !== '') {
-                    DB::statement('SELECT set_config(?, ?, false)', ['app.user_id', $prev->user_id]);
-                } else {
-                    DB::unprepared('RESET app.user_id');
-                }
-
-                if ($prev->role !== null && $prev->role !== '') {
-                    DB::statement('SELECT set_config(?, ?, false)', ['app.role', $prev->role]);
-                } else {
-                    DB::unprepared('RESET app.role');
-                }
-
-                if ($prev->location_ids !== null && $prev->location_ids !== '') {
-                    DB::statement('SELECT set_config(?, ?, false)', ['app.location_ids', $prev->location_ids]);
-                } else {
-                    DB::unprepared('RESET app.location_ids');
-                }
             } catch (\Throwable) {
                 // Connection may be closed or in error state
+            }
+            foreach (['user_id' => 'app.user_id', 'role' => 'app.role', 'location_ids' => 'app.location_ids'] as $prop => $guc) {
+                try {
+                    // Restore to whatever was set before this request (empty string → RESET).
+                    if ($prev->$prop !== null && $prev->$prop !== '') {
+                        DB::statement('SELECT set_config(?, ?, false)', [$guc, $prev->$prop]);
+                    } else {
+                        DB::unprepared("RESET {$guc}");
+                    }
+                } catch (\Throwable) {
+                    // Connection may be closed or in error state
+                }
             }
         }
     }

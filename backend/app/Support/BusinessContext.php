@@ -48,18 +48,23 @@ class BusinessContext
 
             return $fn();
         } finally {
+            // Each value is restored on its own: a failure on one must not skip the others.
+            // Do not mask an exception from $fn, but never fail silently either.
             try {
                 self::set($prevId);
-                foreach (['role' => 'app.role', 'location_ids' => 'app.location_ids'] as $prop => $guc) {
+            } catch (\Throwable $e) {
+                report($e);
+            }
+            foreach (['role' => 'app.role', 'location_ids' => 'app.location_ids'] as $prop => $guc) {
+                try {
                     if ($prev->$prop !== null && $prev->$prop !== '') {
                         DB::statement('SELECT set_config(?, ?, false)', [$guc, $prev->$prop]);
                     } else {
                         DB::unprepared("RESET {$guc}");
                     }
+                } catch (\Throwable $e) {
+                    report($e);
                 }
-            } catch (\Throwable $e) {
-                // Do not mask an exception from $fn, but never fail silently either.
-                report($e);
             }
         }
     }
