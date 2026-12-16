@@ -16,7 +16,7 @@ Design: `docs/superpowers/specs/2026-12-16-vehicle-v7-driver-portal-design.md`.
 | Migration `2026_12_16_090000_driver_portal` | `drivers` gains the portal PIN hash, failed attempts, lock time and last login. A new **platform** table `driver_portal_tokens` holds hashed driver sessions; it has no row level security, the same as staff login tokens, and every row carries its business. `rent_suspensions` gains `requested_by_driver_id` and `vehicle_incidents` gains `reported_by_driver_id`. The migration is additive and runs in one transaction with a 10-second `lock_timeout`. |
 | Portal address | `https://<frontend>/driver/<business-slug>`, the same slug as the branded staff login. The owner sees the full link when setting a PIN. |
 | Driver access | **Off for every driver until the owner sets a PIN.** On the driver's page, the new **Driver portal** card offers **Set PIN** and **Reset PIN**; the PIN is shown once. **Turn off** removes access. Setting a new PIN or turning access off signs the driver out everywhere. Only active drivers can use the portal. |
-| Security | Driver sessions are separate from staff logins: a driver can never open staff screens or data. Each driver sees only their own records, and of incidents only the ones they reported (office notes are never shown). Five wrong PINs lock the driver for 15 minutes, which a new PIN clears, and login attempts are rate-limited. |
+| Security | Driver sessions are separate from staff logins: a driver can never open staff screens or data. Each driver sees only their own records, and of incidents only the ones they reported (office notes are never shown). Five wrong PINs block the guessing address for 15 minutes (the driver's own phone keeps working); 20 wrong PINs within an hour from anywhere lock the account for an hour, which a new PIN clears. Login attempts are also rate-limited per address. Drivers see the dates and status of every pause on their rent, but office notes only on their own requests. |
 | What drivers send | Pause requests arrive as **pending suspensions**, so the owner approves or rejects them as in V4; they show "Driver (portal)" as requester. Incident reports arrive as **open incidents** marked "From the driver"; they never change the vehicle's status. |
 | Permissions | No new permissions. Setting PINs uses the existing "Add and edit drivers and guarantors" permission. |
 | Railway variables | **None new.** |
@@ -81,7 +81,8 @@ Use the test business `ZZ Test Fleet` and a test driver whose phone number you c
    - **Payments** lists payments; for an approved one, **Receipt RC-…** opens the PDF.
 4. **Wrong PIN.**
    - Enter a wrong PIN: "Wrong phone number or PIN."
-   - After 5 wrong tries the driver is locked for 15 minutes. While locked, **every** attempt, even with the correct PIN, gets "Wrong phone number or PIN."; guessing during the lock learns nothing. The driver card shows "locked", and **Reset PIN** unlocks at once.
+   - After 5 wrong tries, **that phone or internet address** is blocked for 15 minutes, but the driver can still sign in from another phone or network, so a stranger cannot lock them out. While blocked, every attempt, even with the correct PIN, gets "Wrong phone number or PIN.".
+   - After 20 wrong tries from any mix of addresses within an hour, the **account** locks for 1 hour. The driver card shows "locked", and **Reset PIN** unlocks it at once.
    - **Reset PIN** on the driver page unlocks the driver and gives a new PIN.
 5. **Requests.**
    - On **Requests**, send a pause for yesterday (Illness).

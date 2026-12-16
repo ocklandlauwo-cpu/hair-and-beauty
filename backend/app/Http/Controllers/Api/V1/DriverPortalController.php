@@ -43,13 +43,25 @@ class DriverPortalController extends Controller
 {
     public const WRONG = 'Wrong phone number or PIN.';
 
+    /** Wrong PINs from one address (IP) for one phone before that address is locked out. */
     public const MAX_ATTEMPTS = 5;
+
+    /** Wrong PINs for one driver from all addresses within an hour before the account itself locks. */
+    public const ACCOUNT_MAX_ATTEMPTS = 20;
+
+    public const ACCOUNT_LOCK_MINUTES = 60;
 
     public const LOCK_MINUTES = 15;
 
     public const NO_VEHICLE = 'You have no vehicle assigned.';
 
     public const READ_ONLY = 'The business account is read-only. Please contact the office.';
+
+    /** Rolling count of one driver's wrong PINs from all addresses (cleared by a new PIN). */
+    public static function accountKey(int $businessId, int $driverId): string
+    {
+        return 'portal-acct:'.$businessId.'|'.$driverId;
+    }
 
     /** A bcrypt hash of a random value, computed once per process, for constant-time misses. */
     private static function dummyHash(): string
@@ -88,7 +100,9 @@ class DriverPortalController extends Controller
         ]);
         $phone = PhoneNumber::normalize($v['phone']);
 
-        foreach (['portal-ip:'.$request->ip() => 10, 'portal-phone:'.strtolower($v['business']).'|'.$phone => 5] as $key => $max) {
+        // Per address only: a stranger must not be able to block the driver's own phone.
+        $deviceKey = 'portal-lock:'.strtolower($v['business']).'|'.$phone.'|'.$request->ip();
+        foreach (['portal-ip:'.$request->ip() => 10, 'portal-phone:'.strtolower($v['business']).'|'.$phone.'|'.$request->ip() => 5] as $key => $max) {
             if (RateLimiter::tooManyAttempts($key, $max)) {
                 return response()->json(['message' => 'Too many attempts. Wait a minute and try again.'], 429);
             }
@@ -103,26 +117,32 @@ class DriverPortalController extends Controller
             throw ValidationException::withMessages(['pin' => self::WRONG]);
         }
 
-        return BusinessContext::run($business, function () use ($business, $phone, $v) {
-            return DB::transaction(function () use ($business, $phone, $v) {
+        return BusinessContext::run($business, function () use ($business, $phone, $v, $deviceKey) {
+            return DB::transaction(function () use ($business, $phone, $v, $deviceKey) {
                 $driver = Driver::where('phone', $phone)->lockForUpdate()->first();
                 if ($driver === null || ! $driver->portalEnabled()) {
                     // Same work as a real check, so the answer time does not tell which phones exist.
                     Hash::check($v['pin'], self::dummyHash());
                     throw ValidationException::withMessages(['pin' => self::WRONG]);
                 }
-                if ($driver->portal_locked_until?->isFuture()) {
-                    // While locked the real PIN is never checked and every answer is the same, so guesses
-                    // during the lock learn nothing (no correct-PIN oracle). Staff see the lock and a new PIN clears it.
+                // Locked (this address after MAX_ATTEMPTS, or the whole account after ACCOUNT_MAX_ATTEMPTS):
+                // the real PIN is never checked and every answer is the same, so guesses during a lock learn
+                // nothing (no correct-PIN oracle). Staff see an account lock and a new PIN clears it.
+                if ($driver->portal_locked_until?->isFuture() || RateLimiter::tooManyAttempts($deviceKey, self::MAX_ATTEMPTS)) {
                     Hash::check($v['pin'], self::dummyHash());
                     throw ValidationException::withMessages(['pin' => self::WRONG]);
                 }
                 if (! Hash::check($v['pin'], $driver->portal_pin_hash)) {
-                    $attempts = $driver->portal_failed_attempts + 1;
-                    $lock = $attempts >= self::MAX_ATTEMPTS;
+                    RateLimiter::hit($deviceKey, self::LOCK_MINUTES * 60);
+                    $accountKey = self::accountKey((int) $business->id, (int) $driver->id);
+                    RateLimiter::hit($accountKey, self::ACCOUNT_LOCK_MINUTES * 60);
+                    $lock = RateLimiter::attempts($accountKey) >= self::ACCOUNT_MAX_ATTEMPTS;
+                    if ($lock) {
+                        RateLimiter::clear($accountKey);
+                    }
                     $driver->forceFill([
-                        'portal_failed_attempts' => $lock ? 0 : $attempts,
-                        'portal_locked_until' => $lock ? now()->addMinutes(self::LOCK_MINUTES) : null,
+                        'portal_failed_attempts' => $lock ? 0 : $driver->portal_failed_attempts + 1,
+                        'portal_locked_until' => $lock ? now()->addMinutes(self::ACCOUNT_LOCK_MINUTES) : $driver->portal_locked_until,
                     ])->save();
 
                     // Committed (not thrown inside the transaction), so the count sticks.
@@ -130,6 +150,7 @@ class DriverPortalController extends Controller
                 }
 
                 $driver->forceFill(['portal_failed_attempts' => 0, 'portal_locked_until' => null, 'portal_last_login_at' => now()])->save();
+                RateLimiter::clear($deviceKey);
                 $plain = Str::random(64);
                 DriverPortalToken::create([
                     'business_id' => $business->id, 'driver_id' => $driver->id,
@@ -247,11 +268,19 @@ class DriverPortalController extends Controller
         $agreementIds = RentalAgreement::where('driver_id', $d->id)->pluck('id')->all();
 
         return response()->json(['data' => [
+            // Every pause on the driver's agreements (they change the rent), but the free-text fields only on
+            // pauses the driver asked for: staff-entered notes stay in the office.
             'suspensions' => RentSuspension::with(RentSuspensionController::RELATIONS)->whereIn('rental_agreement_id', $agreementIds)
                 ->orderByDesc('created_at')->orderByDesc('id')->limit(100)->get()
-                ->map(fn ($s) => array_intersect_key(RentSuspensionController::row($s), array_flip([
-                    'id', 'reason', 'starts_on', 'ends_on', 'days', 'notes', 'status', 'decision_note', 'cancel_reason', 'created_at',
-                ])))->all(),
+                ->map(function ($s) use ($d) {
+                    $mine = (int) $s->requested_by_driver_id === $d->id;
+                    $fields = ['id', 'reason', 'starts_on', 'ends_on', 'days', 'status', 'created_at'];
+                    if ($mine) {
+                        array_push($fields, 'notes', 'decision_note', 'cancel_reason');
+                    }
+
+                    return array_intersect_key(RentSuspensionController::row($s), array_flip($fields)) + ['from_me' => $mine];
+                })->all(),
             // Only what the driver reported: staff-recorded incidents carry office notes.
             'incidents' => VehicleIncident::with(VehicleIncidentController::RELATIONS)
                 ->where('reported_by_driver_id', $d->id)

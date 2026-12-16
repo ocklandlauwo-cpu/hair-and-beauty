@@ -82,7 +82,8 @@ export interface PortalPayment {
 }
 
 export interface PortalRequests {
-  suspensions: { id: number; reason: string; starts_on: string; ends_on: string; days: number; notes: string | null; status: string; decision_note: string | null; cancel_reason: string | null }[]
+  /** All pauses on the driver's agreements; the note fields only on pauses the driver asked for (from_me). */
+  suspensions: { id: number; reason: string; starts_on: string; ends_on: string; days: number; status: string; from_me: boolean; notes?: string | null; decision_note?: string | null; cancel_reason?: string | null }[]
   incidents: { id: number; type: string; occurred_on: string; location: string | null; description: string; status: 'open' | 'resolved'; resolution: string | null; vehicle: string | null; from_me: boolean }[]
 }
 

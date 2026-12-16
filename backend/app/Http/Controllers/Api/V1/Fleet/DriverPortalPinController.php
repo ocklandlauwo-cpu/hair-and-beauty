@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Fleet;
 
+use App\Http\Controllers\Api\V1\DriverPortalController;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Models\Driver;
@@ -10,6 +11,7 @@ use App\Support\BusinessContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -43,6 +45,7 @@ class DriverPortalPinController extends Controller
             ])->save();
             DriverPortalToken::where('driver_id', $d->id)->where('business_id', $d->business_id)->delete();
         });
+        RateLimiter::clear(DriverPortalController::accountKey((int) $d->business_id, (int) $d->id));
 
         $slug = Business::whereKey(BusinessContext::id())->value('slug');
 

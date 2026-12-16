@@ -49,11 +49,12 @@ function dpPin(Business $b, Driver $d): string
     return test()->postJson("/api/v1/drivers/{$d->id}/portal-pin")->assertCreated()->json('data.pin');
 }
 
-function dpLogin(Business $b, string $phone, string $pin): \Illuminate\Testing\TestResponse
+function dpLogin(Business $b, string $phone, string $pin, string $ip = '127.0.0.1'): \Illuminate\Testing\TestResponse
 {
     app('auth')->forgetGuards();
 
-    return test()->withHeaders(['Authorization' => ''])->postJson('/api/v1/driver-portal/login', ['business' => $b->slug, 'phone' => $phone, 'pin' => $pin]);
+    return test()->withHeaders(['Authorization' => ''])->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->postJson('/api/v1/driver-portal/login', ['business' => $b->slug, 'phone' => $phone, 'pin' => $pin]);
 }
 
 function dpAs(string $token): array
@@ -87,37 +88,60 @@ it('sets a PIN once, signs the driver in with phone and PIN, and shows their own
         ->and($overview[0]['next_due']['due_on'])->toBe(dpDate(0));
 });
 
-it('answers one generic message and locks after five wrong PINs', function () {
+it('answers one generic message and locks only the guessing address after five wrong PINs', function () {
     $b = fltBusiness();
     [$d] = dpDriver($b, 'PT2', '255712000002');
     $pin = dpPin($b, $d);
+    $wrong = '000000' === $pin ? '111111' : '000000';
+    $clear = fn (string $ip) => [RateLimiter::clear("portal-ip:{$ip}"), RateLimiter::clear('portal-phone:'.$b->slug."|255712000002|{$ip}")];
 
     dpLogin($b, '255712999999', $pin)->assertStatus(422)->assertJsonPath('errors.pin.0', DriverPortalController::WRONG);
-    for ($i = 0; $i < 4; $i++) {
-        RateLimiter::clear('portal-ip:127.0.0.1');
-        RateLimiter::clear('portal-phone:'.$b->slug.'|255712000002');
-        dpLogin($b, '255712000002', '000000' === $pin ? '111111' : '000000')->assertStatus(422)->assertJsonPath('message', DriverPortalController::WRONG);
+    for ($i = 0; $i < 5; $i++) {
+        $clear('10.0.0.66');
+        dpLogin($b, '255712000002', $wrong, '10.0.0.66')->assertStatus(422)->assertJsonPath('message', DriverPortalController::WRONG);
     }
-    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000002');
-    dpLogin($b, '255712000002', '000000' === $pin ? '111111' : '000000')->assertStatus(422);
-    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000002');
-    // While locked, the correct PIN and a wrong one get the same generic answer: no oracle.
-    $locked = dpLogin($b, '255712000002', $pin)->assertStatus(422)->assertJsonPath('message', DriverPortalController::WRONG)->json();
-    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000002');
-    expect(dpLogin($b, '255712000002', '000000' === $pin ? '111111' : '000000')->assertStatus(422)->json())->toBe($locked);
+
+    // The guessing address is locked: the correct PIN and a wrong one get the same answer (no oracle).
+    $clear('10.0.0.66');
+    $locked = dpLogin($b, '255712000002', $pin, '10.0.0.66')->assertStatus(422)->assertJsonPath('message', DriverPortalController::WRONG)->json();
+    $clear('10.0.0.66');
+    expect(dpLogin($b, '255712000002', $wrong, '10.0.0.66')->assertStatus(422)->json())->toBe($locked);
+
+    // The driver's own phone (another address) still signs in: a stranger cannot lock the driver out.
+    $clear('10.0.0.7');
+    dpLogin($b, '255712000002', $pin, '10.0.0.7')->assertOk();
+    expect(BusinessContext::run($b, fn () => Driver::find($d->id)->portal_locked_until))->toBeNull();
+});
+
+it('locks the account after twenty wrong PINs from any addresses, until staff set a new PIN', function () {
+    $b = fltBusiness();
+    [$d] = dpDriver($b, 'PT15', '255712000015');
+    $pin = dpPin($b, $d);
+    $wrong = '000000' === $pin ? '111111' : '000000';
+
+    for ($i = 0; $i < DriverPortalController::ACCOUNT_MAX_ATTEMPTS; $i++) {
+        $ip = '10.1.'.intdiv($i, 4).'.1'; // four guesses per address: no address is locked on its own
+        RateLimiter::clear("portal-ip:{$ip}");
+        RateLimiter::clear('portal-phone:'.$b->slug."|255712000015|{$ip}");
+        dpLogin($b, '255712000015', $wrong, $ip)->assertStatus(422);
+    }
     expect(BusinessContext::run($b, fn () => Driver::find($d->id)->portal_locked_until?->isFuture()))->toBeTrue();
 
-    // Resetting the PIN clears the lock.
+    // Locked: even the correct PIN from a fresh address gets the generic answer.
+    dpLogin($b, '255712000015', $pin, '10.9.9.9')->assertStatus(422)->assertJsonPath('message', DriverPortalController::WRONG);
+    fltActAs($b);
+    $this->getJson("/api/v1/drivers/{$d->id}")->assertJsonPath('data.portal.locked_until', fn ($v) => $v !== null);
+
+    // A new PIN clears the lock.
     $pin2 = dpPin($b, $d);
-    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000002');
-    dpLogin($b, '255712000002', $pin2)->assertOk();
+    dpLogin($b, '255712000015', $pin2, '10.9.9.8')->assertOk();
 });
 
 it('throttles login attempts per phone', function () {
     $b = fltBusiness();
     [$d] = dpDriver($b, 'PT3', '255712000003');
     dpPin($b, $d);
-    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000003');
+    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000003|127.0.0.1');
     for ($i = 0; $i < 5; $i++) {
         dpLogin($b, '255712000003', 'x')->assertStatus(422);
     }
@@ -136,7 +160,7 @@ it('refuses an unknown business, a retail business, a driver without a PIN and a
     $token = dpLogin($b, '255712000004', $pin)->assertOk()->json('data.token');
     BusinessContext::run($b, fn () => Driver::whereKey($d->id)->update(['status' => 'inactive']));
     $this->withHeaders(dpAs($token))->getJson('/api/v1/driver-portal/me')->assertUnauthorized();
-    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000004');
+    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000004|127.0.0.1');
     dpLogin($b, '255712000004', $pin)->assertStatus(422);
     expect($noPin)->toBeInstanceOf(Driver::class);
 });
@@ -187,7 +211,7 @@ it('keeps a driver inside their own business', function () {
     $h = dpAs(dpLogin($b1, '255712000009', $pin)->json('data.token'));
     $this->withHeaders($h)->getJson('/api/v1/driver-portal/overview')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.vehicle.plate_number', 'PT9');
     $this->withHeaders($h)->getJson("/api/v1/driver-portal/agreements/{$ag2->id}/schedule")->assertNotFound();
-    RateLimiter::clear('portal-phone:'.$b2->slug.'|255712000009');
+    RateLimiter::clear('portal-phone:'.$b2->slug.'|255712000009|127.0.0.1');
     dpLogin($b2, '255712000009', $pin)->assertStatus(422);
 });
 
@@ -207,6 +231,14 @@ it('sends a pause request that always waits for approval, with the V4 rules', fu
         ->assertJsonPath('data.suspensions.0.requested_by_driver.id', $d->id)
         ->assertJsonPath('data.arrears', 90000);
     $this->withHeaders($h)->getJson('/api/v1/driver-portal/requests')->assertOk()->assertJsonPath('data.suspensions.0.status', 'pending');
+
+    // A pause entered by staff is listed (it changes the rent) but without its office notes.
+    fltActAs($b);
+    $this->postJson("/api/v1/rental-agreements/{$ag->id}/suspensions", ['reason' => 'other', 'starts_on' => dpDate(-8), 'ends_on' => dpDate(-7), 'notes' => 'Office: suspected fraud'])->assertCreated();
+    $rows = collect($this->withHeaders($h)->getJson('/api/v1/driver-portal/requests')->json('data.suspensions'));
+    $staff = $rows->firstWhere('from_me', false);
+    expect($staff)->not->toBeNull()->and($staff)->not->toHaveKey('notes')->and($staff['status'])->toBe('approved')
+        ->and($rows->firstWhere('from_me', true)['notes'])->toBe('Hospital');
 });
 
 it('reports an incident on the current vehicle without changing its status', function () {
@@ -244,17 +276,17 @@ it('ends sessions on logout, PIN reset, turning the portal off and expiry', func
     $this->withHeaders(dpAs($t1))->postJson('/api/v1/driver-portal/logout')->assertNoContent();
     $this->withHeaders(dpAs($t1))->getJson('/api/v1/driver-portal/me')->assertUnauthorized();
 
-    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000013');
+    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000013|127.0.0.1');
     $t2 = dpLogin($b, '255712000013', $pin)->json('data.token');
     $pin2 = dpPin($b, $d);
     $this->withHeaders(dpAs($t2))->getJson('/api/v1/driver-portal/me')->assertUnauthorized();
 
-    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000013');
+    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000013|127.0.0.1');
     $t3 = dpLogin($b, '255712000013', $pin2)->json('data.token');
     DB::table('driver_portal_tokens')->where('token_hash', DriverPortalToken::hash($t3))->update(['expires_at' => now()->subMinute()]);
     $this->withHeaders(dpAs($t3))->getJson('/api/v1/driver-portal/me')->assertUnauthorized();
 
-    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000013');
+    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000013|127.0.0.1');
     $t4 = dpLogin($b, '255712000013', $pin2)->json('data.token');
     fltActAs($b);
     $this->deleteJson("/api/v1/drivers/{$d->id}/portal-pin")->assertOk()->assertJsonPath('data.portal.enabled', false);
