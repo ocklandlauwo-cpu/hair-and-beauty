@@ -45,4 +45,6 @@ Code rollback is safe: redeploy the previous deployment of both services. The tr
 
 ## Test results (local, dev DB)
 
-See the hand-off message.
+- **Backend, full suite:** 1191 passed, 10 failed. The 10 failures are the 9 known baseline failures, plus `RentSchemaTest`, whose manual cleanup tried to delete rent payments; the new trigger correctly refused. The cleanup was removed, since tests already run in a rolled-back transaction, and the file now passes 6 of 6.
+- **New tests:** `AppendOnlyHistoryTest` 3 of 3, `PruneSessionsCommandTest` 1 of 1, `DriverPortalTest` 12 of 12. The business-access and business-management tests were updated for the token revoke.
+- **Frontend:** the portal tests pass 7 of 7, and `npx tsc -b` is clean.

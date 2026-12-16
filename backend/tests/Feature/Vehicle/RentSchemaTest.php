@@ -90,24 +90,18 @@ it('keeps every rent table tenant-isolated', function () {
         return ['rental_agreements' => $ag, 'rental_terms' => $t, 'rental_corrections' => $c, 'rent_payments' => $p];
     });
 
-    try {
-        BusinessContext::run($b, function () use ($ids) {
-            foreach ($ids as $table => $id) {
-                expect(DB::table($table)->where('id', $id)->exists())->toBeFalse("{$table} leaked across businesses");
-            }
-        });
-        BusinessContext::run($a, function () use ($ids) {
-            foreach ($ids as $table => $id) {
-                expect(DB::table($table)->where('id', $id)->exists())->toBeTrue();
-            }
-        });
-    } finally {
-        BusinessContext::run($a, function () {
-            foreach (['rent_payments', 'rental_corrections', 'rental_terms', 'rental_agreements', 'vehicle_assignments', 'drivers', 'vehicles', 'vehicle_types'] as $table) {
-                DB::table($table)->delete();
-            }
-        });
-    }
+    // No manual cleanup: Feature tests run in a rolled-back transaction, and rent payments and
+    // corrections cannot be deleted anyway (append-only triggers).
+    BusinessContext::run($b, function () use ($ids) {
+        foreach ($ids as $table => $id) {
+            expect(DB::table($table)->where('id', $id)->exists())->toBeFalse("{$table} leaked across businesses");
+        }
+    });
+    BusinessContext::run($a, function () use ($ids) {
+        foreach ($ids as $table => $id) {
+            expect(DB::table($table)->where('id', $id)->exists())->toBeTrue();
+        }
+    });
 });
 
 it('enforces term frequency, due weekday, grace and amount rules', function () {
