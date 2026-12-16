@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1\Platform;
 
+use App\Support\PhoneNumber;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -11,6 +12,14 @@ class UpdateBusinessRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    /** Contact phone stored like every other phone (255XXXXXXXXX). */
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('contact_phone')) && trim($this->input('contact_phone')) !== '') {
+            $this->merge(['contact_phone' => PhoneNumber::normalize($this->input('contact_phone'))]);
+        }
     }
 
     public function rules(): array

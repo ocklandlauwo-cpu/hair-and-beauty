@@ -218,7 +218,7 @@ it('index shows plan and access status and filters by status and expiry', functi
     $rows = collect($this->getJson('/api/v1/platform/businesses', $headers)->assertOk()->json('data'));
     $row = $rows->firstWhere('id', $b->id);
     expect(array_keys($row))->toEqualCanonicalizing(['id', 'name', 'slug', 'business_type', 'industry', 'owner_name', 'phone', 'plan', 'is_active', 'users_count', 'access', 'logo_url'])
-        ->and($row['phone'])->toBe('0754 000 111')
+        ->and($row['phone'])->toBe('255754000111')  // stored normalised
         ->and($row['plan'])->toBe(['id' => $b->plan_id, 'code' => 'business', 'name' => 'Business'])
         ->and($row['users_count'])->toBe(1)
         ->and($row['access']['status'])->toBe('trial')
@@ -296,6 +296,7 @@ it('update edits details but not the plan or slug', function () {
     $fresh = $b->fresh();
     expect($fresh->name)->toBe('Renamed Biz')
         ->and($fresh->owner_name)->toBe('New Owner')
+        ->and($fresh->contact_phone)->toBe('255700000000')
         ->and($fresh->address)->toBe('Arusha')
         ->and($fresh->industry)->toBe('beauty')
         ->and($fresh->plan_id)->toBe($b->plan_id)

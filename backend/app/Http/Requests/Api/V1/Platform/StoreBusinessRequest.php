@@ -5,6 +5,7 @@ namespace App\Http\Requests\Api\V1\Platform;
 use App\Models\Business;
 use App\Models\SubscriptionEntry;
 use App\Models\User;
+use App\Support\PhoneNumber;
 use App\Support\UserIdentity;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -24,6 +25,10 @@ class StoreBusinessRequest extends FormRequest
         if (is_array($admin) && is_string($admin['email'] ?? null)) {
             $admin['email'] = User::canonicalEmail($admin['email']);
             $this->merge(['admin' => $admin]);
+        }
+        // Contact phone stored like every other phone (255XXXXXXXXX).
+        if (is_string($this->input('contact_phone')) && trim($this->input('contact_phone')) !== '') {
+            $this->merge(['contact_phone' => PhoneNumber::normalize($this->input('contact_phone'))]);
         }
         if ($this->input('business_type') !== 'vehicle' && ! $this->has('store_name')) {
             $this->merge(['store_name' => 'Main Store']);
