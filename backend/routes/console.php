@@ -15,3 +15,6 @@ Artisan::command('inspire', function () {
 // The overlap lock expires after 5 minutes (not the default 24 h), so a killed run cannot block
 // the next ones for a day; the unique index on claimed summaries already prevents double sends.
 Schedule::command('sms:send-summaries')->everyMinute()->withoutOverlapping(5);
+
+// Hardening: close "log in as" logs whose token expired and delete expired staff and driver tokens.
+Schedule::command('auth:prune-sessions')->hourly()->withoutOverlapping(10);
