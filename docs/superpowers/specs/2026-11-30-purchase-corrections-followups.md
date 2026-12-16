@@ -11,8 +11,8 @@ Reviewers deferred these items. None of them blocks the deploy.
 - ~~Sales and distributions don't take the per-product advisory lock that corrections use.~~ **Done 2026-12-16** (f1fc166): shared lock for writers, exclusive for corrections and stock adjustments (`App\Support\StockLock`).
 - When a correction takes stock back from a shop, the take-back row carries the purchase line's batch. Per-batch stock at a shop can therefore go negative, although totals stay right. No report uses per-batch stock at a location today.
 - ~~Inactive shops are counted as available stock and can be chosen in a take-back.~~ **Done 2026-12-16** (919b584).
-- Adding a line can't pick an existing batch (`batch_id`), and it allows inactive products. ~~Inactive products~~ **refused since 2026-12-16** (919b584); picking an existing batch is still open.
-- An audit row for an `edit_line` quantity increase has null allocations, so it doesn't record the store and the +N.
+- ~~Adding a line can't pick an existing batch (`batch_id`), and it allows inactive products.~~ **Done 2026-12-16**: inactive products refused (919b584), `batch_id` accepted (4ff1230).
+- ~~An audit row for an `edit_line` quantity increase has null allocations.~~ **Done 2026-12-16** (4ff1230).
 - `MultiTenantMigrationChecks::USER_FKS` doesn't list the new user FKs (`purchases_deleted_by_foreign`, `purchase_adjustments_performed_by_foreign`). This only matters if Project 1 migration 090210 is ever rolled back.
 
 ## Tidiness

@@ -12,7 +12,7 @@ Reviewers deferred these items during Project 1. None of them allows one busines
 
 ## Hardening (any time)
 
-- `BusinessContext::run()` and `SetDbSessionContext`: restore the GUCs in independent try blocks, so a failed business restore cannot skip the role and location restores. There is little practical risk while we run `php -S` with a fresh process per request. Revisit if Octane or queue workers are added.
+- ~~`BusinessContext::run()` and `SetDbSessionContext`: restore the GUCs in independent try blocks.~~ **Done 2026-12-16**. There is little practical risk while we run `php -S` with a fresh process per request. Revisit if Octane or queue workers are added.
 - Add composite indexes on child `(col, business_id)` columns. Without them, parent deletes with cascade or set-null scan the child tables.
 - Make the tenant FK schema guard match `conkey`/`confkey` by position instead of `str_contains`.
 - `2026_11_26_090100` `down()` recreates uniques with Laravel's default names rather than the original names it found.
