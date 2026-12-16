@@ -159,3 +159,15 @@ it('revenue lists businesses expiring in the next 30 days that are active, on tr
         ->and($expiring->firstWhere('id', $trial->id)['days_left'])->toBe(5)
         ->and($expiring->pluck('ends_at')->all())->toBe($expiring->pluck('ends_at')->sort()->values()->all());
 });
+
+it('pages the revenue payment list and validates its business filter', function () {
+    $headers = prHeaders();
+
+    $res = $this->getJson('/api/v1/platform/revenue', $headers)->assertOk();
+    expect($res->json('data.payments_meta.per_page'))->toBe(100)
+        ->and($res->json('data.payments_meta.current_page'))->toBe(1)
+        ->and(count($res->json('data.payments')))->toBeLessThanOrEqual(100);
+
+    $this->getJson('/api/v1/platform/revenue?business_id=999999999', $headers)->assertUnprocessable()->assertJsonValidationErrors('business_id');
+    $this->getJson('/api/v1/platform/revenue?page=0', $headers)->assertUnprocessable()->assertJsonValidationErrors('page');
+});

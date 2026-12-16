@@ -31,11 +31,13 @@ export default function RevenuePage() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [businessId, setBusinessId] = useState('')
+  const [page, setPage] = useState(1)
 
   const filters: RevenueFilters = {
     ...(from ? { from } : {}),
     ...(to ? { to } : {}),
     ...(businessId ? { business_id: Number(businessId) } : {}),
+    ...(page > 1 ? { page } : {}),
   }
 
   const { data, isLoading, isError, refetch } = useQuery({
@@ -105,15 +107,15 @@ export default function RevenuePage() {
         <div className="flex flex-wrap items-end gap-4">
           <div className="space-y-1.5">
             <label htmlFor="rev-from" className="block text-sm font-medium text-gray-700">From</label>
-            <input id="rev-from" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className={`${inputClass} w-44`} />
+            <input id="rev-from" type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setPage(1) }} className={`${inputClass} w-44`} />
           </div>
           <div className="space-y-1.5">
             <label htmlFor="rev-to" className="block text-sm font-medium text-gray-700">To</label>
-            <input id="rev-to" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className={`${inputClass} w-44`} />
+            <input id="rev-to" type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setPage(1) }} className={`${inputClass} w-44`} />
           </div>
           <div className="space-y-1.5">
             <label htmlFor="rev-biz" className="block text-sm font-medium text-gray-700">Business</label>
-            <select id="rev-biz" value={businessId} onChange={(e) => setBusinessId(e.target.value)} className={`${inputClass} w-56`}>
+            <select id="rev-biz" value={businessId} onChange={(e) => { setBusinessId(e.target.value); setPage(1) }} className={`${inputClass} w-56`}>
               <option value="">All businesses</option>
               {(businesses ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
@@ -134,6 +136,13 @@ export default function RevenuePage() {
             ]}
           />
         </div>
+        {data?.payments_meta && data.payments_meta.last_page > 1 && (
+          <div className="flex items-center justify-end gap-2 text-sm text-gray-600">
+            <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded-lg border border-gray-300 px-3 h-9 disabled:opacity-50">Previous</button>
+            <span>Page {data.payments_meta.current_page} of {data.payments_meta.last_page} ({data.payments_meta.total} payments)</span>
+            <button type="button" disabled={page >= data.payments_meta.last_page} onClick={() => setPage((p) => p + 1)} className="rounded-lg border border-gray-300 px-3 h-9 disabled:opacity-50">Next</button>
+          </div>
+        )}
       </section>
 
       <section className="space-y-3">

@@ -142,6 +142,7 @@ export interface RevenueFilters {
   from?: string
   to?: string
   business_id?: number
+  page?: number
 }
 
 export interface RevenuePayment {
@@ -158,6 +159,8 @@ export interface Revenue {
   totals: { this_month: number; last_month: number; this_year: number }
   by_month: { month: string; amount: number }[]
   payments: RevenuePayment[]
+  /** 100 payments per page. */
+  payments_meta?: { current_page: number; last_page: number; per_page: number; total: number }
   expiring: { id: number; name: string; ends_at: string; days_left: number }[]
 }
 

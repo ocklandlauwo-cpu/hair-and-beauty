@@ -15,8 +15,8 @@ use Illuminate\Http\Request;
 /**
  * Platform revenue: money actually received, i.e. non-voided entries with amount > 0, bucketed by
  * paid_at (a calendar date; "this month" etc. are relative to today in Africa/Dar_es_Salaam).
- * The from/to/business_id filters apply to the payment list only; totals, by_month and expiring
- * are platform-wide.
+ * The from/to/business_id filters apply to the payment list only (100 per page, payments_meta);
+ * totals, by_month and expiring are platform-wide.
  */
 class RevenueController extends Controller
 {
@@ -27,14 +27,17 @@ class RevenueController extends Controller
         $filters = $request->validate([
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
-            'business_id' => ['nullable', 'integer'],
+            'business_id' => ['nullable', 'integer', 'exists:businesses,id'],
+            'page' => ['nullable', 'integer', 'min:1'],
         ]);
+        $payments = $this->payments($filters);
         $today = SubscriptionPeriod::today();
 
         return response()->json(['data' => [
             'totals' => $this->totals($today),
             'by_month' => $this->byMonth($today),
-            'payments' => $this->payments($filters),
+            'payments' => $payments['rows'],
+            'payments_meta' => $payments['meta'],
             'expiring' => $this->expiring(),
         ]]);
     }
@@ -78,15 +81,20 @@ class RevenueController extends Controller
         })->all();
     }
 
+    public const PAYMENTS_PER_PAGE = 100;
+
+    /** @return array{rows: list<array>, meta: array{current_page: int, last_page: int, per_page: int, total: int}} */
     private function payments(array $filters): array
     {
-        return $this->received()
+        $page = $this->received()
             ->with('business:id,name')
             ->when($filters['from'] ?? null, fn ($q, $from) => $q->where('paid_at', '>=', $from))
             ->when($filters['to'] ?? null, fn ($q, $to) => $q->where('paid_at', '<=', $to))
             ->when($filters['business_id'] ?? null, fn ($q, $id) => $q->where('business_id', $id))
             ->orderByDesc('paid_at')->orderByDesc('id')
-            ->get()
+            ->paginate(self::PAYMENTS_PER_PAGE, ['*'], 'page', (int) ($filters['page'] ?? 1));
+
+        $rows = collect($page->items())
             ->map(fn (SubscriptionEntry $e) => [
                 'id' => $e->id,
                 'business' => ['id' => $e->business->id, 'name' => $e->business->name],
@@ -96,6 +104,11 @@ class RevenueController extends Controller
                 'payment_reference' => $e->payment_reference,
                 'paid_at' => $e->paid_at->toDateString(),
             ])->all();
+
+        return ['rows' => $rows, 'meta' => [
+            'current_page' => $page->currentPage(), 'last_page' => $page->lastPage(),
+            'per_page' => $page->perPage(), 'total' => $page->total(),
+        ]];
     }
 
     /** Active or trial businesses ending within the next 30 days, plus every business in grace; soonest first (same rule as the businesses list filter). */
