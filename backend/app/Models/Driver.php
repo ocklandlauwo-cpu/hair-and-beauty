@@ -18,9 +18,20 @@ class Driver extends Model
         'date_of_birth', 'address', 'emergency_contact_name', 'emergency_contact_phone', 'status', 'notes',
     ];
 
+    /** V7: the portal PIN hash never leaves the server. Portal columns are set with forceFill only. */
+    protected $hidden = ['portal_pin_hash'];
+
     protected function casts(): array
     {
-        return ['licence_expiry' => 'date', 'date_of_birth' => 'date'];
+        return [
+            'licence_expiry' => 'date', 'date_of_birth' => 'date',
+            'portal_pin_set_at' => 'datetime', 'portal_locked_until' => 'datetime', 'portal_last_login_at' => 'datetime',
+        ];
+    }
+
+    public function portalEnabled(): bool
+    {
+        return $this->portal_pin_hash !== null && $this->status === 'active';
     }
 
     public function guarantors(): HasMany

@@ -13,6 +13,8 @@ function nonTenantTables(): array
         'cache', 'cache_locks', 'sessions', 'password_reset_tokens', 'personal_access_tokens',
         'permissions', 'spatie_roles', 'model_has_permissions', 'model_has_roles', 'role_has_permissions',
         'plans', 'subscription_entries', 'impersonation_logs',
+        // V7: looked up by token hash before any business context exists; rows carry business_id.
+        'driver_portal_tokens',
     ];
 }
 

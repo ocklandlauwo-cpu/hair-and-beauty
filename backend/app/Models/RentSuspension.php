@@ -19,7 +19,7 @@ class RentSuspension extends Model
     public const MAX_DAYS = 90;
 
     protected $fillable = [
-        'rental_agreement_id', 'reason', 'starts_on', 'ends_on', 'notes', 'status', 'requested_by',
+        'rental_agreement_id', 'reason', 'starts_on', 'ends_on', 'notes', 'status', 'requested_by', 'requested_by_driver_id',
         'decided_by', 'decided_at', 'decision_note', 'cancelled_by', 'cancelled_at', 'cancel_reason',
     ];
 
@@ -42,6 +42,11 @@ class RentSuspension extends Model
     public function requestedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'requested_by');
+    }
+
+    public function requestedByDriver(): BelongsTo
+    {
+        return $this->belongsTo(Driver::class, 'requested_by_driver_id');
     }
 
     public function decidedBy(): BelongsTo

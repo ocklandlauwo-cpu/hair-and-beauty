@@ -24,10 +24,13 @@ final class RentSuspensions
 
     public const ENDED = 'This agreement has ended.';
 
-    /** @param  array{reason: string, starts_on: string, ends_on: string, notes?: ?string}  $v */
-    public static function create(int $agreementId, array $v, User $by): RentSuspension
+    /**
+     * @param  array{reason: string, starts_on: string, ends_on: string, notes?: ?string}  $v
+     * @param  ?int  $driverId  V7: sent by this driver from the portal ($by is then null): always pending
+     */
+    public static function create(int $agreementId, array $v, ?User $by, ?int $driverId = null): RentSuspension
     {
-        return DB::transaction(function () use ($agreementId, $v, $by) {
+        return DB::transaction(function () use ($agreementId, $v, $by, $driverId) {
             $a = RentalAgreement::whereKey($agreementId)->lockForUpdate()->firstOrFail();
             if ($a->status !== 'active') {
                 throw ValidationException::withMessages(['agreement' => self::ENDED]);
@@ -37,12 +40,12 @@ final class RentSuspensions
             }
             self::assertNoOverlap($a->id, $v['starts_on'], $v['ends_on']);
 
-            $approve = $by->hasPermission('suspensions.approve');
+            $approve = $by !== null && $by->hasPermission('suspensions.approve');
 
             return RentSuspension::create([
                 'rental_agreement_id' => $a->id, 'reason' => $v['reason'],
                 'starts_on' => $v['starts_on'], 'ends_on' => $v['ends_on'], 'notes' => $v['notes'] ?? null,
-                'status' => $approve ? 'approved' : 'pending', 'requested_by' => $by->id,
+                'status' => $approve ? 'approved' : 'pending', 'requested_by' => $by?->id, 'requested_by_driver_id' => $driverId,
                 'decided_by' => $approve ? $by->id : null, 'decided_at' => $approve ? now() : null,
             ]);
         });

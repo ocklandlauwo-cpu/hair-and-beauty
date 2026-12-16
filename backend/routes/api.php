@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\Rent\RentPaymentController;
 use App\Http\Controllers\Api\V1\Rent\RentReconciliationController;
 use App\Http\Controllers\Api\V1\Rent\RentSuspensionController;
 use App\Http\Controllers\Api\V1\Fleet\DriverController;
+use App\Http\Controllers\Api\V1\Fleet\DriverPortalPinController;
 use App\Http\Controllers\Api\V1\Fleet\FleetDocumentController;
 use App\Http\Controllers\Api\V1\Fleet\FleetReminderController;
 use App\Http\Controllers\Api\V1\Fleet\GuarantorController;
@@ -33,6 +34,7 @@ use App\Http\Controllers\Api\V1\ConfirmDistributionController;
 use App\Http\Controllers\Api\V1\RevertDistributionController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DistributionController;
+use App\Http\Controllers\Api\V1\DriverPortalController;
 use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\IncrementAskedProductController;
 use App\Http\Controllers\Api\V1\FastestProductsController;
@@ -87,6 +89,22 @@ Route::prefix('v1')->name('v1.')->group(function () {
     Route::get('/public/businesses/{slug}', PublicBusinessController::class)
         ->middleware('throttle:30,1')
         ->name('public.businesses.show');
+
+    // Driver portal (Vehicle V7): its own token (DriverPortalAuth), never a staff session.
+    Route::prefix('driver-portal')->name('driver-portal.')->group(function () {
+        Route::post('/login', [DriverPortalController::class, 'login'])->name('login');
+        Route::middleware('driver-portal')->group(function () {
+            Route::post('/logout', [DriverPortalController::class, 'logout'])->name('logout');
+            Route::get('/me', [DriverPortalController::class, 'me'])->name('me');
+            Route::get('/overview', [DriverPortalController::class, 'overview'])->name('overview');
+            Route::get('/agreements/{agreement}/schedule', [DriverPortalController::class, 'schedule'])->whereNumber('agreement')->name('schedule');
+            Route::get('/payments', [DriverPortalController::class, 'payments'])->name('payments');
+            Route::get('/payments/{payment}/receipt', [DriverPortalController::class, 'receipt'])->whereNumber('payment')->name('receipt');
+            Route::get('/requests', [DriverPortalController::class, 'requests'])->name('requests');
+            Route::post('/suspensions', [DriverPortalController::class, 'storeSuspension'])->middleware('throttle:10,1')->name('suspensions.store');
+            Route::post('/incidents', [DriverPortalController::class, 'storeIncident'])->middleware('throttle:10,1')->name('incidents.store');
+        });
+    });
 
     Route::middleware(['auth:sanctum', 'super-admin'])->prefix('platform')->name('platform.')->group(function () {
         Route::get('/businesses', [BusinessController::class, 'index'])->name('businesses.index');
@@ -272,6 +290,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('/drivers/{driver}', [DriverController::class, 'show'])->whereNumber('driver')->middleware('permission:fleet.view')->name('drivers.show');
             Route::put('/drivers/{driver}', [DriverController::class, 'update'])->whereNumber('driver')->middleware('permission:drivers.manage')->name('drivers.update');
             Route::delete('/drivers/{driver}', [DriverController::class, 'destroy'])->whereNumber('driver')->middleware('permission:drivers.manage')->name('drivers.destroy');
+            Route::post('/drivers/{driver}/portal-pin', [DriverPortalPinController::class, 'store'])->whereNumber('driver')->middleware('permission:drivers.manage')->name('drivers.portal-pin.store');
+            Route::delete('/drivers/{driver}/portal-pin', [DriverPortalPinController::class, 'destroy'])->whereNumber('driver')->middleware('permission:drivers.manage')->name('drivers.portal-pin.destroy');
             Route::put('/guarantors/{guarantor}', [GuarantorController::class, 'update'])->whereNumber('guarantor')->middleware('permission:drivers.manage')->name('guarantors.update');
             Route::delete('/guarantors/{guarantor}', [GuarantorController::class, 'destroy'])->whereNumber('guarantor')->middleware('permission:drivers.manage')->name('guarantors.destroy');
 

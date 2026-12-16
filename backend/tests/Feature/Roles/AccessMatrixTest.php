@@ -40,8 +40,9 @@ use Laravel\Sanctum\Sanctum;
  * gate would show in the response code and is asserted absent.
  *
  * Skipped (not business routes): GET ping, POST auth/login, POST auth/logout, GET auth/me,
- * POST auth/impersonation/end, GET public/businesses/{slug} (branded login, no auth), and every
- * platform/* (super admin) route.
+ * POST auth/impersonation/end, GET public/businesses/{slug} (branded login, no auth), every
+ * platform/* (super admin) route, and every driver-portal/* route (V7: its own driver session,
+ * covered by DriverPortalTest).
  */
 
 const MATRIX_ROLES = ['admin', 'store_keeper', 'seller'];
@@ -355,7 +356,7 @@ it('covers every business route, and only business routes', function () {
 
     expect($frozen)->toBe($routes);
 
-    $skipped = array_values(array_filter(matrixSkippedRoutes(), fn ($r) => ! str_contains($r, ' platform/')));
+    $skipped = array_values(array_filter(matrixSkippedRoutes(), fn ($r) => ! str_contains($r, ' platform/') && ! str_contains($r, ' driver-portal/')));
     expect($skipped)->toBe(['GET auth/me', 'GET ping', 'GET public/businesses/{slug}', 'POST auth/impersonation/end', 'POST auth/login', 'POST auth/logout']);
 });
 

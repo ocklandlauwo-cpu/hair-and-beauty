@@ -24,7 +24,7 @@ use Illuminate\Validation\ValidationException;
  */
 class VehicleIncidentController extends Controller
 {
-    private const RELATIONS = ['vehicle:id,plate_number,status', 'driver:id,full_name', 'reportedBy:id,name', 'resolvedBy:id,name'];
+    public const RELATIONS = ['vehicle:id,plate_number,status', 'driver:id,full_name', 'reportedBy:id,name', 'reportedByDriver:id,full_name', 'resolvedBy:id,name'];
 
     public static function row(VehicleIncident $i): array
     {
@@ -49,6 +49,7 @@ class VehicleIncidentController extends Controller
             'resolved_on' => $i->resolved_on?->toDateString(),
             'resolved_by' => $user($i->resolvedBy),
             'reported_by' => $user($i->reportedBy),
+            'reported_by_driver' => $i->reportedByDriver ? ['id' => $i->reportedByDriver->id, 'full_name' => $i->reportedByDriver->full_name] : null,
             'created_at' => $i->created_at?->toIso8601String(),
         ];
     }

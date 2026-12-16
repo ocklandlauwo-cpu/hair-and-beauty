@@ -53,6 +53,7 @@ class DriverController extends Controller
             'emergency_contact_phone' => $d->emergency_contact_phone,
             'notes' => $d->notes,
             'created_at' => $d->created_at?->toIso8601String(),
+            'portal' => DriverPortalPinController::portal($d),
             'guarantors' => $d->guarantors()->orderBy('id')->get()->map(fn ($g) => GuarantorController::present($g))->all(),
             'assignments' => $d->assignments()->with('vehicle:id,plate_number')->orderByDesc('starts_on')->orderByDesc('id')->get()->map(fn ($a) => [
                 'id' => $a->id,

@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 /** Rent suspensions (Vehicle V4): requested with rent.manage; approved, rejected and cancelled with suspensions.approve. */
 class RentSuspensionController extends Controller
 {
-    public const RELATIONS = ['requestedBy:id,name', 'decidedBy:id,name', 'cancelledBy:id,name'];
+    public const RELATIONS = ['requestedBy:id,name', 'requestedByDriver:id,full_name', 'decidedBy:id,name', 'cancelledBy:id,name'];
 
     public static function row(RentSuspension $s): array
     {
@@ -28,6 +28,7 @@ class RentSuspensionController extends Controller
             'notes' => $s->notes,
             'status' => $s->status,
             'requested_by' => $user($s->requestedBy),
+            'requested_by_driver' => $s->requestedByDriver ? ['id' => $s->requestedByDriver->id, 'full_name' => $s->requestedByDriver->full_name] : null,
             'decided_by' => $user($s->decidedBy),
             'decided_at' => $s->decided_at?->toIso8601String(),
             'decision_note' => $s->decision_note,

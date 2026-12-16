@@ -21,7 +21,7 @@ class VehicleIncident extends Model
     protected $fillable = [
         'vehicle_id', 'driver_id', 'type', 'occurred_on', 'location', 'description', 'police_reference',
         'authorization_reference', 'estimated_loss', 'insurance_claim_reference', 'insurance_status',
-        'insurance_amount', 'status', 'resolution', 'resolved_on', 'resolved_by', 'reported_by',
+        'insurance_amount', 'status', 'resolution', 'resolved_on', 'resolved_by', 'reported_by', 'reported_by_driver_id',
     ];
 
     protected function casts(): array
@@ -45,6 +45,11 @@ class VehicleIncident extends Model
     public function reportedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reported_by');
+    }
+
+    public function reportedByDriver(): BelongsTo
+    {
+        return $this->belongsTo(Driver::class, 'reported_by_driver_id');
     }
 
     public function resolvedBy(): BelongsTo

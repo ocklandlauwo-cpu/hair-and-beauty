@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\DriverPortalAuth;
 use App\Http\Middleware\EnsureBusinessAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\PreventDuplicateSubmission;
@@ -24,7 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->prepend(HandleCors::class);
         $middleware->prependToGroup('api', SetDbSessionContext::class);
-        $middleware->alias(['no-dups' => PreventDuplicateSubmission::class, 'super-admin' => EnsureSuperAdmin::class, 'business-access' => EnsureBusinessAccess::class, 'feature' => RequireFeature::class, 'module' => RequireModule::class, 'permission' => RequirePermission::class, 'business-type' => RequireBusinessType::class]);
+        $middleware->alias(['no-dups' => PreventDuplicateSubmission::class, 'super-admin' => EnsureSuperAdmin::class, 'business-access' => EnsureBusinessAccess::class, 'feature' => RequireFeature::class, 'module' => RequireModule::class, 'permission' => RequirePermission::class, 'business-type' => RequireBusinessType::class, 'driver-portal' => DriverPortalAuth::class]);
         // The business-type gate answers before route model binding: a wrong-type caller gets 403
         // business_type_mismatch, not a 404 for a record their business can't see.
         $middleware->prependToPriorityList(SubstituteBindings::class, RequireBusinessType::class);
