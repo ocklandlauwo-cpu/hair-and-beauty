@@ -20,6 +20,7 @@ import StockPage from '@/pages/StockPage'
 import StockMovementHistoryPage from '@/pages/stock/StockMovementHistoryPage'
 import DistributionsPage from '@/pages/DistributionsPage'
 import SalesReportPage from '@/pages/SalesReportPage'
+import BankTransactionsPage from '@/pages/BankTransactionsPage'
 import CreateDistributionPage from '@/pages/distributions/CreateDistributionPage'
 import ConfirmDistributionPage from '@/pages/distributions/ConfirmDistributionPage'
 import SalesPage from '@/pages/SalesPage'
@@ -211,6 +212,9 @@ export const appRoutes: RouteObject[] = [
           { element: <PermissionRoute perm="categories.manage" />, children: [{ path: 'categories', element: <CategoriesPage /> }] },
           { element: <PermissionRoute perm="providers.manage" />, children: [{ path: 'providers', element: <ProvidersPage /> }] },
           { element: <PermissionRoute perm="reports.sales" />, children: [{ path: 'reports/sales', element: <SalesReportPage /> }] },
+          { element: <EntitlementRoute feature="bank_cash" />, children: [
+            { element: <PermissionRoute perm="bank.manage" />, children: [{ path: 'bank', element: <BankTransactionsPage /> }] },
+          ] },
           { element: <PermissionRoute perm="products.manage" />, children: [
             { path: 'products/new', element: <ProductFormPage /> },
             { path: 'products/:id/edit', element: <ProductFormPage /> },

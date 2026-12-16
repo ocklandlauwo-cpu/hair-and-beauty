@@ -67,6 +67,7 @@ function matrixExpected(): array
         'GET asked-products' => ['allowed', 'allowed', 'allowed'],
         'GET attendance' => ['allowed', 'allowed', 'allowed'],
         'GET bank/summary' => ['allowed', 'refused', 'refused'],
+        'GET bank/transactions' => ['allowed', 'refused', 'refused'],
         'GET business/subscription' => ['allowed', 'refused', 'refused'],
         'GET categories' => ['allowed', 'allowed', 'allowed'],
         'GET charts/profit-by-location' => ['allowed', 'refused', 'refused'],

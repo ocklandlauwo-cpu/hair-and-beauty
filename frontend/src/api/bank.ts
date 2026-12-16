@@ -61,6 +61,33 @@ export interface BankSummary {
   recent_withdrawals: BankWithdrawal[]
 }
 
+export type BankDirection = 'all' | 'in' | 'out'
+
+/** One bank movement: a verified deposit (in) or a recorded withdrawal (out). */
+export interface BankTransaction {
+  direction: 'in' | 'out'
+  id: number
+  date: string
+  amount: string
+  /** Deposit: the channel name (Cash, NMB, Mobile money, Saloon). Withdrawal: the reason. */
+  description: string
+  channel: string | null
+  slip_reference: string | null
+  location_id: number | null
+  location_name: string | null
+  by_name: string | null
+}
+
+export interface BankTransactionsMeta {
+  money_in: string
+  money_out: string
+  net: string
+  current_page: number
+  last_page: number
+  per_page: number
+  total: number
+}
+
 export const bankApi = {
   salesReport: (params: { from: string; to: string; location_id?: number | '' }) =>
     api.get<{ data: DailySalesRow[]; meta: SalesReportMeta }>('/reports/sales', { params }),
@@ -70,6 +97,8 @@ export const bankApi = {
     api.delete(`/bank-deposits/${id}`),
   summary: () =>
     api.get<{ data: BankSummary }>('/bank/summary'),
+  transactions: (params: { from: string; to: string; direction: BankDirection; page?: number }) =>
+    api.get<{ data: BankTransaction[]; meta: BankTransactionsMeta }>('/bank/transactions', { params }),
   recordWithdrawal: (data: { amount: number; withdrawal_date: string; reason: string }) =>
     api.post<{ data: BankWithdrawal }>('/bank-withdrawals', data),
 }

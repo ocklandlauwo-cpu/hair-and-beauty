@@ -258,6 +258,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
 
             // Bank
             Route::get('/bank/summary', [BankController::class, 'summary'])->middleware('feature:bank_cash')->name('bank.summary');
+            Route::get('/bank/transactions', [BankController::class, 'transactions'])->middleware('feature:bank_cash')->name('bank.transactions');
             Route::delete('/bank-deposits/{bankDeposit}', [BankController::class, 'destroyDeposit'])->middleware('feature:bank_cash')->name('bank-deposits.destroy');
             Route::get('/reports/monthly', [ReportController::class, 'monthly'])->middleware('feature:excel_pdf_reports')->name('reports.monthly');
 

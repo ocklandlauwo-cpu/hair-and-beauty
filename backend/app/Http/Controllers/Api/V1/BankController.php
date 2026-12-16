@@ -308,9 +308,84 @@ class BankController extends Controller
             'money_in'           => $fmt($moneyIn),
             'money_out'          => $fmt($moneyOut),
             'current_amount'     => $fmt($moneyIn - $moneyOut),
-            'recent_withdrawals' => BankWithdrawal::latest('withdrawal_date')->latest('id')->limit(5)->get()
+            'recent_withdrawals' => BankWithdrawal::latest('withdrawal_date')->latest('id')->limit(3)->get()
                 ->map(fn ($w) => $this->presentWithdrawal($w)),
         ]]);
+    }
+
+    /**
+     * Every bank movement in a date range, newest first: verified deposits (money in, one per
+     * shop-day-channel) and recorded withdrawals (money out). meta carries the range totals for
+     * the chosen direction and the page position.
+     */
+    public function transactions(Request $request): JsonResponse
+    {
+        $this->authorize('viewAny', BankDeposit::class);
+        $validated = $request->validate([
+            'from'      => ['required', 'date'],
+            'to'        => ['required', 'date', 'after_or_equal:from'],
+            'direction' => ['nullable', 'in:all,in,out'],
+            'per_page'  => ['nullable', 'integer', 'min:1', 'max:200'],
+        ]);
+        $direction = $validated['direction'] ?? 'all';
+        $range = [$validated['from'], $validated['to']];
+
+        $deposits = BankDeposit::query()
+            ->leftJoin('locations', 'locations.id', '=', 'bank_deposits.location_id')
+            ->leftJoin('users', 'users.id', '=', 'bank_deposits.verified_by')
+            ->whereBetween('bank_deposits.deposit_date', $range)
+            ->selectRaw("'in' AS direction, bank_deposits.id, bank_deposits.deposit_date AS date, bank_deposits.amount,
+                bank_deposits.channel AS detail, bank_deposits.slip_reference, bank_deposits.location_id,
+                locations.name AS location_name, users.name AS by_name");
+        $withdrawals = BankWithdrawal::query()
+            ->leftJoin('users', 'users.id', '=', 'bank_withdrawals.recorded_by')
+            ->whereBetween('bank_withdrawals.withdrawal_date', $range)
+            ->selectRaw("'out' AS direction, bank_withdrawals.id, bank_withdrawals.withdrawal_date AS date, bank_withdrawals.amount,
+                bank_withdrawals.reason AS detail, NULL AS slip_reference, NULL::bigint AS location_id,
+                NULL AS location_name, users.name AS by_name");
+
+        $query = match ($direction) {
+            'in'    => $deposits->toBase(),
+            'out'   => $withdrawals->toBase(),
+            default => $deposits->toBase()->unionAll($withdrawals->toBase()),
+        };
+        $page = DB::query()->fromSub($query, 't')
+            ->orderByDesc('date')->orderByDesc('direction')->orderByDesc('id')
+            ->paginate($validated['per_page'] ?? 50);
+
+        $methods = PaymentMethod::byCode();
+        $channelName = fn (string $c) => match ($c) {
+            BankDeposit::MOBILE_CHANNEL => BankDeposit::MOBILE_LABEL,
+            BankDeposit::SALOON_CHANNEL => 'Saloon',
+            default                     => $methods->get($c)?->name ?? $c,
+        };
+        $fmt = fn ($v) => number_format((float) $v, 2, '.', '');
+        $moneyIn = $direction === 'out' ? 0.0 : (float) BankDeposit::whereBetween('deposit_date', $range)->sum('amount');
+        $moneyOut = $direction === 'in' ? 0.0 : (float) BankWithdrawal::whereBetween('withdrawal_date', $range)->sum('amount');
+
+        return response()->json([
+            'data' => collect($page->items())->map(fn ($r) => [
+                'direction'      => $r->direction,
+                'id'             => (int) $r->id,
+                'date'           => substr((string) $r->date, 0, 10),
+                'amount'         => $fmt($r->amount),
+                'description'    => $r->direction === 'in' ? $channelName($r->detail) : $r->detail,
+                'channel'        => $r->direction === 'in' ? $r->detail : null,
+                'slip_reference' => $r->slip_reference,
+                'location_id'    => $r->location_id === null ? null : (int) $r->location_id,
+                'location_name'  => $r->location_name,
+                'by_name'        => $r->by_name,
+            ])->values(),
+            'meta' => [
+                'money_in'     => $fmt($moneyIn),
+                'money_out'    => $fmt($moneyOut),
+                'net'          => $fmt($moneyIn - $moneyOut),
+                'current_page' => $page->currentPage(),
+                'last_page'    => $page->lastPage(),
+                'per_page'     => $page->perPage(),
+                'total'        => $page->total(),
+            ],
+        ]);
     }
 
     private function presentWithdrawal(BankWithdrawal $w): array

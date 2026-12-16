@@ -186,3 +186,63 @@ it('rejects verifying saloon when the shop had no saloon sales that day', functi
     $this->postJson('/api/v1/bank-deposits', ['location_id' => $f['shopId'], 'deposit_date' => $f['day'], 'channel' => 'saloon'])
         ->assertStatus(422);
 });
+
+it('summary lists only the three latest withdrawals', function () {
+    $f = bankFixtures();
+    Sanctum::actingAs($f['admin']);
+    foreach (range(1, 4) as $i) {
+        $this->postJson('/api/v1/bank-withdrawals', [
+            'amount' => 100 * $i, 'withdrawal_date' => today()->toDateString(), 'reason' => "W{$i}",
+        ])->assertCreated();
+    }
+
+    $recent = $this->getJson('/api/v1/bank/summary')->assertOk()->json('data.recent_withdrawals');
+    expect(array_column($recent, 'reason'))->toBe(['W4', 'W3', 'W2']);
+});
+
+it('transactions list deposits and withdrawals, newest first, filtered by date range and direction', function () {
+    $f = bankFixtures();
+    Sanctum::actingAs($f['admin']);
+    $this->postJson('/api/v1/bank-deposits', [
+        'location_id' => $f['shopId'], 'deposit_date' => $f['day'], 'channel' => 'cash', 'slip_reference' => 'S-1',
+    ])->assertCreated();
+    $this->postJson('/api/v1/bank-withdrawals', [
+        'amount' => 4000, 'withdrawal_date' => $f['day'], 'reason' => 'Supplier payment',
+    ])->assertCreated();
+    $old = today()->subDays(40)->toDateString();
+    $this->postJson('/api/v1/bank-withdrawals', ['amount' => 900, 'withdrawal_date' => $old, 'reason' => 'Old one'])->assertCreated();
+
+    $all = $this->getJson("/api/v1/bank/transactions?from={$f['day']}&to={$f['day']}")->assertOk();
+    $mine = collect($all->json('data'))->filter(fn ($r) => $r['direction'] === 'out' ? $r['description'] === 'Supplier payment' : $r['location_id'] === $f['shopId'])->values();
+    expect($mine)->toHaveCount(2);
+    $deposit = $mine->firstWhere('direction', 'in');
+    expect($deposit['amount'])->toBe('15000.00')
+        ->and($deposit['date'])->toBe($f['day'])
+        ->and($deposit['description'])->toBe('Cash')
+        ->and($deposit['slip_reference'])->toBe('S-1');
+    expect(collect($all->json('data'))->pluck('description'))->not->toContain('Old one');
+    expect((float) $all->json('meta.money_in'))->toBeGreaterThanOrEqual(15000.0)
+        ->and((float) $all->json('meta.money_out'))->toBeGreaterThanOrEqual(4000.0);
+
+    $out = $this->getJson("/api/v1/bank/transactions?from={$old}&to={$f['day']}&direction=out")->assertOk();
+    expect(collect($out->json('data'))->pluck('direction')->unique()->all())->toBe(['out'])
+        ->and(collect($out->json('data'))->pluck('description'))->toContain('Old one', 'Supplier payment')
+        ->and($out->json('meta.money_in'))->toBe('0.00');
+    $dates = collect($out->json('data'))->pluck('date')->all();
+    $sorted = $dates;
+    rsort($sorted);
+    expect($dates)->toBe($sorted);
+
+    $in = $this->getJson("/api/v1/bank/transactions?from={$f['day']}&to={$f['day']}&direction=in")->assertOk();
+    expect(collect($in->json('data'))->pluck('direction')->unique()->all())->toBe(['in']);
+});
+
+it('transactions validate the range and need bank.manage', function () {
+    $f = bankFixtures();
+    Sanctum::actingAs($f['admin']);
+    $this->getJson('/api/v1/bank/transactions?from=2026-02-10&to=2026-02-01')->assertUnprocessable();
+    $this->getJson('/api/v1/bank/transactions?from=2026-02-01&to=2026-02-10&direction=sideways')->assertUnprocessable();
+
+    Sanctum::actingAs($f['seller']);
+    $this->getJson('/api/v1/bank/transactions?from=2026-02-01&to=2026-02-10')->assertForbidden();
+});
