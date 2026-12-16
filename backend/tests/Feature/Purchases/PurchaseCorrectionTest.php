@@ -555,3 +555,31 @@ test('two reductions against the same store stock: only the one that fits succee
         ->toThrow(App\Services\Purchases\PurchaseCorrectionException::class);
     expect(pcStock($f['prod'], $f['store']))->toBe(2)->and($lines[1]->fresh()->quantity)->toBe('5.000');
 });
+
+test('an inactive shop is neither counted nor accepted for a take-back', function () {
+    $f = pcFixtures();
+    $p = pcPurchase($f, [[$f['prod'], 10, 50]]);
+    pcDistribute($f, $f['prod'], $f['shopA'], 4);
+    pcDistribute($f, $f['prod'], $f['shopB'], 4); // store 2
+    DB::table('locations')->where('id', $f['shopB'])->update(['is_active' => false]);
+    $item = pcItem($p);
+    Sanctum::actingAs($f['admin']);
+
+    $shops = $this->getJson("/api/v1/purchases/{$p}/items/{$item->id}/availability?remove=7")->json('data.shops');
+    expect(array_column($shops, 'location_id'))->toBe([$f['shopA']]);
+
+    $this->patchJson("/api/v1/purchases/{$p}/items/{$item->id}", [
+        'quantity' => 6, 'reason' => 'Typo', 'allocations' => [['location_id' => $f['shopB'], 'quantity' => 2]],
+    ])->assertStatus(422)->assertJsonPath('code', 'allocation_mismatch');
+    expect(pcCorrections($p))->toHaveCount(0);
+});
+
+test('an inactive product cannot be added to a purchase by a correction', function () {
+    $f = pcFixtures();
+    $p = pcPurchase($f, [[$f['prod'], 5, 40]]);
+    DB::table('products')->where('id', $f['prod2'])->update(['is_active' => false]);
+    Sanctum::actingAs($f['admin']);
+
+    $this->postJson("/api/v1/purchases/{$p}/items", ['product_id' => $f['prod2'], 'quantity' => 2, 'unit_cost' => 55, 'reason' => 'Missed a line'])
+        ->assertStatus(422)->assertJsonPath('errors.product_id.0', 'This product is inactive. Activate it before adding it to a purchase.');
+});

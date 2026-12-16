@@ -16,6 +16,7 @@ use App\Support\StockLock;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Corrects a purchase after the fact: edit a line's quantity or unit cost, add a line, delete a
@@ -98,6 +99,9 @@ class PurchaseCorrection
             $purchase = $this->lockPurchase($purchase->id);
             $productId = (int) $data['product_id'];
             $this->lockProducts([$productId]);
+            if (! Product::whereKey($productId)->where('is_active', true)->exists()) {
+                throw ValidationException::withMessages(['product_id' => 'This product is inactive. Activate it before adding it to a purchase.']);
+            }
 
             // As PurchaseController@store: a batch is created when an expiry date or batch number is given.
             $batchId = null;
@@ -292,7 +296,8 @@ class PurchaseCorrection
         $stock = $this->stockByLocation($productId);
         $storeStock = $this->floorZero($stock[$store->id] ?? null);
 
-        $shops = Location::where('type', 'shop')->whereKeyNot($store->id)->orderBy('name')->get(['id', 'name'])
+        // Only active shops: stock in a switched-off shop cannot be taken back.
+        $shops = Location::where('type', 'shop')->where('is_active', true)->whereKeyNot($store->id)->orderBy('name')->get(['id', 'name'])
             ->map(fn (Location $l) => ['location_id' => $l->id, 'name' => $l->name, 'stock' => $this->floorZero($stock[$l->id] ?? null)])
             ->filter(fn ($s) => bccomp($s['stock'], '0', 3) > 0)
             ->values()
@@ -341,6 +346,9 @@ class PurchaseCorrection
             }
             if (! Location::whereKey($locationId)->where('type', 'shop')->exists()) {
                 throw PurchaseCorrectionException::allocationMismatch('Allocations can only name shops of this business.', $details + ['reason' => 'unknown_location']);
+            }
+            if (! Location::whereKey($locationId)->where('is_active', true)->exists()) {
+                throw PurchaseCorrectionException::allocationMismatch('Allocations can only name active shops.', $details + ['reason' => 'inactive_location']);
             }
             $available = $shopStock[$locationId] ?? '0.000';
             if (bccomp($quantity, $available, 3) > 0) {
