@@ -66,4 +66,11 @@ describe('BusinessesPage', () => {
     await userEvent.setup().selectOptions(screen.getByLabelText('Type'), 'vehicle')
     await vi.waitFor(() => expect(platformApi.businesses).toHaveBeenLastCalledWith({ type: 'vehicle' }))
   })
+
+  it('labels a retail business with the wholesale tier as Wholesale & Retail', async () => {
+    vi.mocked(platformApi.businesses).mockResolvedValue({ data: { data: [{ ...row, id: 3, name: 'Wholesaler', wholesale: true }] } } as never)
+    renderPage()
+    await screen.findByText('Wholesaler')
+    expect(screen.getByText('Wholesale & Retail', { selector: 'td' })).toBeInTheDocument()
+  })
 })

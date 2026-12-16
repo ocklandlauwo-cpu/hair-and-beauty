@@ -18,6 +18,22 @@ export type BusinessType = (typeof BUSINESS_TYPES)[number]
 
 export const BUSINESS_TYPE_LABEL: Record<BusinessType, string> = { retail: 'Retail', vehicle: 'Vehicle' }
 
+/**
+ * The choices on the New Business form. "Wholesale & Retail" is a retail business created with
+ * the wholesale_tier module on (wholesale price and quantity threshold on every product).
+ */
+export const BUSINESS_KINDS = [
+  { key: 'retail', label: 'Retail', business_type: 'retail', wholesale: false },
+  { key: 'wholesale_retail', label: 'Wholesale & Retail', business_type: 'retail', wholesale: true },
+  { key: 'vehicle', label: 'Vehicle', business_type: 'vehicle', wholesale: false },
+] as const satisfies readonly { key: string; label: string; business_type: BusinessType; wholesale: boolean }[]
+
+/** A business's type as shown to the Super Admin. */
+export function businessTypeLabel(b: { business_type?: BusinessType; wholesale?: boolean }): string {
+  const type = b.business_type ?? 'retail'
+  return type === 'retail' && b.wholesale ? 'Wholesale & Retail' : BUSINESS_TYPE_LABEL[type]
+}
+
 export interface PlatformPlanRef {
   id: number
   code: string
@@ -31,6 +47,8 @@ export interface PlatformBusiness {
   industry: string
   /** Fixed at creation; absent from an older backend (then retail). */
   business_type?: BusinessType
+  /** Retail with the wholesale_tier module: shown as "Wholesale & Retail". */
+  wholesale?: boolean
   /** The business logo, or null (Project 4). */
   logo_url?: string | null
   owner_name: string | null
@@ -196,6 +214,8 @@ export interface CreateBusinessPayload {
   /** Retail only; omit for a vehicle business. */
   store_name?: string
   shops?: string[]
+  /** Retail only: create as "Wholesale & Retail" (wholesale_tier module on). */
+  wholesale?: boolean
 }
 
 export interface UpdateBusinessPayload {

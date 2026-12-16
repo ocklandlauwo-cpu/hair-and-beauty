@@ -42,6 +42,8 @@ class CreateBusiness
                 'tin' => $data['tin'] ?? null,
                 'plan_id' => $data['plan_id'],
                 'business_type' => $data['business_type'],
+                // Wholesale & Retail = retail with wholesale prices and the quantity threshold.
+                'modules' => ! empty($data['wholesale']) ? ['wholesale_tier'] : [],
                 'trial_ends_at' => $isTrial ? $today->copy()->addDays(self::TRIAL_DAYS - 1)->toDateString() : null,
                 'is_active' => true,
             ]);

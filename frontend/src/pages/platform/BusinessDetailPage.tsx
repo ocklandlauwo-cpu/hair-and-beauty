@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 import { smsUsageLine } from '@/api/sms'
-import { BUSINESS_TYPE_LABEL, platformApi, type PlatformBusinessUser } from '@/api/platform'
+import { businessTypeLabel, platformApi, type PlatformBusinessUser } from '@/api/platform'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
 import { StatusBadge, primaryButton, secondaryButton } from '@/components/platform/platformUi'
@@ -70,7 +70,7 @@ export default function BusinessDetailPage() {
 
       <section className="rounded-2xl border border-warm-200 bg-white p-5">
         <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-5">
-          <div><dt className="text-gray-500">Type</dt><dd className="font-semibold text-gray-900">{BUSINESS_TYPE_LABEL[b.business_type ?? 'retail']}</dd></div>
+          <div><dt className="text-gray-500">Type</dt><dd className="font-semibold text-gray-900">{businessTypeLabel(b)}</dd></div>
           <div><dt className="text-gray-500">Plan</dt><dd className="font-semibold text-gray-900">{b.plan?.name ?? '—'}</dd></div>
           <div><dt className="text-gray-500">Ends</dt><dd data-testid="ends-at" className="font-semibold text-gray-900">{access.ends_at ?? '—'}</dd></div>
           <div><dt className="text-gray-500">Grace until</dt><dd className="font-semibold text-gray-900">{access.grace_ends_at ?? '—'}</dd></div>

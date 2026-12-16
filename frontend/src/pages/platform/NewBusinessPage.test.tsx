@@ -100,6 +100,7 @@ describe('NewBusinessPage', () => {
       admin: { name: 'Jane Admin', email: 'jane@salon.test', phone: null, password: 'secret123' },
       store_name: 'Main Store',
       shops: ['Kariakoo', 'Mwenge'],
+      wholesale: false,
     })
   })
 
@@ -163,6 +164,25 @@ describe('NewBusinessPage', () => {
     expect(screen.queryByLabelText('Shop 1 name')).not.toBeInTheDocument()
     await user.click(screen.getByLabelText('Retail'))
     expect(screen.getByLabelText('Plan')).toHaveValue('1')
+  })
+
+  it('Wholesale & Retail posts a retail business with wholesale on, on a retail plan', async () => {
+    setup()
+    const user = userEvent.setup()
+    await screen.findByRole('option', { name: /Starter/ })
+    await user.click(screen.getByLabelText('Wholesale & Retail'))
+    expect(screen.getByLabelText('Wholesale & Retail')).toBeChecked()
+    expect(screen.getByLabelText('Retail')).not.toBeChecked()
+    expect(screen.getByText(/wholesale price and a wholesale quantity threshold/)).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /Fleet Starter/ })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Central store name')).toBeInTheDocument()
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Create business' }))
+    expect(await screen.findByText('detail page')).toBeInTheDocument()
+    const payload = vi.mocked(platformApi.createBusiness).mock.calls[0][0]
+    expect(payload.business_type).toBe('retail')
+    expect(payload.wholesale).toBe(true)
+    expect(payload.shops).toEqual(['Kariakoo'])
   })
 
   it('posts business_type vehicle without store_name or shops', async () => {

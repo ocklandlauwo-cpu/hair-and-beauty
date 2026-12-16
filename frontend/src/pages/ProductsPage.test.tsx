@@ -1,10 +1,11 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/contexts/AuthContext'
 import ProductsPage from './ProductsPage'
 import { productsApi } from '@/api/products'
+import { makeEntitlements, signIn } from '@/test/entitlements'
 
 // Prevent real API calls — default resolves to an unresolved promise (isLoading: true)
 // unless a test overrides it via productsApi.list.mockResolvedValueOnce(...).
@@ -59,5 +60,35 @@ describe('ProductsPage', () => {
     const neverPurchasedRow = screen.getByText('Never Purchased Product').closest('tr')
     expect(neverPurchasedRow).not.toBeNull()
     expect(neverPurchasedRow!.textContent).toContain('—')
+  })
+
+  describe('wholesale columns', () => {
+    const page = {
+      data: {
+        data: [{ id: 3, category_id: 1, category_name: 'Hair Care', name: 'Wig', sku: null, unit: 'piece', measure: 'piece', wholesale_threshold: 12, wholesale_price: '40000.00', retail_price: '55000.00', latest_cost: '0.00', is_active: true }],
+        meta: { current_page: 1, last_page: 1, per_page: 50, total: 1 },
+      },
+    }
+    afterEach(() => localStorage.clear())
+
+    it('lists retail, wholesale and threshold for a Wholesale & Retail business', async () => {
+      signIn('admin', makeEntitlements({ modules: ['wholesale_tier'] }))
+      vi.mocked(productsApi.list).mockResolvedValueOnce(page as never)
+      renderProductsPage()
+      await screen.findByText('Wig')
+      expect(screen.getByText('Retail (TZS)')).toBeInTheDocument()
+      expect(screen.getByText('Wholesale (TZS)')).toBeInTheDocument()
+      expect(screen.getByText('Wholesale Qty')).toBeInTheDocument()
+    })
+
+    it('lists the retail price only for a Retail business', async () => {
+      signIn('admin', makeEntitlements({ modules: [] }))
+      vi.mocked(productsApi.list).mockResolvedValueOnce(page as never)
+      renderProductsPage()
+      await screen.findByText('Wig')
+      expect(screen.getByText('Retail (TZS)')).toBeInTheDocument()
+      expect(screen.queryByText('Wholesale (TZS)')).not.toBeInTheDocument()
+      expect(screen.queryByText('Wholesale Qty')).not.toBeInTheDocument()
+    })
   })
 })

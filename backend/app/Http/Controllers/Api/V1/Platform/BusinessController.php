@@ -162,6 +162,8 @@ class BusinessController extends Controller
             'name' => $b->name,
             'slug' => $b->slug,
             'business_type' => $b->business_type,
+            // Shown as "Wholesale & Retail": a retail business with the wholesale_tier module ticked.
+            'wholesale' => $b->business_type === 'retail' && in_array('wholesale_tier', $b->modules ?? [], true),
             'industry' => $b->industry,
             'owner_name' => $b->owner_name,
             'phone' => $b->contact_phone,

@@ -8,8 +8,8 @@ import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   BILLING_CYCLES,
+  BUSINESS_KINDS,
   BUSINESS_TYPES,
-  BUSINESS_TYPE_LABEL,
   PAYMENT_METHODS,
   platformApi,
   type BillingCycle,
@@ -31,6 +31,7 @@ const optional = (v: string) => (v.trim() === '' ? null : v.trim())
 const schema = z
   .object({
     business_type: z.enum(BUSINESS_TYPES),
+    wholesale: z.boolean(),
     name: z.string().trim().min(1, 'Business name is required').max(150),
     industry: z.string().trim().min(1, 'Industry is required').max(50),
     contact_phone: z.string().trim().min(1, 'Phone is required').max(20),
@@ -97,6 +98,7 @@ function toPayload(v: FormValues): CreateBusinessPayload {
   if (v.business_type === 'retail') {
     payload.store_name = v.store_name.trim()
     payload.shops = v.shops.map((s) => s.name.trim())
+    payload.wholesale = v.wholesale
   }
   if (v.start === 'payment') {
     payload.payment = {
@@ -134,6 +136,7 @@ export default function NewBusinessPage() {
     resolver: zodResolver(schema),
     defaultValues: {
       business_type: 'retail',
+      wholesale: false,
       name: '', industry: '', contact_phone: '', owner_name: '', contact_email: '', address: '', tin: '',
       plan_id: '', start: 'trial',
       billing_cycle: 'monthly', period_start: '', amount: '', payment_method: '', payment_reference: '', paid_at: todayStr(),
@@ -144,6 +147,7 @@ export default function NewBusinessPage() {
   })
   const shops = useFieldArray({ control, name: 'shops' })
   const type = watch('business_type')
+  const wholesale = watch('wholesale')
   const activePlans = useMemo(() => (plans.data ?? []).filter((p) => p.is_active && (p.business_type ?? 'retail') === type), [plans.data, type])
 
   const start = watch('start')
@@ -192,11 +196,27 @@ export default function NewBusinessPage() {
       <Section title="Business type">
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-gray-700">Business type</legend>
-          {BUSINESS_TYPES.map((t) => (
-            <label key={t} className="flex items-center gap-2 text-sm text-gray-700">
-              <input type="radio" value={t} {...register('business_type')} /> {BUSINESS_TYPE_LABEL[t]}
+          {BUSINESS_KINDS.map((k) => (
+            <label key={k.key} className="flex items-center gap-2 text-sm text-gray-700">
+              <input
+                type="radio"
+                name="business_kind"
+                value={k.key}
+                checked={type === k.business_type && wholesale === k.wholesale}
+                onChange={() => {
+                  setValue('business_type', k.business_type)
+                  setValue('wholesale', k.wholesale)
+                }}
+              /> {k.label}
             </label>
           ))}
+          {type === 'retail' && (
+            <p className="text-xs text-gray-500">
+              {wholesale
+                ? 'Products get a retail price, a wholesale price and a wholesale quantity threshold.'
+                : 'Products get a retail price only.'}
+            </p>
+          )}
           <p className="text-xs text-gray-500">The type is fixed once the business is created.</p>
         </fieldset>
       </Section>

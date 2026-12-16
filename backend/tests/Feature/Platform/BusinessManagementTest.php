@@ -217,7 +217,7 @@ it('index shows plan and access status and filters by status and expiry', functi
 
     $rows = collect($this->getJson('/api/v1/platform/businesses', $headers)->assertOk()->json('data'));
     $row = $rows->firstWhere('id', $b->id);
-    expect(array_keys($row))->toEqualCanonicalizing(['id', 'name', 'slug', 'business_type', 'industry', 'owner_name', 'phone', 'plan', 'is_active', 'users_count', 'access', 'logo_url'])
+    expect(array_keys($row))->toEqualCanonicalizing(['id', 'name', 'slug', 'business_type', 'industry', 'owner_name', 'phone', 'plan', 'is_active', 'users_count', 'access', 'logo_url', 'wholesale'])
         ->and($row['phone'])->toBe('255754000111')  // stored normalised
         ->and($row['plan'])->toBe(['id' => $b->plan_id, 'code' => 'business', 'name' => 'Business'])
         ->and($row['users_count'])->toBe(1)
@@ -387,4 +387,26 @@ it('never switches off a business\'s only active store', function () {
     $this->postJson("/api/v1/platform/businesses/{$b->id}/locations", ['name' => 'Second Store', 'type' => 'store'], $headers)->assertCreated();
     $this->patchJson("/api/v1/platform/businesses/{$b->id}/locations/{$store->id}", ['is_active' => false], $headers)
         ->assertOk()->assertJsonPath('data.is_active', false);
+});
+
+it('wizard creates a Wholesale & Retail business: retail with the wholesale tier on', function () {
+    $b = bmCreate(['wholesale' => true]);
+    expect($b->business_type)->toBe('retail')
+        ->and($b->modules)->toBe(['wholesale_tier']);
+
+    $headers = bmSuperAdmin();
+    $this->getJson("/api/v1/platform/businesses/{$b->id}", $headers)->assertOk()
+        ->assertJsonPath('data.wholesale', true);
+    $row = collect($this->getJson('/api/v1/platform/businesses?type=retail', $headers)->json('data'))->firstWhere('id', $b->id);
+    expect($row['wholesale'] ?? null)->toBeTrue();
+});
+
+it('wizard keeps a plain retail business at retail prices only', function () {
+    $b = bmCreate(['wholesale' => false]);
+    expect($b->modules ?? [])->toBe([]);
+    $this->getJson("/api/v1/platform/businesses/{$b->id}", bmSuperAdmin())->assertJsonPath('data.wholesale', false);
+
+    expect(bmCreate()->modules ?? [])->toBe([]);
+    test()->postJson('/api/v1/platform/businesses', bmPayload(['wholesale' => 'yes']), bmSuperAdmin())
+        ->assertUnprocessable()->assertJsonValidationErrors('wholesale');
 });

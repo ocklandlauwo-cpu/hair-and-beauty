@@ -282,6 +282,7 @@ function AskedProductsTab({ role, isAdmin }: { role: string | undefined; isAdmin
 export default function ProductsPage() {
   const { user } = useAuth()
   const access = useEntitlements()
+  const wholesaleTier = access.hasModule('wholesale_tier')
   const productsFull = access.isFull('products')
   const productsMax = access.limit('products')?.max ?? null
   const askedLock = access.lockFor('asked_products')
@@ -336,8 +337,11 @@ export default function ProductsPage() {
       render: (p: Product) => Number(p.latest_cost) === 0 ? '—' : Number(p.latest_cost).toLocaleString('en-US'),
     },
     { key: 'retail_price', header: 'Retail (TZS)', render: (p: Product) => Number(p.retail_price).toLocaleString('en-US') },
-    { key: 'wholesale_price', header: 'Wholesale (TZS)', render: (p: Product) => Number(p.wholesale_price).toLocaleString('en-US') },
-    { key: 'wholesale_threshold', header: 'Wholesale Qty', render: (p: Product) => formatQty(p.wholesale_threshold, p.measure) },
+    // Wholesale & Retail businesses (wholesale_tier module) also list the wholesale price and threshold.
+    ...(wholesaleTier ? [
+      { key: 'wholesale_price', header: 'Wholesale (TZS)', render: (p: Product) => Number(p.wholesale_price).toLocaleString('en-US') },
+      { key: 'wholesale_threshold', header: 'Wholesale Qty', render: (p: Product) => formatQty(p.wholesale_threshold, p.measure) },
+    ] : []),
     { key: 'is_active', header: 'Status', render: (p: Product) => <Badge variant={p.is_active ? 'success' : 'default'}>{p.is_active ? 'Active' : 'Inactive'}</Badge> },
     ...(isAdmin ? [{
       key: 'actions',
@@ -394,7 +398,7 @@ export default function ProductsPage() {
         </div>
       ),
     }] : []),
-  ], [isAdmin, confirmDeleteId, deleteError, pendingToggleId, deleteMutation.isPending, toggleMutation.isPending])
+  ], [isAdmin, wholesaleTier, confirmDeleteId, deleteError, pendingToggleId, deleteMutation.isPending, toggleMutation.isPending])
 
   return (
     <div className="space-y-4">

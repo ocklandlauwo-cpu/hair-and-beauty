@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
-import { BUSINESS_TYPES, BUSINESS_TYPE_LABEL, platformApi, type BusinessFilters, type BusinessType, type PlatformBusiness } from '@/api/platform'
+import { BUSINESS_TYPES, BUSINESS_TYPE_LABEL, businessTypeLabel, platformApi, type BusinessFilters, type BusinessType, type PlatformBusiness } from '@/api/platform'
 import DataTable from '@/components/ui/DataTable'
 import { STATUS_OPTIONS, StatusBadge, inputClass, primaryButton } from '@/components/platform/platformUi'
 import type { AccessStatus } from '@/types'
@@ -90,7 +90,7 @@ export default function BusinessesPage() {
                   </Link>
                 ),
               },
-              { key: 'business_type', header: 'Type', render: (b) => BUSINESS_TYPE_LABEL[b.business_type ?? 'retail'] },
+              { key: 'business_type', header: 'Type', render: (b) => businessTypeLabel(b) },
               { key: 'industry', header: 'Industry' },
               { key: 'owner_name', header: 'Owner', render: (b) => b.owner_name ?? '—' },
               { key: 'plan', header: 'Plan', render: (b) => b.plan?.name ?? '—' },

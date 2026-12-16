@@ -81,6 +81,8 @@ class StoreBusinessRequest extends FormRequest
             'store_name' => ['exclude_if:business_type,vehicle', 'required', 'string', 'max:100'],
             'shops' => ['exclude_if:business_type,vehicle', 'required', 'array', 'min:1'],
             'shops.*' => ['exclude_if:business_type,vehicle', 'required', 'string', 'max:100', 'distinct'],
+            // "Wholesale & Retail": a retail business created with the wholesale_tier module on.
+            'wholesale' => ['exclude_if:business_type,vehicle', 'sometimes', 'boolean'],
         ];
     }
 }
