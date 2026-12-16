@@ -21,20 +21,20 @@ describe('Sidebar for a vehicle business', () => {
   it('shows exactly the fleet, rent, operations and shared screens', () => {
     signInVehicle()
     renderSidebar()
-    expect(names()).toEqual(['Fleet', 'Drivers', 'Assignments', 'Rent', 'Expenses', 'Incidents', 'Reminders', 'Users', 'Roles', 'Settings', 'Subscription'])
+    expect(names()).toEqual(['Dashboard', 'Fleet', 'Drivers', 'Assignments', 'Rent', 'Expenses', 'Incidents', 'Reminders', 'Reports', 'Users', 'Roles', 'Settings', 'Subscription'])
     expect(screen.queryByRole('button', { name: 'Product Cycle' })).toBeNull()
   })
 
   it('hides Users, Roles, Settings and Subscription without their permissions', () => {
     signInVehicle(['fleet.view'])
     renderSidebar()
-    expect(names()).toEqual(['Fleet', 'Drivers', 'Assignments', 'Expenses', 'Incidents', 'Reminders'])
+    expect(names()).toEqual(['Dashboard', 'Fleet', 'Drivers', 'Assignments', 'Expenses', 'Incidents', 'Reminders', 'Reports'])
   })
 
   it('shows Rent only with rent.view', () => {
     signInVehicle(['fleet.view', 'rent.view'])
     renderSidebar()
-    expect(names()).toEqual(['Fleet', 'Drivers', 'Assignments', 'Rent', 'Expenses', 'Incidents', 'Reminders'])
+    expect(names()).toEqual(['Dashboard', 'Fleet', 'Drivers', 'Assignments', 'Rent', 'Expenses', 'Incidents', 'Reminders', 'Reports'])
   })
 
   it('hides the Fleet screens without fleet.view', () => {

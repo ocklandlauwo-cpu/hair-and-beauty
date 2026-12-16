@@ -24,19 +24,19 @@ function visit(path: string) {
 describe('BusinessTypeRoute', () => {
   beforeEach(() => localStorage.clear())
 
-  it('sends a vehicle user visiting /stock to /fleet', async () => {
+  it('sends a vehicle user visiting /stock to the vehicle dashboard', async () => {
     signInVehicle()
     const router = visit('/stock')
-    expect(await screen.findByRole('heading', { name: 'Fleet' })).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/fleet')
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
     expect(screen.queryByText('Stock screen')).toBeNull()
   })
 
-  it('sends a vehicle user at / to /fleet', async () => {
+  it('shows a vehicle user the vehicle dashboard at /', async () => {
     signInVehicle()
     const router = visit('/')
-    expect(await screen.findByRole('heading', { name: 'Fleet' })).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/fleet')
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
   })
 
   it('sends a retail user visiting /fleet to the dashboard', async () => {

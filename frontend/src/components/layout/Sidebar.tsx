@@ -22,6 +22,8 @@ interface Gated {
   modules?: BusinessModule[]
   /** The permission the screen's action needs (mirrors the backend check). */
   perm?: PermissionKey
+  /** Shown when the user holds at least one of these (e.g. the vehicle dashboard). */
+  anyPerm?: PermissionKey[]
   /** Extra visibility rule (e.g. Purchases depends on direct_purchase_roles). */
   visible?: (access: EntitlementsAccess, role: Role) => boolean
 }
@@ -122,6 +124,7 @@ const allEntries: TopLevelEntry[] = [
 
 /** A vehicle business's menu: its own screens plus the shared Users, Roles, Settings and Subscription. */
 const vehicleEntries: TopLevelEntry[] = [
+  { kind: 'link', to: '/',             label: 'Dashboard',    icon: LayoutDashboard,  roles: ['admin'], anyPerm: ['fleet.view', 'rent.view'] },
   { kind: 'link', to: '/fleet',        label: 'Fleet',        icon: Car,              roles: ['admin'], perm: 'fleet.view' },
   { kind: 'link', to: '/drivers',      label: 'Drivers',      icon: IdCard,           roles: ['admin'], perm: 'fleet.view' },
   { kind: 'link', to: '/assignments',  label: 'Assignments',  icon: Link2,            roles: ['admin'], perm: 'fleet.view' },
@@ -129,6 +132,7 @@ const vehicleEntries: TopLevelEntry[] = [
   { kind: 'link', to: '/vehicle-expenses', label: 'Expenses', icon: Receipt,        roles: ['admin'], perm: 'fleet.view' },
   { kind: 'link', to: '/incidents',    label: 'Incidents',    icon: TriangleAlert,    roles: ['admin'], perm: 'fleet.view' },
   { kind: 'link', to: '/reminders',    label: 'Reminders',    icon: BellRing,         roles: ['admin'], perm: 'fleet.view' },
+  { kind: 'link', to: '/vehicle-reports', label: 'Reports',   icon: FileBarChart,     roles: ['admin'], anyPerm: ['fleet.view', 'rent.view'] },
   { kind: 'link', to: '/users',        label: 'Users',        icon: Users,            roles: ['admin'], perm: 'users.manage' },
   { kind: 'link', to: '/roles',        label: 'Roles',        icon: ShieldCheck,      roles: ['admin'], perm: 'roles.manage' },
   { kind: 'link', to: '/settings',     label: 'Settings',     icon: SlidersHorizontal, roles: ['admin'], perm: 'settings.manage' },
@@ -151,6 +155,7 @@ function visibleChildren<T extends NavChild>(
       if (child.modules?.some(m => !access.hasModule(m))) continue
       if (child.visible && !child.visible(access, role)) continue
       if (child.perm && !can(child.perm)) continue
+      if (child.anyPerm && !child.anyPerm.some(p => can(p))) continue
       out.push(child)
     } else {
       const kids = visibleChildren(child.children, access, role, can)

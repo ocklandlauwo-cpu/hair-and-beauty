@@ -55,6 +55,7 @@ import ReconciliationPage from '@/pages/rent/ReconciliationPage'
 import FleetExpensesPage from '@/pages/fleetops/ExpensesPage'
 import IncidentsPage from '@/pages/fleetops/IncidentsPage'
 import RemindersPage from '@/pages/fleetops/RemindersPage'
+import VehicleReportsPage from '@/pages/fleetops/VehicleReportsPage'
 import FleetPage from '@/pages/fleet/FleetPage'
 import VehicleFormPage from '@/pages/fleet/VehicleFormPage'
 import VehicleDetailPage from '@/pages/fleet/VehicleDetailPage'
@@ -129,6 +130,8 @@ export const appRoutes: RouteObject[] = [
                   { path: 'reminders', element: <RemindersPage /> },
                 ],
               },
+              // V6: reports open with fleet.view or rent.view (the page lists only the reports allowed).
+              { path: 'vehicle-reports', element: <VehicleReportsPage /> },
               {
                 element: <PermissionRoute perm="rent.view" />,
                 children: [
