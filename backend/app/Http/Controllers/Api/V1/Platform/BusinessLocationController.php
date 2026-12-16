@@ -11,6 +11,7 @@ use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * A business's stores and shops, managed by the Super Admin. locations is RLS-protected,
@@ -54,8 +55,13 @@ class BusinessLocationController extends Controller
 
         $reactivated = false;
         $row = BusinessContext::run($business, function () use ($business, $location, $data, &$reactivated) {
-            $row = Location::where('business_id', $business->id)->findOrFail($location);
+            $row = Location::where('business_id', $business->id)->lockForUpdate()->findOrFail($location);
             $wasActive = $row->is_active;
+            // A retail business needs an active store (purchases arrive there): never switch off the last one.
+            if ($row->type === 'store' && $wasActive && array_key_exists('is_active', $data) && ! $data['is_active']
+                && ! Location::where('business_id', $business->id)->where('type', 'store')->where('is_active', true)->whereKeyNot($row->id)->lockForUpdate()->exists()) {
+                throw ValidationException::withMessages(['is_active' => 'This is the business\'s only active store. Add or switch on another store first.']);
+            }
             $row->update($data);
             $reactivated = ! $wasActive && $row->is_active;
 

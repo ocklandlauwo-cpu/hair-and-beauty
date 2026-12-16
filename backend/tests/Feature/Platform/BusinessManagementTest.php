@@ -373,3 +373,17 @@ it('non-super-admins get 403 on every platform business route', function () {
 
     expect($b->fresh()->is_active)->toBeTrue();
 });
+
+it('never switches off a business\'s only active store', function () {
+    $b = bmCreate();
+    $headers = bmSuperAdmin();
+    $store = BusinessContext::run($b, fn () => Location::where('type', 'store')->where('is_active', true)->firstOrFail());
+
+    $this->patchJson("/api/v1/platform/businesses/{$b->id}/locations/{$store->id}", ['is_active' => false], $headers)
+        ->assertUnprocessable()->assertJsonPath('errors.is_active.0', "This is the business's only active store. Add or switch on another store first.");
+    $this->patchJson("/api/v1/platform/businesses/{$b->id}/locations/{$store->id}", ['name' => 'Main Store'], $headers)->assertOk();
+
+    $this->postJson("/api/v1/platform/businesses/{$b->id}/locations", ['name' => 'Second Store', 'type' => 'store'], $headers)->assertCreated();
+    $this->patchJson("/api/v1/platform/businesses/{$b->id}/locations/{$store->id}", ['is_active' => false], $headers)
+        ->assertOk()->assertJsonPath('data.is_active', false);
+});
