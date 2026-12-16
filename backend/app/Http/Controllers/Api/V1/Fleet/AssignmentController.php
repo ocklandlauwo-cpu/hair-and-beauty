@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Fleet;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Fleet\AssignmentRequest;
 use App\Http\Requests\Api\V1\Fleet\EndAssignmentRequest;
+use App\Http\Requests\Api\V1\Rent\RentTermsRules;
 use App\Models\Driver;
 use App\Models\Vehicle;
 use App\Models\VehicleAssignment;
@@ -80,6 +81,7 @@ class AssignmentController extends Controller
                     $agreement = $rentals->create(
                         $a, $rent, $rent['starts_on'] ?? $startsOn->toDateString(),
                         (float) ($rent['deposit_amount'] ?? 0), $rent['notes'] ?? null, $request->user(),
+                        RentTermsRules::contract($rent),
                     );
                 } catch (ValidationException $e) {
                     throw ValidationException::withMessages(collect($e->errors())->mapWithKeys(fn ($m, $k) => ["rent.{$k}" => $m])->all());

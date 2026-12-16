@@ -214,7 +214,7 @@ it('restricts deleting a vehicle with history, and cascades guarantors with the 
 });
 
 it('exposes model constants and relations', function () {
-    expect(Vehicle::STATUSES)->toBe(['available', 'assigned', 'maintenance', 'accident', 'stolen', 'disposed'])
+    expect(Vehicle::STATUSES)->toBe(['available', 'assigned', 'maintenance', 'accident', 'stolen', 'disposed', 'transferred'])
         ->and(Vehicle::COUNTED)->toBe(['available', 'assigned', 'maintenance', 'accident'])
         ->and(Driver::STATUSES)->toBe(['active', 'inactive', 'blacklisted'])
         ->and(FleetDocument::OWNER_TYPES)->toBe(['vehicle', 'driver', 'guarantor'])

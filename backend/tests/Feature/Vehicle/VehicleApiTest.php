@@ -187,7 +187,7 @@ it('summarises by status with vehicles without a driver and the limit', function
     fltActAs($b);
 
     $this->getJson('/api/v1/vehicles/summary')->assertOk()->assertExactJson(['data' => [
-        'by_status' => ['available' => 0, 'assigned' => 1, 'maintenance' => 1, 'accident' => 0, 'stolen' => 1, 'disposed' => 0],
+        'by_status' => ['available' => 0, 'assigned' => 1, 'maintenance' => 1, 'accident' => 0, 'stolen' => 1, 'disposed' => 0, 'transferred' => 0],
         'without_driver' => 1,
         'limit' => ['max' => 2, 'used' => 2],
         'rent' => ['total_arrears' => 0, 'arrears_from_ended' => 0, 'drivers_behind' => 0],

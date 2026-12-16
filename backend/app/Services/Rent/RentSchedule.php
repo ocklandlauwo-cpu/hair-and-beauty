@@ -15,9 +15,12 @@ class RentSchedule
     /**
      * @param  list<array{id:int, effective_from:string, frequency:string, amount_cents:int, due_weekday:?int, grace_days:int}>  $terms  ascending by effective_from
      * @param  array<string, true>  $pausedDays
+     * @param  ?int  $capCents  rent-to-own: instalments stop once their sum reaches this (contract total minus
+     *                          purchase deposit); the last one carries only the remainder and no period follows.
+     *                          Paused days carry no dues, so they push the schedule later, never raise the total.
      * @return array{periods: list<array>, totals: array}
      */
-    public static function build(array $terms, string $startsOn, ?string $endsOn, array $pausedDays, int $paidCents, string $today): array
+    public static function build(array $terms, string $startsOn, ?string $endsOn, array $pausedDays, int $paidCents, string $today, ?int $capCents = null): array
     {
         $periods = self::periods($terms, $startsOn, $endsOn, $today);
 
@@ -29,6 +32,22 @@ class RentSchedule
             unset($p['frequency'], $p['amount_cents']);
         }
         unset($p);
+
+        $scheduled = 0;
+        $capReached = false;
+        if ($capCents !== null) {
+            $kept = [];
+            foreach ($periods as $p) {
+                if ($scheduled >= $capCents) {
+                    break;
+                }
+                $p['due_cents'] = min($p['due_cents'], $capCents - $scheduled);
+                $scheduled += $p['due_cents'];
+                $kept[] = $p;
+            }
+            $periods = $kept;
+            $capReached = $scheduled >= $capCents;
+        }
 
         // Allocate payments oldest-due-first over the periods already due; leftover goes to the current one.
         $left = $paidCents;
@@ -58,7 +77,19 @@ class RentSchedule
             $periods[$current]['paid_cents'] = $left;
         }
 
-        return ['periods' => array_map(self::shape(...), $periods), 'totals' => self::totals($periods, $paidCents, $today)];
+        $totals = self::totals($periods, $paidCents, $today);
+        if ($capCents !== null) {
+            $totals += [
+                'cap_cents' => $capCents,
+                'scheduled_cents' => $scheduled,
+                'cap_reached' => $capReached,
+                'remaining_cents' => max(0, $capCents - $paidCents),
+                'overpaid_cents' => max(0, $paidCents - $capCents),
+                'last_period_end' => $periods === [] ? null : $periods[count($periods) - 1]['end'],
+            ];
+        }
+
+        return ['periods' => array_map(self::shape(...), $periods), 'totals' => $totals];
     }
 
     /** Period dates per term segment, up to the period containing today and never past endsOn. */

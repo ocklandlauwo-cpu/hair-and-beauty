@@ -37,7 +37,7 @@ class AssignmentRequest extends FormRequest
 
         if ($this->canManageRent()) {
             $rules['rent'] = ['required', 'array'];
-            $rules += RentTermsRules::rules('rent.') + [
+            $rules += RentTermsRules::rules('rent.') + RentTermsRules::contractRules('rent.') + [
                 'rent.starts_on' => ['nullable', 'date_format:Y-m-d'],
                 'rent.deposit_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999', 'decimal:0,2'],
                 'rent.notes' => ['nullable', 'string', 'max:2000'],

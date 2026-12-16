@@ -17,6 +17,8 @@ class VehicleStatusService
 {
     public const TIMEZONE = 'Africa/Dar_es_Salaam';
 
+    public const TRANSFERRED = 'This vehicle was transferred to its driver.';
+
     public function __construct(private readonly RentalAgreements $rentals) {}
 
     public function change(Vehicle $vehicle, string $to, ?string $reason, User $by): Vehicle
@@ -27,12 +29,18 @@ class VehicleStatusService
         if ($to === 'assigned') {
             throw ValidationException::withMessages(['status' => 'A vehicle becomes assigned only by assigning a driver.']);
         }
+        if ($to === 'transferred') {
+            throw ValidationException::withMessages(['status' => 'A vehicle is transferred only by completing its rent-to-own agreement.']);
+        }
 
         return DB::transaction(function () use ($vehicle, $to, $reason, $by) {
             /** @var Vehicle $v */
             $v = Vehicle::whereKey($vehicle->id)->lockForUpdate()->firstOrFail();
             $from = $v->status;
 
+            if ($from === 'transferred') {
+                throw ValidationException::withMessages(['status' => self::TRANSFERRED]);
+            }
             if ($from === $to) {
                 throw ValidationException::withMessages(['status' => "The vehicle is already {$to}."]);
             }

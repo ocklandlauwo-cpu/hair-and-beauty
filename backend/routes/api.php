@@ -311,6 +311,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('/rent-payments/{payment}/approve', [RentPaymentController::class, 'approve'])->whereNumber('payment')->middleware('permission:payments.approve')->name('rent-payments.approve');
                 Route::post('/rent-payments/{payment}/sms', [RentPaymentController::class, 'resendSms'])->whereNumber('payment')->middleware('permission:payments.approve')->name('rent-payments.sms');
                 Route::post('/rental-agreements/{agreement}/suspensions', [RentSuspensionController::class, 'store'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rent-suspensions.store');
+                Route::post('/rental-agreements/{agreement}/transfer', [RentalAgreementController::class, 'transfer'])->whereNumber('agreement')->middleware(['permission:rent.manage', 'permission:fleet.manage'])->name('rental-agreements.transfer');
                 Route::post('/rental-agreements/{agreement}/replace-vehicle', [RentalAgreementController::class, 'replaceVehicle'])->whereNumber('agreement')->middleware(['permission:rent.manage', 'permission:assignments.manage'])->name('rental-agreements.replace-vehicle');
                 Route::post('/rent-reconciliations', [RentReconciliationController::class, 'store'])->middleware('permission:rent.reconcile')->name('rent-reconciliations.store');
             });

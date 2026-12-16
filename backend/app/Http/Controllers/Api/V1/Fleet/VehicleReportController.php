@@ -28,7 +28,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class VehicleReportController extends Controller
 {
-    public const REPORTS = ['collections', 'arrears', 'expenses', 'profitability', 'driver-statement'];
+    public const REPORTS = ['collections', 'arrears', 'expenses', 'profitability', 'driver-statement', 'rent-to-own'];
 
     /** report => permissions it needs (all of them) */
     private const PERMISSIONS = [
@@ -37,6 +37,7 @@ class VehicleReportController extends Controller
         'expenses' => ['fleet.view'],
         'profitability' => ['rent.view', 'fleet.view'],
         'driver-statement' => ['rent.view'],
+        'rent-to-own' => ['rent.view'],
     ];
 
     public function show(Request $request, string $report): Response
@@ -64,6 +65,7 @@ class VehicleReportController extends Controller
             'expenses' => $this->expenses($from, $to, $vehicleId),
             'profitability' => $this->profitability($from, $to, $vehicleId),
             'driver-statement' => $this->driverStatement($from, $to, $driverId),
+            'rent-to-own' => $this->rentToOwn($vehicleId, $driverId),
         };
         $data['period'] = ['from' => $from, 'to' => $to];
 
@@ -265,6 +267,43 @@ class VehicleReportController extends Controller
                 'paid' => round(array_sum(array_column($events, 'paid')), 2),
                 'balance' => $balance,
             ],
+        ];
+    }
+
+    /** Every rent-to-own contract with its progress today (the period dates do not apply). */
+    private function rentToOwn(?int $vehicleId, ?int $driverId): array
+    {
+        $agreements = RentalAgreement::with(['terms', 'driver:id,full_name', 'vehicle:id,plate_number'])
+            ->where('kind', 'rent_to_own')
+            ->when($vehicleId, fn ($q, $v) => $q->where('vehicle_id', $v))
+            ->when($driverId, fn ($q, $v) => $q->where('driver_id', $v))
+            ->orderByRaw("CASE status WHEN 'active' THEN 0 WHEN 'completed' THEN 1 ELSE 2 END")->orderBy('starts_on')->get();
+        $ledgers = RentLedger::forMany($agreements);
+        $label = ['active' => 'Active', 'ended' => 'Ended', 'completed' => 'Transferred'];
+
+        $rows = $agreements->map(function (RentalAgreement $a) use ($ledgers, $label) {
+            $t = $ledgers[$a->id]['totals'];
+
+            return [
+                'driver' => $a->driver?->full_name, 'vehicle' => $a->vehicle?->plate_number, 'starts_on' => $a->starts_on->toDateString(),
+                'total' => (float) $a->contract_total, 'deposit' => (float) $a->purchase_deposit, 'paid' => $t['paid'],
+                'remaining' => $t['remaining'], 'arrears' => $t['arrears'], 'expected' => $t['expected_payoff_on'],
+                'status' => $label[$a->status] ?? $a->status,
+            ];
+        })->all();
+        $sum = fn (string $k) => round(array_sum(array_column($rows, $k)), 2);
+
+        return [
+            'title' => 'Rent-to-own contracts',
+            'subtitle' => 'Each contract today: total, paid (approved payments), remaining to own, arrears and the expected payoff date at the current instalment.',
+            'columns' => [
+                self::col('driver', 'Driver'), self::col('vehicle', 'Vehicle'), self::col('starts_on', 'Started', 'date'),
+                self::col('total', 'Contract total', 'money'), self::col('deposit', 'Purchase deposit', 'money'), self::col('paid', 'Paid', 'money'),
+                self::col('remaining', 'Remaining', 'money'), self::col('arrears', 'Arrears', 'money'), self::col('expected', 'Expected payoff', 'date'),
+                self::col('status', 'Status'),
+            ],
+            'rows' => $rows,
+            'totals' => ['total' => $sum('total'), 'deposit' => $sum('deposit'), 'paid' => $sum('paid'), 'remaining' => $sum('remaining'), 'arrears' => $sum('arrears')],
         ];
     }
 

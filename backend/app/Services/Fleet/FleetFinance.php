@@ -93,6 +93,14 @@ class FleetFinance
             ->mapWithKeys(fn ($r) => [($r->vehicle_id ?? '') => round((float) $r->total, 2)])->all();
     }
 
+    /** Rent-to-own: what is still to be paid on active contracts (SRS FR-17 "remaining contract balances"). */
+    public static function remainingToOwn(): float
+    {
+        $agreements = RentalAgreement::with('terms')->where('kind', 'rent_to_own')->where('status', 'active')->get();
+
+        return round(array_sum(array_map(fn ($l) => $l['totals']['remaining'] ?? 0, RentLedger::forMany($agreements))), 2);
+    }
+
     /** @return array<int, float> vehicle id => current arrears of the agreements it is the current vehicle of */
     public static function arrearsByVehicle(): array
     {

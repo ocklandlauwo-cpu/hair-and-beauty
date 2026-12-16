@@ -23,6 +23,10 @@ class CorrectAgreementRequest extends FormRequest
             'terms.*.frequency' => ['sometimes', 'string', 'in:daily,weekly'],
             'terms.*.due_weekday' => ['nullable', 'integer', 'between:1,7'],
             'terms.*.grace_days' => ['sometimes', 'integer', 'between:0,30'],
+            // Rent-to-own only (checked in the service).
+            'contract_total' => ['sometimes', 'numeric', 'gt:0', 'max:9999999999999999', 'decimal:0,2'],
+            'purchase_deposit' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999999', 'decimal:0,2'],
+            'cash_value' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999999999', 'decimal:0,2'],
         ];
     }
 }

@@ -5,17 +5,20 @@ namespace App\Http\Controllers\Api\V1\Rent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Rent\ChangeRentRequest;
 use App\Http\Requests\Api\V1\Rent\CorrectAgreementRequest;
+use App\Http\Requests\Api\V1\Rent\RentTermsRules;
 use App\Http\Requests\Api\V1\Rent\StoreRentalAgreementRequest;
 use App\Models\RentalAgreement;
 use App\Models\RentalTerm;
 use App\Models\RentalVehicleChange;
 use App\Models\RentPayment;
 use App\Models\RentSuspension;
+use App\Models\User;
 use App\Models\VehicleAssignment;
 use App\Services\Fleet\VehicleStatusService;
 use App\Services\Rent\RentalAgreements;
 use App\Services\Rent\RentLedger;
 use App\Services\Rent\RentOverview;
+use App\Services\Rent\RentOwnershipTransfer;
 use App\Services\Rent\RentVehicleReplacement;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -37,6 +40,10 @@ class RentalAgreementController extends Controller
             'status' => $a->status,
             'deposit_amount' => (float) $a->deposit_amount,
             'notes' => $a->notes,
+            'kind' => $a->kind,
+            'contract_total' => $a->contract_total === null ? null : (float) $a->contract_total,
+            'purchase_deposit' => (float) $a->purchase_deposit,
+            'cash_value' => $a->cash_value === null ? null : (float) $a->cash_value,
             'terms' => $a->terms->map(fn ($t) => [
                 'id' => $t->id,
                 'effective_from' => $t->effective_from->toDateString(),
@@ -58,7 +65,7 @@ class RentalAgreementController extends Controller
             return response()->json(['message' => $errors['vehicle_assignment_id'][0], 'errors' => $errors], 422);
         }
 
-        $agreement = $service->create($assignment, $v, $v['starts_on'], (float) ($v['deposit_amount'] ?? 0), $v['notes'] ?? null, $request->user());
+        $agreement = $service->create($assignment, $v, $v['starts_on'], (float) ($v['deposit_amount'] ?? 0), $v['notes'] ?? null, $request->user(), RentTermsRules::contract($v));
 
         return response()->json(['data' => self::row($agreement)], 201);
     }
@@ -85,6 +92,12 @@ class RentalAgreementController extends Controller
         return response()->json(['data' => RentOverview::row($a, $ledger, $today, RentOverview::pending([$a->id])[$a->id] ?? null) + [
             'deposit_amount' => (float) $a->deposit_amount,
             'notes' => $a->notes,
+            'transfer' => $a->status === 'completed' ? [
+                'transferred_on' => $a->transferred_on?->toDateString(),
+                'reference' => $a->transfer_reference,
+                'notes' => $a->transfer_notes,
+                'by' => $a->transferred_by ? ['id' => $a->transferred_by, 'name' => User::whereKey($a->transferred_by)->value('name')] : null,
+            ] : null,
             'assignment' => $a->assignment ? [
                 'id' => $a->assignment->id,
                 'starts_on' => $a->assignment->starts_on->toDateString(),
@@ -168,6 +181,19 @@ class RentalAgreementController extends Controller
         return response()->json(['data' => self::row($service->deleteTerm($a, $t))]);
     }
 
+    /** Rent-to-own: hand the fully paid vehicle to the driver (needs rent.manage and fleet.manage). */
+    public function transfer(Request $request, RentOwnershipTransfer $service, int $agreement): JsonResponse
+    {
+        $v = $request->validate([
+            'transferred_on' => ['required', 'date_format:Y-m-d'],
+            'reference' => ['required', 'string', 'max:200'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ], ['reference.required' => 'Give the reference of the transfer document or receipt.']);
+        $a = $service->transfer($agreement, $v['transferred_on'], trim($v['reference']), $v['notes'] ?? null, $request->user());
+
+        return response()->json(['data' => self::row($a->fresh())]);
+    }
+
     /** V4: move the driver to another vehicle under this agreement (needs rent.manage and assignments.manage). */
     public function replaceVehicle(Request $request, RentVehicleReplacement $service, int $agreement): JsonResponse
     {
@@ -184,7 +210,8 @@ class RentalAgreementController extends Controller
     public function correct(CorrectAgreementRequest $request, RentalAgreements $service, int $agreement): JsonResponse
     {
         $v = $request->validated();
-        $a = $service->correct($this->find($agreement), $v['reason'], $v['starts_on'] ?? null, $v['terms'] ?? [], $request->user());
+        $contract = array_intersect_key($v, array_flip(['contract_total', 'purchase_deposit', 'cash_value']));
+        $a = $service->correct($this->find($agreement), $v['reason'], $v['starts_on'] ?? null, $v['terms'] ?? [], $request->user(), $contract);
 
         return response()->json(['data' => self::row($a)]);
     }

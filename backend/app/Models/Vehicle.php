@@ -12,7 +12,8 @@ class Vehicle extends Model
 {
     use BelongsToBusiness;
 
-    public const STATUSES = ['available', 'assigned', 'maintenance', 'accident', 'stolen', 'disposed'];
+    /** `transferred` = sold to its driver under rent-to-own: never counted, assigned or changed again. */
+    public const STATUSES = ['available', 'assigned', 'maintenance', 'accident', 'stolen', 'disposed', 'transferred'];
 
     /** Statuses that count against the plan's vehicle limit. */
     public const COUNTED = ['available', 'assigned', 'maintenance', 'accident'];

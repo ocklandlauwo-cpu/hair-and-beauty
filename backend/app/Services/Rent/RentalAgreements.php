@@ -24,11 +24,12 @@ class RentalAgreements
 
     /**
      * @param  array{frequency: string, amount: numeric, due_weekday?: ?int, grace_days?: ?int}  $terms
+     * @param  array{kind?: string, contract_total?: numeric, purchase_deposit?: numeric, cash_value?: ?numeric}  $contract  rent-to-own amounts (RentTermsRules::contract)
      */
-    public function create(VehicleAssignment $a, array $terms, string $startsOn, float $deposit, ?string $notes, User $by): RentalAgreement
+    public function create(VehicleAssignment $a, array $terms, string $startsOn, float $deposit, ?string $notes, User $by, array $contract = []): RentalAgreement
     {
         try {
-            return DB::transaction(function () use ($a, $terms, $startsOn, $deposit, $notes, $by) {
+            return DB::transaction(function () use ($a, $terms, $startsOn, $deposit, $notes, $by, $contract) {
                 /** @var VehicleAssignment|null $locked */
                 $locked = VehicleAssignment::whereKey($a->id)->lockForUpdate()->first();
                 if ($locked === null || $locked->ends_on !== null) {
@@ -48,7 +49,7 @@ class RentalAgreements
                     'vehicle_assignment_id' => $locked->id, 'vehicle_id' => $locked->vehicle_id, 'driver_id' => $locked->driver_id,
                     'starts_on' => $startsOn, 'status' => 'active', 'deposit_amount' => $deposit,
                     'notes' => $notes, 'created_by' => $by->id,
-                ]);
+                ] + ($contract === [] ? ['kind' => 'rent'] : $contract));
                 $agreement->terms()->create([
                     'effective_from' => $startsOn, 'frequency' => $terms['frequency'], 'amount' => $terms['amount'],
                     'due_weekday' => $terms['frequency'] === 'weekly' ? ($terms['due_weekday'] ?? null) : null,
@@ -134,10 +135,13 @@ class RentalAgreements
      *
      * @param  list<array{id: int, amount?: numeric, frequency?: string, due_weekday?: ?int, grace_days?: int}>  $terms
      */
-    public function correct(RentalAgreement $a, string $reason, ?string $startsOn, array $terms, User $by): RentalAgreement
+    public function correct(RentalAgreement $a, string $reason, ?string $startsOn, array $terms, User $by, array $contract = []): RentalAgreement
     {
-        return DB::transaction(function () use ($a, $reason, $startsOn, $terms, $by) {
+        return DB::transaction(function () use ($a, $reason, $startsOn, $terms, $by, $contract) {
             $locked = RentalAgreement::whereKey($a->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status === 'completed') {
+                throw ValidationException::withMessages(['correction' => 'A completed (transferred) agreement cannot be corrected.']);
+            }
             $existing = $locked->terms()->get();
             $byId = $existing->keyBy('id');
             $changes = []; // [term id|null, field, old, new]
@@ -201,8 +205,31 @@ class RentalAgreements
                 }
             }
 
+            // Rent-to-own contract amounts: audited like the terms; the deposit stays below the total.
+            $contractUpdates = [];
+            if ($contract !== []) {
+                if ($locked->kind !== 'rent_to_own') {
+                    throw ValidationException::withMessages(['contract_total' => 'Only a rent-to-own agreement has contract amounts.']);
+                }
+                $money = fn ($v) => $v === null ? null : number_format((float) $v, 2, '.', '');
+                foreach (['contract_total', 'purchase_deposit', 'cash_value'] as $field) {
+                    if (array_key_exists($field, $contract) && $money($contract[$field]) !== $money($locked->{$field})) {
+                        $changes[] = [null, $field, $money($locked->{$field}), $money($contract[$field])];
+                        $contractUpdates[$field] = $contract[$field];
+                    }
+                }
+                $total = (float) ($contractUpdates['contract_total'] ?? $locked->contract_total);
+                $deposit = (float) ($contractUpdates['purchase_deposit'] ?? $locked->purchase_deposit);
+                if ($deposit >= $total) {
+                    throw ValidationException::withMessages(['purchase_deposit' => 'The purchase deposit must be less than the contract total.']);
+                }
+            }
+
             if ($changes === []) {
                 throw ValidationException::withMessages(['correction' => self::NOTHING_TO_CORRECT]);
+            }
+            if ($contractUpdates !== []) {
+                $locked->update($contractUpdates);
             }
 
             if ($startsOn !== null && $startsOn !== $oldStart) {

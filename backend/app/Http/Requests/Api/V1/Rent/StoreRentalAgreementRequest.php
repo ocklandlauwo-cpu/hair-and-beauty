@@ -13,7 +13,7 @@ class StoreRentalAgreementRequest extends FormRequest
 
     public function rules(): array
     {
-        return RentTermsRules::rules() + [
+        return RentTermsRules::rules() + RentTermsRules::contractRules() + [
             'vehicle_assignment_id' => ['required', 'integer'],
             'starts_on' => ['required', 'date_format:Y-m-d'],
             'deposit_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999', 'decimal:0,2'],

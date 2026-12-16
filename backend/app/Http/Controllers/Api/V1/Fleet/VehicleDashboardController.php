@@ -75,6 +75,7 @@ class VehicleDashboardController extends Controller
                 'collected' => $collected,
                 'arrears' => round(array_sum(FleetFinance::arrearsByVehicle()), 2),
                 'pending_amount' => round((float) RentPayment::where('status', 'pending')->whereNull('voided_at')->sum('amount'), 2),
+                'remaining_to_own' => FleetFinance::remainingToOwn(),
             ] : null,
             'spending' => $fleet ? ['expenses' => $expenses] : null,
             'surplus' => $rent && $fleet ? round($collected - $expenses, 2) : null,

@@ -53,22 +53,27 @@ class RentLedger
 
         $result = [];
         foreach ($agreements as $a) {
+            $termRows = ($terms[$a->id] ?? collect())->map(fn (RentalTerm $t) => [
+                'id' => $t->id,
+                'effective_from' => $t->effective_from->toDateString(),
+                'frequency' => $t->frequency,
+                'amount_cents' => self::cents($t->amount),
+                'due_weekday' => $t->due_weekday,
+                'grace_days' => $t->grace_days,
+            ])->values()->all();
+            $cap = $a->kind === 'rent_to_own'
+                ? self::cents($a->contract_total) - self::cents($a->purchase_deposit ?? '0')
+                : null;
             $schedule = RentSchedule::build(
-                ($terms[$a->id] ?? collect())->map(fn (RentalTerm $t) => [
-                    'id' => $t->id,
-                    'effective_from' => $t->effective_from->toDateString(),
-                    'frequency' => $t->frequency,
-                    'amount_cents' => self::cents($t->amount),
-                    'due_weekday' => $t->due_weekday,
-                    'grace_days' => $t->grace_days,
-                ])->values()->all(),
+                $termRows,
                 $a->starts_on->toDateString(),
                 $a->ends_on?->toDateString(),
                 self::pausedFor($segments[$a->id], $vehiclePaused, $suspended[$a->id] ?? []),
                 self::cents($paid[$a->id] ?? '0'),
                 $today,
+                $cap,
             );
-            $result[$a->id] = self::toShillings($schedule);
+            $result[$a->id] = self::toShillings($schedule, $a, $termRows);
         }
 
         return $result;
@@ -150,7 +155,12 @@ class RentLedger
         return (new \DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d');
     }
 
-    private static function toShillings(array $schedule): array
+    /**
+     * Money in shillings. Rent-to-own agreements also get contract_total, remaining, overpaid, paid_off and
+     * expected_payoff_on: the due date on which scheduled instalments reach the total at the latest term's
+     * amount (no future pauses assumed); null when paid off, or for plain rent.
+     */
+    private static function toShillings(array $schedule, ?RentalAgreement $a = null, array $termRows = []): array
     {
         $periods = array_map(fn (array $p) => [
             'term_id' => $p['term_id'], 'start' => $p['start'], 'end' => $p['end'], 'due_on' => $p['due_on'],
@@ -167,7 +177,35 @@ class RentLedger
             'credit' => $t['credit_cents'] / 100.0,
             'days_overdue' => $t['days_overdue'],
             'oldest_unpaid_due_on' => $t['oldest_unpaid_due_on'],
-        ]];
+        ] + (isset($t['cap_cents']) ? self::contractTotals($t, $a, $termRows) : [])];
+    }
+
+    private static function contractTotals(array $t, ?RentalAgreement $a, array $termRows): array
+    {
+        $paidOff = $t['remaining_cents'] === 0;
+        $expected = null;
+        if (! $paidOff && $a !== null && $a->status === 'active') {
+            if ($t['cap_reached']) {
+                // Every instalment is already scheduled: the last one's due date.
+                $expected = $t['last_period_end'];
+            } elseif ($termRows !== []) {
+                $term = $termRows[count($termRows) - 1];
+                $length = $term['frequency'] === 'weekly' ? 7 : 1;
+                $left = $t['cap_cents'] - $t['scheduled_cents'];
+                $periods = (int) ceil($left / max(1, $term['amount_cents']));
+                $base = $t['last_period_end'] ?? (new \DateTimeImmutable($a->starts_on->toDateString()))->modify('-1 day')->format('Y-m-d');
+                $expected = (new \DateTimeImmutable($base))->modify('+'.($periods * $length).' days')->format('Y-m-d');
+            }
+        }
+
+        return [
+            'contract_total' => $a ? (float) $a->contract_total : $t['cap_cents'] / 100.0,
+            'purchase_deposit' => $a ? (float) $a->purchase_deposit : 0.0,
+            'remaining' => $t['remaining_cents'] / 100.0,
+            'overpaid' => $t['overpaid_cents'] / 100.0,
+            'paid_off' => $paidOff,
+            'expected_payoff_on' => $expected,
+        ];
     }
 
     /** "70000.00" (numeric(18,2) as text) to integer cents without float error. */

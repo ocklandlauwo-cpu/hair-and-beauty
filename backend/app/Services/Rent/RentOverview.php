@@ -35,7 +35,7 @@ class RentOverview
         $status = $filters['status'] ?? 'all';
 
         $agreements = RentalAgreement::with(['driver:id,full_name,phone', 'vehicle:id,plate_number', 'terms'])
-            ->when(in_array($status, ['active', 'ended'], true), fn ($q) => $q->where('status', $status))
+            ->when(in_array($status, ['active', 'ended', 'completed'], true), fn ($q) => $q->where('status', $status))
             ->when($filters['driver_id'] ?? null, fn ($q, $v) => $q->where('driver_id', (int) $v))
             ->when($filters['vehicle_id'] ?? null, fn ($q, $v) => $q->where('vehicle_id', (int) $v))
             ->when($search !== '', fn ($q) => $this->search($q, $search))
@@ -119,6 +119,14 @@ class RentOverview
             'days_overdue' => $t['days_overdue'],
             'pending' => $pending['amount'] ?? 0.0,
             'pending_count' => $pending['count'] ?? 0,
+            'kind' => $a->kind,
+            // Rent-to-own only (null for rent): from the ledger, capped at the contract total.
+            'contract' => $a->kind === 'rent_to_own' ? [
+                'total' => $t['contract_total'], 'purchase_deposit' => $t['purchase_deposit'],
+                'cash_value' => $a->cash_value === null ? null : (float) $a->cash_value,
+                'remaining' => $t['remaining'], 'overpaid' => $t['overpaid'], 'paid_off' => $t['paid_off'],
+                'expected_payoff_on' => $t['expected_payoff_on'],
+            ] : null,
         ];
     }
 

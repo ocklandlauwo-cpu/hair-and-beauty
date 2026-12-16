@@ -189,7 +189,7 @@ class DriverPortalController extends Controller
         $d = self::driver($request);
         $today = self::today();
         $agreements = RentalAgreement::with(['vehicle:id,plate_number', 'terms'])->where('driver_id', $d->id)
-            ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")->orderByDesc('starts_on')->get();
+            ->orderByRaw("CASE status WHEN 'active' THEN 0 WHEN 'completed' THEN 1 ELSE 2 END")->orderByDesc('starts_on')->get();
         $ledgers = RentLedger::forMany($agreements, $today);
         $pending = RentOverview::pending($agreements->pluck('id')->all());
 
@@ -213,6 +213,11 @@ class DriverPortalController extends Controller
                 'totals' => $l['totals'],
                 'next_due' => $nextDue,
                 'pending' => $pending[$a->id] ?? ['amount' => 0.0, 'count' => 0],
+                'kind' => $a->kind,
+                'contract' => $a->kind === 'rent_to_own' ? [
+                    'total' => $l['totals']['contract_total'], 'remaining' => $l['totals']['remaining'],
+                    'paid_off' => $l['totals']['paid_off'], 'expected_payoff_on' => $l['totals']['expected_payoff_on'],
+                ] : null,
             ];
         })->all()]);
     }
