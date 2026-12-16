@@ -83,6 +83,8 @@ class PurchaseCorrection
 
             if (bccomp($delta, '0', 3) > 0) {
                 $this->writeMovement($purchase, $line->product_id, $store->id, $delta, $line->batch_id, $line->unit_cost, $reason, $user);
+                // The audit says where the extra stock went (the store), as a removal says where it came from.
+                $record = ['store' => ['location_id' => $store->id, 'quantity' => $delta], 'shops' => [], 'added' => true];
             }
 
             $this->audit($purchase, $line->id, 'edit_line', $old, ['quantity' => $line->quantity, 'unit_cost' => $line->unit_cost], $record, $reason, $user);
@@ -92,7 +94,7 @@ class PurchaseCorrection
         });
     }
 
-    /** @param array{product_id:int, quantity:string|int|float, unit_cost:string|int|float, batch_number?:?string, expiry_date?:?string} $data */
+    /** @param array{product_id:int, quantity:string|int|float, unit_cost:string|int|float, batch_id?:?int, batch_number?:?string, expiry_date?:?string} $data */
     public function addLine(Purchase $purchase, array $data, string $reason, User $user): PurchaseItem
     {
         return DB::transaction(function () use ($purchase, $data, $reason, $user) {
@@ -103,9 +105,10 @@ class PurchaseCorrection
                 throw ValidationException::withMessages(['product_id' => 'This product is inactive. Activate it before adding it to a purchase.']);
             }
 
-            // As PurchaseController@store: a batch is created when an expiry date or batch number is given.
-            $batchId = null;
-            if (! empty($data['expiry_date']) || ! empty($data['batch_number'])) {
+            // An existing batch of the product (validated by the request), else as PurchaseController@store:
+            // a batch is created when an expiry date or batch number is given.
+            $batchId = isset($data['batch_id']) ? (int) $data['batch_id'] : null;
+            if ($batchId === null && (! empty($data['expiry_date']) || ! empty($data['batch_number']))) {
                 $batchId = Batch::create([
                     'product_id' => $productId,
                     'batch_number' => $data['batch_number'] ?? null,

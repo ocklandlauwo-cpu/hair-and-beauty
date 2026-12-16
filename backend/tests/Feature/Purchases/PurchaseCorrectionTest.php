@@ -583,3 +583,33 @@ test('an inactive product cannot be added to a purchase by a correction', functi
     $this->postJson("/api/v1/purchases/{$p}/items", ['product_id' => $f['prod2'], 'quantity' => 2, 'unit_cost' => 55, 'reason' => 'Missed a line'])
         ->assertStatus(422)->assertJsonPath('errors.product_id.0', 'This product is inactive. Activate it before adding it to a purchase.');
 });
+
+test('a quantity increase is audited with where the extra stock went', function () {
+    $f = pcFixtures();
+    $p = pcPurchase($f, [[$f['prod'], 10, 50]]);
+    $item = pcItem($p);
+    Sanctum::actingAs($f['admin']);
+
+    $this->patchJson("/api/v1/purchases/{$p}/items/{$item->id}", ['quantity' => 13, 'reason' => 'Delivery note says 13'])->assertOk();
+
+    $audit = json_decode(DB::table('purchase_adjustments')->where('purchase_id', $p)->latest('id')->value('allocations'), true);
+    expect($audit['store'])->toEqual(['location_id' => $f['store'], 'quantity' => '3.000'])
+        ->and($audit['shops'])->toBe([])
+        ->and($audit['added'])->toBeTrue();
+});
+
+test('a correction can add a line to an existing batch of the product, and only of that product', function () {
+    $f = pcFixtures();
+    $p = pcPurchase($f, [[$f['prod'], 5, 40]]);
+    $batch = DB::table('batches')->insertGetId(['product_id' => $f['prod'], 'batch_number' => 'OLD-1', 'expiry_date' => '2027-01-31', 'created_at' => now(), 'updated_at' => now()]);
+    $otherBatch = DB::table('batches')->insertGetId(['product_id' => $f['prod2'], 'batch_number' => 'X-9', 'created_at' => now(), 'updated_at' => now()]);
+    Sanctum::actingAs($f['admin']);
+
+    $this->postJson("/api/v1/purchases/{$p}/items", ['product_id' => $f['prod'], 'quantity' => 2, 'unit_cost' => 40, 'batch_id' => $otherBatch, 'reason' => 'Missed'])
+        ->assertStatus(422)->assertJsonPath('errors.batch_id.0', 'The batch does not belong to this product.');
+
+    $id = $this->postJson("/api/v1/purchases/{$p}/items", ['product_id' => $f['prod'], 'quantity' => 2, 'unit_cost' => 40, 'batch_id' => $batch, 'reason' => 'Missed'])
+        ->assertCreated()->json('data.id');
+    expect((int) DB::table('purchase_items')->where('id', $id)->value('batch_id'))->toBe($batch)
+        ->and(DB::table('batches')->where('product_id', $f['prod'])->count())->toBe(1);
+});
