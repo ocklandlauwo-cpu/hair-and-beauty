@@ -40,6 +40,7 @@ import GraphicalViewPage from '@/pages/GraphicalViewPage'
 import SlowProductsPage from '@/pages/ai-reports/SlowProductsPage'
 import TopClientsPage from '@/pages/ai-reports/TopClientsPage'
 import FastestProductsPage from '@/pages/ai-reports/FastestProductsPage'
+import ProductSaleRatePage from '@/pages/ProductSaleRatePage'
 import SaloonCenterPage from '@/pages/SaloonCenterPage'
 import ProvidersPage from '@/pages/ProvidersPage'
 import SaloonServicesPage from '@/pages/SaloonServicesPage'
@@ -227,6 +228,7 @@ export const appRoutes: RouteObject[] = [
                 element: <EntitlementRoute feature="branch_comparison" />,
                 children: [{ path: 'graphical-view', element: <GraphicalViewPage /> }],
               },
+              { path: 'reports/product-sale-rate', element: <ProductSaleRatePage /> },
               {
                 element: <EntitlementRoute feature="ai_reports" />,
                 children: [

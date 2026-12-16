@@ -98,6 +98,7 @@ function matrixExpected(): array
         'GET reconciliations' => ['allowed', 'allowed', 'allowed'],
         'GET reports/monthly' => ['allowed', 'allowed', 'refused'],
         'GET reports/pnl' => ['allowed', 'allowed', 'allowed'],
+        'GET reports/product-sale-rate' => ['allowed', 'refused', 'refused'],
         'GET reports/sales' => ['allowed', 'refused', 'refused'],
         'GET reports/weekly' => ['allowed', 'allowed', 'refused'],
         'GET roles' => ['allowed', 'refused', 'refused'],

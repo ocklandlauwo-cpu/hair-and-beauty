@@ -4,7 +4,7 @@ import {
   LayoutDashboard, Package, Boxes, Truck, ShoppingCart, CreditCard, FileText,
   Users, TrendingUp, Clock, Receipt, UserRound, Tag, BarChart2,
   BrainCircuit, TrendingDown, ChevronDown, Trophy, Zap, Settings, RefreshCw,
-  FileBarChart, MessageSquare, Scissors, Landmark, BadgeCheck, Lock, SlidersHorizontal, ShieldCheck,
+  FileBarChart, MessageSquare, Scissors, Landmark, Percent, BadgeCheck, Lock, SlidersHorizontal, ShieldCheck,
   Car, IdCard, Link2, Wallet, TriangleAlert, BellRing,
   type LucideIcon,
 } from 'lucide-react'
@@ -109,6 +109,7 @@ const allEntries: TopLevelEntry[] = [
       { kind: 'link', to: '/graphical-view', label: 'Graphical View', icon: BarChart2, feature: 'branch_comparison', perm: 'reports.insights' },
       { kind: 'link', to: '/reports/pnl',    label: 'P&L Report',     icon: TrendingUp, perm: 'reports.pnl' },
       { kind: 'link', to: '/reports/sales',  label: 'Sales Report',   icon: Landmark, perm: 'reports.sales' },
+      { kind: 'link', to: '/reports/product-sale-rate', label: 'Product Sale Rate', icon: Percent, perm: 'reports.insights' },
       {
         kind: 'group',
         label: 'AI - Report',

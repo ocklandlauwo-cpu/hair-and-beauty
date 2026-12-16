@@ -38,6 +38,7 @@ use App\Http\Controllers\Api\V1\DriverPortalController;
 use App\Http\Controllers\Api\V1\ExpenseController;
 use App\Http\Controllers\Api\V1\IncrementAskedProductController;
 use App\Http\Controllers\Api\V1\FastestProductsController;
+use App\Http\Controllers\Api\V1\ProductSaleRateController;
 use App\Http\Controllers\Api\V1\BusinessSettingsController;
 use App\Http\Controllers\Api\V1\BusinessSubscriptionController;
 use App\Http\Controllers\Api\V1\LocationController;
@@ -255,6 +256,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             // Reports (sales records stay on every plan; PDF downloads need excel_pdf_reports)
             Route::get('/reports/pnl', [PnlController::class, 'index'])->name('reports.pnl');
             Route::get('/reports/sales', [BankController::class, 'salesReport'])->name('reports.sales');
+            Route::get('/reports/product-sale-rate', ProductSaleRateController::class)->name('reports.product-sale-rate');
             Route::get('/reports/weekly', [ReportController::class, 'weekly'])->middleware('feature:excel_pdf_reports')->name('reports.weekly');
 
             // Bank
