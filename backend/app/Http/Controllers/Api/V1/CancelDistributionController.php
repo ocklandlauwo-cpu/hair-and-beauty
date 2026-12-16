@@ -8,6 +8,7 @@ use App\Models\StockMovement;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Support\StockLock;
 
 class CancelDistributionController extends Controller
 {
@@ -16,6 +17,7 @@ class CancelDistributionController extends Controller
         $this->authorize('cancel', $distribution);
 
         DB::transaction(function () use ($distribution, $request) {
+            StockLock::shared($distribution->items->pluck('product_id'));
             // Restore store stock by reversing each distribution_out movement
             foreach ($distribution->items as $item) {
                 StockMovement::create([

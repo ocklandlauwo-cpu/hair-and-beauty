@@ -8,6 +8,7 @@ use App\Models\Sale;
 use App\Models\StockMovement;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use App\Support\StockLock;
 
 class RevertSaleController extends Controller
 {
@@ -18,6 +19,7 @@ class RevertSaleController extends Controller
         $user = $request->user();
 
         DB::transaction(function () use ($sale, $user, $request) {
+            StockLock::shared($sale->items()->pluck('product_id'));
             $sale->update([
                 'is_reverted' => true,
                 'reverted_by' => $user->id,

@@ -12,6 +12,7 @@ use App\Models\PurchaseItem;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Rules\Quantity;
+use App\Support\StockLock;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -237,12 +238,7 @@ class PurchaseCorrection
     /** @param array<int|string> $productIds */
     private function lockProducts(array $productIds): void
     {
-        $ids = array_values(array_unique(array_map('intval', $productIds)));
-        sort($ids);
-
-        foreach ($ids as $id) {
-            DB::select("SELECT pg_advisory_xact_lock(hashtext('purchase_correction'), ?::int)", [$id]);
-        }
+        StockLock::exclusive($productIds);
     }
 
     private function lockLine(Purchase $purchase, int $itemId): PurchaseItem

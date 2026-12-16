@@ -13,6 +13,7 @@ use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Support\StockLock;
 
 class DistributionController extends Controller
 {
@@ -205,6 +206,8 @@ class DistributionController extends Controller
         }
 
         $distribution = DB::transaction(function () use ($validated, $user, $fromLocationId) {
+            StockLock::shared(array_column($validated['items'], 'product_id'));
+
             $distribution = Distribution::create([
                 'from_location_id' => $fromLocationId,
                 'to_location_id' => $validated['to_location_id'],

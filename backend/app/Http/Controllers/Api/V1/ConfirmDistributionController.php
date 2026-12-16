@@ -9,6 +9,7 @@ use App\Models\StockMovement;
 use App\Rules\Quantity;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use App\Support\StockLock;
 
 class ConfirmDistributionController extends Controller
 {
@@ -20,6 +21,7 @@ class ConfirmDistributionController extends Controller
         $itemsData = collect($request->validated()['items'])->keyBy('distribution_item_id');
 
         DB::transaction(function () use ($distribution, $itemsData, $user) {
+            StockLock::shared($distribution->items->pluck('product_id'));
             foreach ($distribution->items as $distItem) {
                 $received = Quantity::normalize($itemsData->get($distItem->id)['quantity_received'] ?? $distItem->quantity_sent);
 

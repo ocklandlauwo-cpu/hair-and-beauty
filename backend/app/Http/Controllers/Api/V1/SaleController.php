@@ -17,6 +17,7 @@ use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Support\StockLock;
 
 class SaleController extends Controller
 {
@@ -164,6 +165,8 @@ class SaleController extends Controller
             return Permissions::deniedResponse($missing);
         }
         $sale = DB::transaction(function () use ($validated, $user, $wholesale) {
+            StockLock::shared(array_column($validated['items'], 'product_id'));
+
             // Admin can target any location; sellers are bound to their own location.
             $locationId = ($user->role === 'admin' && ! empty($validated['location_id']))
                 ? $validated['location_id']

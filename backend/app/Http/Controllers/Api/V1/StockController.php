@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use App\Support\StockLock;
 
 class StockController extends Controller
 {
@@ -146,28 +147,34 @@ class StockController extends Controller
             'notes'        => ['nullable', 'string', 'max:255'],
         ]);
 
-        $current = Quantity::normalize(DB::table('v_current_stock')
-            ->where('product_id', $data['product_id'])
-            ->where('location_id', $data['location_id'])
-            ->value('current_stock') ?? '0');
-        $new = Quantity::normalize($data['new_quantity']);
-        $delta = bcsub($new, $current, 3);
+        // Read-then-write like a purchase correction: hold the product's exclusive stock lock, so a
+        // sale or distribution cannot change the stock between the read and the adjustment.
+        return DB::transaction(function () use ($data, $request) {
+            StockLock::exclusive([$data['product_id']]);
 
-        if (bccomp($delta, '0', 3) === 0) {
-            return response()->json(['message' => 'No change — quantity is already ' . Quantity::display($current)]);
-        }
+            $current = Quantity::normalize(DB::table('v_current_stock')
+                ->where('product_id', $data['product_id'])
+                ->where('location_id', $data['location_id'])
+                ->value('current_stock') ?? '0');
+            $new = Quantity::normalize($data['new_quantity']);
+            $delta = bcsub($new, $current, 3);
 
-        StockMovement::create([
-            'product_id'    => $data['product_id'],
-            'location_id'   => $data['location_id'],
-            'movement_type' => 'adjustment',
-            'quantity'      => $delta,
-            'reference_type' => 'adjustment',
-            'reference_id'   => $request->user()->id,
-            'performed_by'  => $request->user()->id,
-            'notes'         => $data['notes'] ?? null,
-        ]);
+            if (bccomp($delta, '0', 3) === 0) {
+                return response()->json(['message' => 'No change — quantity is already ' . Quantity::display($current)]);
+            }
 
-        return response()->json(['message' => 'Stock adjusted', 'new_quantity' => $new]);
+            StockMovement::create([
+                'product_id'    => $data['product_id'],
+                'location_id'   => $data['location_id'],
+                'movement_type' => 'adjustment',
+                'quantity'      => $delta,
+                'reference_type' => 'adjustment',
+                'reference_id'   => $request->user()->id,
+                'performed_by'  => $request->user()->id,
+                'notes'         => $data['notes'] ?? null,
+            ]);
+
+            return response()->json(['message' => 'Stock adjusted', 'new_quantity' => $new]);
+        });
     }
 }
