@@ -183,7 +183,7 @@ class DistributionController extends Controller
         $validated = $request->validated();
 
         $fromLocationId = $validated['from_location_id']
-            ?? Location::where('type', 'store')->firstOrFail()->id;
+            ?? Location::where('type', 'store')->orderByDesc('is_active')->orderBy('id')->firstOrFail()->id; // an active store first
 
         // Store → shop works on every plan; a shop source (shop-to-shop) needs branch_transfers.
         if (isset($validated['from_location_id'])

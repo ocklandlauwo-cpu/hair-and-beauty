@@ -77,3 +77,14 @@ it('authenticated user can list locations', function () {
     Sanctum::actingAs(User::factory()->seller()->create());
     $this->getJson('/api/v1/locations')->assertOk()->assertJsonStructure(['data']);
 });
+
+it('refuses a purchase into a switched-off store', function () {
+    $f = purchasingFixtures();
+    DB::table('locations')->where('id', $f['storeId'])->update(['is_active' => false]);
+    Sanctum::actingAs(User::factory()->admin()->create());
+
+    $this->postJson('/api/v1/purchases', [
+        'purchase_date' => today()->toDateString(), 'supplier_name' => 'ABC', 'location_id' => $f['storeId'],
+        'items' => [['product_id' => $f['prodId'], 'quantity' => 2, 'unit_cost' => 800]],
+    ])->assertStatus(422)->assertJsonPath('errors.location_id.0', "The location must be one of this business's active stores or shops.");
+});

@@ -100,15 +100,16 @@ class StorePurchaseRequest extends FormRequest
             }
             // The default is the store; refused before the lookup, which a seller's RLS would hide.
             $this->denyUnless($user->hasPermission('purchases.record'));
-            $location = Location::where('type', 'store')->orderBy('id')->first()
-                ?? throw ValidationException::withMessages(['location_id' => 'This business has no store; choose a shop to receive this purchase into.']);
+            // The first ACTIVE store (a switched-off store receives nothing).
+            $location = Location::where('type', 'store')->where('is_active', true)->orderBy('id')->first()
+                ?? throw ValidationException::withMessages(['location_id' => 'This business has no active store; choose a shop to receive this purchase into.']);
         } else {
             // Checked before the lookup: a seller can only see their own location under RLS.
             $this->denyUnless($user->role !== 'seller' || (int) $id === (int) $user->location_id);
 
             $location = Location::whereKey((int) $id)->first();
-            if ($location === null || ($location->type === 'shop' && ! $location->is_active) || ! in_array($location->type, ['store', 'shop'], true)) {
-                throw ValidationException::withMessages(['location_id' => 'The location must be this business\'s store or one of its active shops.']);
+            if ($location === null || ! $location->is_active || ! in_array($location->type, ['store', 'shop'], true)) {
+                throw ValidationException::withMessages(['location_id' => 'The location must be one of this business\'s active stores or shops.']);
             }
         }
 
@@ -145,10 +146,10 @@ class StorePurchaseRequest extends FormRequest
         return $this->storeLocation() !== null ? $location : null;
     }
 
-    /** The business's store (the lowest id, as receivingLocation() chooses it), if it has one. */
+    /** The business's active store (the lowest id, as receivingLocation() chooses it), if it has one. */
     public function storeLocation(): ?Location
     {
-        return Location::where('type', 'store')->orderBy('id')->first();
+        return Location::where('type', 'store')->where('is_active', true)->orderBy('id')->first();
     }
 
     private function denyUnless(bool $allowed): void
