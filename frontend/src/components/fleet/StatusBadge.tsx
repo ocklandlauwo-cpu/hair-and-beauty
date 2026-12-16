@@ -8,6 +8,7 @@ export const VEHICLE_STATUS: Record<VehicleStatus, { label: string; variant: 'su
   accident: { label: 'Accident', variant: 'danger' },
   stolen: { label: 'Stolen', variant: 'danger' },
   disposed: { label: 'Disposed', variant: 'default' },
+  transferred: { label: 'Transferred', variant: 'info' },
 }
 
 export const VEHICLE_STATUSES = Object.keys(VEHICLE_STATUS) as VehicleStatus[]

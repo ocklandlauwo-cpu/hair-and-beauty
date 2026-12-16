@@ -6,7 +6,7 @@ import { VEHICLE_STATUS, VEHICLE_STATUSES } from '@/components/fleet/StatusBadge
 import { Field, Modal, apiErrorMessage, inputClass, primaryButton, secondaryButton } from '@/components/platform/platformUi'
 
 /** `assigned` is set only by assignments, so it is never offered here. */
-const OFFERED = VEHICLE_STATUSES.filter(s => s !== 'assigned')
+const OFFERED = VEHICLE_STATUSES.filter(s => s !== 'assigned' && s !== 'transferred')
 
 export default function VehicleStatusDialog({ vehicleId, current, onClose }: { vehicleId: number; current: VehicleStatus; onClose: () => void }) {
   const qc = useQueryClient()

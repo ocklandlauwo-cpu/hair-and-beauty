@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Field, Modal, apiErrorMessage, inputClass, primaryButton, secondaryButton } from '@/components/platform/platformUi'
 import { darToday, fieldErrorsOf, rentApi, type RentAgreementDetail } from '@/api/rent'
-import RentTermsFields, { toRentTermsInput, validateRentTerms, type RentTermsValue } from './RentTermsFields'
+import RentTermsFields, { EMPTY_RENT_TERMS, toRentTermsInput, validateRentTerms, type RentTermsValue } from './RentTermsFields'
 
 /** A rent change from a date onwards. The server snaps weekly changes to the day after a due day; we show that date first. */
 export default function ChangeRentDialog({ agreement, onClose }: { agreement: RentAgreementDetail; onClose: () => void }) {
@@ -13,6 +13,7 @@ export default function ChangeRentDialog({ agreement, onClose }: { agreement: Re
   const [from, setFrom] = useState('')
   const [snapped, setSnapped] = useState<string | null>(null)
   const [terms, setTerms] = useState<RentTermsValue>({
+    ...EMPTY_RENT_TERMS,
     frequency: current?.frequency ?? 'weekly',
     amount: current ? String(current.amount) : '',
     due_weekday: current?.due_weekday ? String(current.due_weekday) : '6',

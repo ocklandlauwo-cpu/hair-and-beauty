@@ -163,6 +163,13 @@ function AgreementCard({ a }: { a: PortalAgreement }) {
         <p className="text-sm text-gray-700">{t('nextDue')}: <strong>{money(a.next_due.amount - a.next_due.paid)}</strong> · {a.next_due.due_on}</p>
       )}
       <p className="text-sm text-gray-600">{t('paid')}: {money(a.totals.paid)}</p>
+      {a.contract && (
+        <div className="rounded-xl bg-primary-50 p-3">
+          <p className="text-xs text-primary-800">{a.contract.paid_off ? t('paidOff') : t('toOwn')}</p>
+          {!a.contract.paid_off && <p className="text-xl font-bold text-primary-800">{money(a.contract.remaining)}</p>}
+          <p className="text-xs text-primary-800">{t('ownedTotal')}: {money(a.contract.total)}{a.contract.expected_payoff_on ? ` · ${t('payoffBy')} ${a.contract.expected_payoff_on}` : ''}</p>
+        </div>
+      )}
       {a.pending.count > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{t('pendingPayments')}: {money(a.pending.amount)} ({a.pending.count})</p>}
     </section>
   )

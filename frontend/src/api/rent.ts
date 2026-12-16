@@ -4,7 +4,19 @@ import type { ApiResponse, PaginatedResponse } from '@/types'
 /** Vehicle V2 rent: agreements, terms, corrections and payments. Money comes back as numbers (shillings). */
 
 export type RentFrequency = 'daily' | 'weekly'
-export type AgreementStatus = 'active' | 'ended'
+export type AgreementStatus = 'active' | 'ended' | 'completed'
+export type AgreementKind = 'rent' | 'rent_to_own'
+
+/** Rent-to-own progress (null on plain rent). */
+export interface ContractInfo {
+  total: number
+  purchase_deposit: number
+  cash_value: number | null
+  remaining: number
+  overpaid: number
+  paid_off: boolean
+  expected_payoff_on: string | null
+}
 export type PeriodStatus = 'paid' | 'partial' | 'unpaid' | 'paused' | 'current'
 
 export interface RentTerm {
@@ -30,6 +42,8 @@ export interface RentRow {
   /** V3: payments waiting for approval (they do not count yet). */
   pending: number
   pending_count: number
+  kind: AgreementKind
+  contract: ContractInfo | null
 }
 
 export interface RentTotals {
@@ -57,7 +71,7 @@ export interface RentListResponse {
 }
 
 export interface RentListParams {
-  status?: 'active' | 'ended' | 'all'
+  status?: 'active' | 'ended' | 'completed' | 'all'
   behind?: 1
   search?: string
   driver_id?: number
@@ -212,12 +226,18 @@ export interface RentAgreementDetail extends RentRow {
   payments: RentPaymentRow[]
   suspensions: RentSuspensionRow[]
   vehicle_changes: VehicleChangeRow[]
+  /** Set when ownership was transferred (status completed). */
+  transfer: { transferred_on: string; reference: string; notes: string | null; by: { id: number; name: string | null } | null } | null
 }
 
 /** The rent terms a form collects; `due_weekday` only for weekly rent. */
 export interface RentTermsInput {
   frequency: RentFrequency
   amount: number
+  kind?: AgreementKind
+  contract_total?: number
+  purchase_deposit?: number
+  cash_value?: number | null
   due_weekday?: number | null
   grace_days?: number | null
 }
@@ -233,6 +253,9 @@ export interface CorrectionInput {
   reason: string
   starts_on?: string
   terms?: ({ id: number } & Partial<{ amount: number; frequency: RentFrequency; due_weekday: number | null; grace_days: number }>)[]
+  contract_total?: number
+  purchase_deposit?: number
+  cash_value?: number | null
 }
 
 export interface RecordPaymentInput {
@@ -284,6 +307,8 @@ export const rentApi = {
   approveSuspension: (id: number) => api.post<ApiResponse<RentSuspensionRow>>(`/rent-suspensions/${id}/approve`),
   rejectSuspension: (id: number, note: string) => api.post<ApiResponse<RentSuspensionRow>>(`/rent-suspensions/${id}/reject`, { note }),
   cancelSuspension: (id: number, reason: string) => api.post<ApiResponse<RentSuspensionRow>>(`/rent-suspensions/${id}/cancel`, { reason }),
+  transferOwnership: (agreementId: number, body: { transferred_on: string; reference: string; notes?: string | null }) =>
+    api.post<ApiResponse<RentAgreementRecord>>(`/rental-agreements/${agreementId}/transfer`, body),
   replaceVehicle: (agreementId: number, body: { vehicle_id: number; changed_on: string; reason: string }) =>
     api.post<ApiResponse<RentAgreementRecord>>(`/rental-agreements/${agreementId}/replace-vehicle`, body),
   reconciliationReport: (from: string, to: string) => api.get<ApiResponse<ReconciliationReport>>('/rent-reconciliation', { params: { from, to } }),

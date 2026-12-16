@@ -24,7 +24,7 @@ const card = (label: string) => screen.queryAllByText(label).find(el => el.tagNa
 
 const dashboard = (over: Partial<VehicleDashboard> = {}): VehicleDashboard => ({
   period: { from: '2026-12-01', to: '2026-12-15' },
-  fleet: { by_status: { available: 1, assigned: 2, maintenance: 0, accident: 0, stolen: 0, disposed: 0 }, vehicles: 3, active_drivers: 2, without_driver: 1 },
+  fleet: { by_status: { available: 1, assigned: 2, maintenance: 0, accident: 0, stolen: 0, disposed: 0, transferred: 0 }, vehicles: 3, active_drivers: 2, without_driver: 1 },
   money: { expected: 300000, collected: 250000, arrears: 50000, pending_amount: 10000 },
   spending: { expenses: 60000 },
   surplus: 190000,

@@ -15,7 +15,7 @@ export interface DashboardVehicleRow {
 export interface VehicleDashboard {
   period: { from: string; to: string }
   fleet: { by_status: Record<VehicleStatus, number>; vehicles: number; active_drivers: number; without_driver: number }
-  money: { expected: number; collected: number; arrears: number; pending_amount: number } | null
+  money: { expected: number; collected: number; arrears: number; pending_amount: number; remaining_to_own?: number } | null
   spending: { expenses: number } | null
   surplus: number | null
   trend: { month: string; collected: number | null; expenses: number | null }[]
@@ -23,7 +23,7 @@ export interface VehicleDashboard {
   todo: { reminders_due: number | null; open_incidents: number | null; pending_payments: number | null; pending_suspensions: number | null }
 }
 
-export type ReportKey = 'collections' | 'arrears' | 'expenses' | 'profitability' | 'driver-statement'
+export type ReportKey = 'collections' | 'arrears' | 'expenses' | 'profitability' | 'driver-statement' | 'rent-to-own'
 export type ColumnType = 'text' | 'date' | 'money' | 'int'
 
 export interface ReportData {

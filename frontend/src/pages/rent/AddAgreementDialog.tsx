@@ -53,7 +53,7 @@ export default function AddAgreementDialog({ assignment, onClose }: { assignment
         <Field id="ag-start" label="Rent starts on" error={errors.starts_on}>
           <input id="ag-start" type="date" value={startsOn} min={assignment.starts_on} max={today} onChange={e => setStartsOn(e.target.value)} className={inputClass} />
         </Field>
-        <RentTermsFields idPrefix="ag" value={terms} onChange={setTerms} errors={errors} />
+        <RentTermsFields idPrefix="ag" value={terms} onChange={setTerms} errors={errors} showKind />
         <Field id="ag-notes" label="Notes (optional)" error={errors.notes}>
           <textarea id="ag-notes" rows={2} value={notes} onChange={e => setNotes(e.target.value)} className={inputClass} />
         </Field>

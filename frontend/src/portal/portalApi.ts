@@ -69,6 +69,9 @@ export interface PortalAgreement {
   totals: Totals
   next_due: { due_on: string; amount: number; paid: number } | null
   pending: { amount: number; count: number }
+  kind?: 'rent' | 'rent_to_own'
+  /** Rent-to-own progress (null on plain rent). */
+  contract?: { total: number; remaining: number; paid_off: boolean; expected_payoff_on: string | null } | null
 }
 
 export interface PortalPeriod {

@@ -60,7 +60,7 @@ export default function VehicleDetailPage() {
         </div>
         {canManage && (
           <div className="flex gap-2">
-            <button type="button" onClick={() => setStatusOpen(true)} className={secondaryButton}>Change status</button>
+            {v.status !== 'transferred' && <button type="button" onClick={() => setStatusOpen(true)} className={secondaryButton}>Change status</button>}
             <Link to={`/fleet/${v.id}/edit`} className={`${secondaryButton} inline-flex items-center`}>Edit</Link>
             <button type="button" onClick={() => setDeleteOpen(true)} className="rounded-xl border border-red-200 px-4 h-10 text-sm font-medium text-red-600 hover:bg-red-50">Delete</button>
           </div>

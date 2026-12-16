@@ -104,7 +104,7 @@ export default function AssignDialog({ onClose }: { onClose: () => void }) {
               <input id="as-rent-start" type="date" value={rentStart || startsOn} min={startsOn} max={today} onChange={e => setRentStart(e.target.value)} className={inputClass} />
             </Field>
             <RentTermsFields
-              idPrefix="as-rent" value={rent} onChange={setRent}
+              idPrefix="as-rent" value={rent} onChange={setRent} showKind
               errors={Object.fromEntries(Object.entries(fieldErrors).filter(([k]) => k.startsWith('rent.')).map(([k, v]) => [k.slice(5), v]))}
             />
             {fieldErrors.rent && <p className="text-xs text-red-600">{fieldErrors.rent}</p>}

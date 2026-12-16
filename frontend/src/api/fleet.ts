@@ -10,7 +10,7 @@ export interface AssignRentInput extends RentTermsInput {
 }
 
 // ── Vehicles ─────────────────────────────────────────────────────────────
-export type VehicleStatus = 'available' | 'assigned' | 'maintenance' | 'accident' | 'stolen' | 'disposed'
+export type VehicleStatus = 'available' | 'assigned' | 'maintenance' | 'accident' | 'stolen' | 'disposed' | 'transferred'
 export type DriverStatus = 'active' | 'inactive' | 'blacklisted'
 
 export interface VehicleTypeRef { id: number; name: string }

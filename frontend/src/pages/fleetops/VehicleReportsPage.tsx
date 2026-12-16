@@ -17,6 +17,7 @@ const REPORTS: { key: ReportKey; label: string; needs: PermissionKey[]; dates: b
   { key: 'expenses', label: 'Vehicle expenses', needs: ['fleet.view'], dates: true, vehicle: true, driver: 'no' },
   { key: 'profitability', label: 'Vehicle profitability', needs: ['rent.view', 'fleet.view'], dates: true, vehicle: true, driver: 'no' },
   { key: 'driver-statement', label: 'Driver statement', needs: ['rent.view'], dates: true, vehicle: false, driver: 'required' },
+  { key: 'rent-to-own', label: 'Rent-to-own contracts', needs: ['rent.view'], dates: false, vehicle: true, driver: 'optional' },
 ]
 
 async function allDrivers(): Promise<DriverRow[]> {

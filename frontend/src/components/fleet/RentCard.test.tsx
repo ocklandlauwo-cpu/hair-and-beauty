@@ -14,7 +14,7 @@ const row = (over: Partial<RentRow>): RentRow => ({
   id: 1, status: 'active', starts_on: '2026-12-01', ends_on: null,
   driver: { id: 10, full_name: 'Asha', phone: null }, vehicle: { id: 5, plate_number: 'MC123' },
   current_term: { amount: 70000, frequency: 'weekly', due_weekday: 6, grace_days: 0 },
-  due_to_date: 140000, paid: 70000, arrears: 70000, ahead: 0, days_overdue: 2, pending: 0, pending_count: 0, ...over,
+  due_to_date: 140000, paid: 70000, arrears: 70000, ahead: 0, days_overdue: 2, pending: 0, pending_count: 0, kind: 'rent', contract: null, ...over,
 })
 const respond = (r: Partial<RentListResponse>) =>
   vi.mocked(rentApi.listAgreements).mockResolvedValue({ data: { data: [], totals: {}, without_agreement: [], ...r } } as never)

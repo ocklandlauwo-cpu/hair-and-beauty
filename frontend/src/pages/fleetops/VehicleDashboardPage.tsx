@@ -161,6 +161,7 @@ export default function VehicleDashboardPage() {
             {d.spending && <Card label="Expenses" value={fmtMoney(d.spending.expenses)} hint="Paid by the business" />}
             {d.surplus !== null && <Card label="Cash surplus" value={fmtMoney(d.surplus)} tone={d.surplus < 0 ? 'danger' : 'success'} hint="Collected − expenses" />}
             {d.money && d.money.pending_amount > 0 && <Card label="Waiting for approval" value={fmtMoney(d.money.pending_amount)} />}
+            {d.money && (d.money.remaining_to_own ?? 0) > 0 && <Card label="Remaining on rent-to-own" value={fmtMoney(d.money.remaining_to_own)} hint="Still to be paid on active contracts" />}
           </div>
 
           <div className="flex flex-wrap gap-2 text-xs">

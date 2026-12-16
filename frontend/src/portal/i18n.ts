@@ -28,6 +28,7 @@ const WORDS = {
     inc_open: 'Wazi', inc_resolved: 'Imemalizika',
     sent: 'Ombi limetumwa.', readOnly: 'Akaunti ya biashara iko katika hali ya kusoma tu.', choose: 'Chagua…',
     required: 'Jaza sehemu hii.', language: 'English',
+    toOwn: 'Kiasi kilichobaki ili umiliki', ownedTotal: 'Bei ya mkataba', paidOff: 'Umelipa mkataba wote', payoffBy: 'Utamaliza karibu',
   },
   en: {
     signIn: 'Sign in', phone: 'Phone number', pin: 'PIN (6 digits)', signingIn: 'Signing in…', signOut: 'Sign out',
@@ -51,6 +52,7 @@ const WORDS = {
     inc_open: 'Open', inc_resolved: 'Resolved',
     sent: 'Request sent.', readOnly: 'The business account is read-only.', choose: 'Choose…',
     required: 'Fill in this field.', language: 'Kiswahili',
+    toOwn: 'Remaining to own', ownedTotal: 'Contract total', paidOff: 'Contract fully paid', payoffBy: 'Expected to finish around',
   },
 } as const
 

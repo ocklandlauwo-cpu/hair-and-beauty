@@ -18,6 +18,7 @@ import VoidPaymentDialog from './VoidPaymentDialog'
 import RejectPaymentDialog from './RejectPaymentDialog'
 import { PaymentStatusChip, ReceiptLink, smsLabel } from './paymentUi'
 import PauseRentDialog from './PauseRentDialog'
+import { ContractCard, TransferDialog } from './RentToOwn'
 import ReplaceVehicleDialog from './ReplaceVehicleDialog'
 import ReasonDialog from './ReasonDialog'
 
@@ -70,7 +71,7 @@ export default function AgreementDetailPage() {
   const canApprove = can('payments.approve')
   const canApproveSuspension = can('suspensions.approve')
   const canReplace = can('rent.manage') && can('assignments.manage')
-  const [dialog, setDialog] = useState<'change' | 'correct' | 'pay' | 'pause' | 'replace' | null>(null)
+  const [dialog, setDialog] = useState<'change' | 'correct' | 'pay' | 'pause' | 'replace' | 'transfer' | null>(null)
   const [deciding, setDeciding] = useState<{ kind: 'reject' | 'cancel'; suspension: RentSuspensionRow } | null>(null)
   const [voiding, setVoiding] = useState<RentPaymentRow | null>(null)
   const [rejecting, setRejecting] = useState<RentPaymentRow | null>(null)
@@ -241,7 +242,8 @@ export default function AgreementDetailPage() {
             {a.vehicle ? <Link to={`/fleet/${a.vehicle.id}`} className="hover:underline">{a.vehicle.plate_number}</Link> : '—'}
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
-            {active ? <Badge variant="success">Active</Badge> : <Badge>Ended</Badge>}
+            {active ? <Badge variant="success">Active</Badge> : a.status === 'completed' ? <Badge variant="info">Transferred</Badge> : <Badge>Ended</Badge>}
+            {a.kind === 'rent_to_own' && <Badge variant="primary">Rent-to-own</Badge>}
             <span>{fmtRent(a.current_term)}</span>
             <span>· from {a.starts_on}{a.ends_on ? ` to ${a.ends_on}` : ''}</span>
           </div>
@@ -250,7 +252,7 @@ export default function AgreementDetailPage() {
           {canManage && active && <button type="button" onClick={() => setDialog('change')} className={secondaryButton}>Change rent</button>}
           {canManage && active && <button type="button" onClick={() => setDialog('pause')} className={secondaryButton}>Pause rent</button>}
           {canReplace && active && a.assignment && !a.assignment.ends_on && <button type="button" onClick={() => setDialog('replace')} className={secondaryButton}>Replace vehicle</button>}
-          {canManage && <button type="button" onClick={() => setDialog('correct')} className={secondaryButton}>Correct</button>}
+          {canManage && a.status !== 'completed' && <button type="button" onClick={() => setDialog('correct')} className={secondaryButton}>Correct</button>}
           {canRecord && <button type="button" onClick={() => setDialog('pay')} className={primaryButton}>Record payment</button>}
         </div>
       </div>
@@ -262,6 +264,8 @@ export default function AgreementDetailPage() {
         <Card label="Ahead" value={fmtMoney(a.ahead)} />
         <Card label="Days overdue" value={String(a.days_overdue)} />
       </div>
+
+      <ContractCard a={a} canTransfer={canManage && can('fleet.manage')} onTransfer={() => setDialog('transfer')} />
 
       <section className="rounded-2xl border border-warm-200 bg-white p-4">
         {editing ? (
@@ -335,6 +339,7 @@ export default function AgreementDetailPage() {
       {dialog === 'pay' && <RecordPaymentDialog agreementId={a.id} onClose={() => setDialog(null)} />}
       {voiding && <VoidPaymentDialog payment={voiding} onClose={() => setVoiding(null)} />}
       {rejecting && <RejectPaymentDialog payment={rejecting} onClose={() => setRejecting(null)} />}
+      {dialog === 'transfer' && <TransferDialog a={a} onClose={() => setDialog(null)} />}
       {dialog === 'pause' && <PauseRentDialog agreementId={a.id} startsOn={a.starts_on} onClose={() => setDialog(null)} />}
       {dialog === 'replace' && a.assignment && (
         <ReplaceVehicleDialog

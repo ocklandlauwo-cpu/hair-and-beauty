@@ -27,7 +27,7 @@ function detail(over: Partial<RentAgreementDetail> = {}): RentAgreementDetail {
     id: 4, status: 'active', starts_on: '2026-11-01', ends_on: null,
     driver: { id: 10, full_name: 'Asha Juma', phone: null }, vehicle: { id: 5, plate_number: 'MC123' },
     current_term: { amount: 70000, frequency: 'weekly', due_weekday: 6, grace_days: 1 },
-    due_to_date: 140000, paid: 70000, arrears: 70000, ahead: 0, days_overdue: 4, pending: 0, pending_count: 0,
+    due_to_date: 140000, paid: 70000, arrears: 70000, ahead: 0, days_overdue: 4, pending: 0, pending_count: 0, kind: 'rent', contract: null, transfer: null,
     deposit_amount: 100000, notes: null, assignment: { id: 9, starts_on: '2026-11-01', ends_on: null },
     terms: [{ id: 21, effective_from: '2026-11-01', amount: 70000, frequency: 'weekly', due_weekday: 6, grace_days: 1, can_delete: false }],
     corrections: [],
