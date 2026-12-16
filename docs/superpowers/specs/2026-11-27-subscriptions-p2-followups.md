@@ -18,9 +18,9 @@ Reviewers deferred these items. None of them lets one business read or change an
 - Multi-tab sync while impersonating: listen for `storage` events.
 - `BusinessContext` static state is never reset between requests in long-lived workers. This only matters if Octane or queue workers are introduced.
 - Two concurrent requests can still return a 500 instead of a 422: a slug race in the business wizard, and a race on the duplicate email/phone check. Either way the data stays consistent.
-- `businesses.contact_phone` is not normalized.
-- The Super Admin can deactivate a business's only store.
-- The revenue payments list is not paginated, and its filters apply to the list only. `business_id` is not validated.
+- ~~`businesses.contact_phone` is not normalized.~~ **Done 2026-12-16** (b50eb1f).
+- ~~The Super Admin can deactivate a business's only store.~~ **Done 2026-12-16** (b3c0658).
+- ~~The revenue payments list is not paginated; `business_id` is not validated.~~ **Done 2026-12-16** (31d79eb). Filters still apply to the list only (by design).
 - A blocked write to a missing id returns 404 rather than 403.
 
 ## Product choices to confirm later
