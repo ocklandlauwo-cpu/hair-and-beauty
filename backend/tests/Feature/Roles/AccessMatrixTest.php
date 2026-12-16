@@ -128,6 +128,7 @@ function matrixExpected(): array
         'POST asked-products/{askedProduct}/increment' => ['allowed', 'allowed', 'allowed'],
         'POST attendance' => ['allowed', 'allowed', 'allowed'],
         'POST bank-deposits' => ['allowed', 'refused', 'refused'],
+        'POST bank-manual-deposits' => ['allowed', 'refused', 'refused'],
         'POST bank-withdrawals' => ['allowed', 'refused', 'refused'],
         'POST business/logo' => ['allowed', 'refused', 'refused'],
         'POST categories' => ['allowed', 'refused', 'refused'],

@@ -240,6 +240,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('/saloon-tools', [SaloonToolController::class, 'store'])->middleware('module:saloon_center')->name('saloon-tools.store');
                 Route::post('/bank-deposits', [BankController::class, 'storeDeposit'])->middleware('feature:bank_cash')->name('bank-deposits.store');
                 Route::post('/bank-withdrawals', [BankController::class, 'storeWithdrawal'])->middleware('feature:bank_cash')->name('bank-withdrawals.store');
+                Route::post('/bank-manual-deposits', [BankController::class, 'storeManualDeposit'])->middleware('feature:bank_cash')->name('bank-manual-deposits.store');
             });
 
             // News / Announcements

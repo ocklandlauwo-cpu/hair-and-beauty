@@ -35,6 +35,7 @@ function gatingExpected(): array
         'GET bank/transactions' => $bank,
         'POST bank-deposits' => $bank,
         'DELETE bank-deposits/{bankDeposit}' => $bank,
+        'POST bank-manual-deposits' => $bank,
         'POST bank-withdrawals' => $bank,
         'GET purchases/forecast' => ['feature:purchase_forecast'],
         'GET distributions/suggested-movements' => [...$dist, 'feature:branch_transfers'],

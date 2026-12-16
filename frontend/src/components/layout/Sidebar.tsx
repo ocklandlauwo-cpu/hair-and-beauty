@@ -54,6 +54,7 @@ const allEntries: TopLevelEntry[] = [
   { kind: 'link', to: '/saloon-center',   label: 'Saloon Center',  icon: Scissors,        roles: ['admin', 'store_keeper', 'seller'], modules: ['saloon_center'] },
   { kind: 'link', to: '/expenses',        label: 'Expenses',       icon: Receipt,         roles: ['admin'] },
   { kind: 'link', to: '/subscription',    label: 'Subscription',   icon: BadgeCheck,      roles: ['admin'], perm: 'settings.manage' },
+  { kind: 'link', to: '/bank',            label: 'Bank Transactions', icon: Landmark,     roles: ['admin'], perm: 'bank.manage', feature: 'bank_cash' },
 
   // Non-admin flat access to routes that move into admin-only groups below —
   // store_keeper/seller sidebars are unaffected by the admin restructure.

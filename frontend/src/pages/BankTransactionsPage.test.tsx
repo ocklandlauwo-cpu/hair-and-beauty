@@ -6,7 +6,7 @@ import BankTransactionsPage from './BankTransactionsPage'
 import BankDetailsCard from '@/components/BankDetailsCard'
 import { bankApi } from '@/api/bank'
 
-vi.mock('@/api/bank', () => ({ bankApi: { transactions: vi.fn(), summary: vi.fn(), recordWithdrawal: vi.fn() } }))
+vi.mock('@/api/bank', () => ({ bankApi: { transactions: vi.fn(), summary: vi.fn(), recordWithdrawal: vi.fn(), recordManualDeposit: vi.fn() } }))
 
 const meta = { money_in: '15000.00', money_out: '4000.00', net: '11000.00', current_page: 1, last_page: 1, per_page: 50, total: 2 }
 const rows = [
@@ -15,9 +15,9 @@ const rows = [
 ]
 const withdrawals = [1, 2, 3, 4, 5].map(i => ({ id: i, amount: '100.00', withdrawal_date: `2026-12-0${i}`, reason: `W${i}` }))
 
-function renderWith(ui: React.ReactNode) {
+function renderWith(ui: React.ReactNode, path = '/bank') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<QueryClientProvider client={qc}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>)
+  return render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter></QueryClientProvider>)
 }
 
 beforeEach(() => {
@@ -49,6 +49,35 @@ describe('BankTransactionsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Record withdrawal/ }))
     expect(screen.getByRole('dialog', { name: 'Record bank withdrawal' })).toBeInTheDocument()
   })
+
+  it('records a deposit with amount, date and reason', async () => {
+    vi.mocked(bankApi.recordManualDeposit).mockResolvedValue({ data: { data: { id: 1 } } } as never)
+    renderWith(<BankTransactionsPage />)
+    fireEvent.click(screen.getByRole('button', { name: /Record deposit/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Record bank deposit' })
+    expect(dialog).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Amount (TZS)'), { target: { value: '250000' } })
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-10' } })
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Owner capital' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Deposit' }))
+    await waitFor(() => expect(bankApi.recordManualDeposit).toHaveBeenCalledWith({ amount: 250000, deposit_date: '2026-12-10', reason: 'Owner capital' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(bankApi.recordWithdrawal).not.toHaveBeenCalled()
+  })
+
+  it('opens the form named in ?record= on arrival', async () => {
+    renderWith(<BankTransactionsPage />, '/bank?record=deposit')
+    expect(screen.getByRole('dialog', { name: 'Record bank deposit' })).toBeInTheDocument()
+  })
+
+  it('marks a manual deposit in the list', async () => {
+    vi.mocked(bankApi.transactions).mockResolvedValue({ data: { data: [
+      { direction: 'in', source: 'manual', id: 9, date: '2026-12-11', amount: '250000.00', description: 'Owner capital', channel: null, slip_reference: null, location_id: null, location_name: null, by_name: 'Eli' },
+    ], meta } } as never)
+    renderWith(<BankTransactionsPage />)
+    expect(await screen.findByText('Owner capital')).toBeInTheDocument()
+    expect(screen.getByText('Recorded deposit')).toBeInTheDocument()
+  })
 })
 
 describe('BankDetailsCard', () => {
@@ -57,6 +86,7 @@ describe('BankDetailsCard', () => {
     expect(await screen.findByText(/W1/)).toBeInTheDocument()
     expect(screen.getByText(/W3/)).toBeInTheDocument()
     expect(screen.queryByText(/W4/)).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Record withdrawal/ })).toHaveAttribute('href', '/bank')
+    expect(screen.getByRole('link', { name: /Record withdrawal/ })).toHaveAttribute('href', '/bank?record=withdrawal')
+    expect(screen.getByRole('link', { name: /Record deposit/ })).toHaveAttribute('href', '/bank?record=deposit')
   })
 })

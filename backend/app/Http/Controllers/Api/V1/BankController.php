@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreBankDepositRequest;
+use App\Http\Requests\Api\V1\StoreBankManualDepositRequest;
 use App\Http\Requests\Api\V1\StoreBankWithdrawalRequest;
 use App\Models\BankDeposit;
+use App\Models\BankManualDeposit;
 use App\Models\BankWithdrawal;
 use App\Models\PaymentMethod;
 use Illuminate\Database\Eloquent\Collection;
@@ -295,12 +297,28 @@ class BankController extends Controller
         return response()->json(['data' => $this->presentWithdrawal($withdrawal)], 201);
     }
 
-    /** Money In (verified deposits), Money Out (withdrawals) and the resulting current amount. */
+    /** Money put into the bank by hand (not from sales), with the same fields as a withdrawal. */
+    public function storeManualDeposit(StoreBankManualDepositRequest $request): JsonResponse
+    {
+        $deposit = BankManualDeposit::create([
+            ...$request->validated(),
+            'recorded_by' => $request->user()->id,
+        ]);
+
+        return response()->json(['data' => [
+            'id'           => $deposit->id,
+            'amount'       => $deposit->amount,
+            'deposit_date' => $deposit->deposit_date->format('Y-m-d'),
+            'reason'       => $deposit->reason,
+        ]], 201);
+    }
+
+    /** Money In (verified sales deposits + manual deposits), Money Out (withdrawals) and the current amount. */
     public function summary(): JsonResponse
     {
         $this->authorize('viewAny', BankDeposit::class);
 
-        $moneyIn  = (float) BankDeposit::sum('amount');
+        $moneyIn  = (float) BankDeposit::sum('amount') + (float) BankManualDeposit::sum('amount');
         $moneyOut = (float) BankWithdrawal::sum('amount');
         $fmt = fn ($v) => number_format($v, 2, '.', '');
 
@@ -314,8 +332,9 @@ class BankController extends Controller
     }
 
     /**
-     * Every bank movement in a date range, newest first: verified deposits (money in, one per
-     * shop-day-channel) and recorded withdrawals (money out). meta carries the range totals for
+     * Every bank movement in a date range, newest first: verified sales deposits (money in, one per
+     * shop-day-channel; source 'sales'), manual deposits (money in; source 'manual') and recorded
+     * withdrawals (money out; source 'withdrawal'). meta carries the range totals for
      * the chosen direction and the page position.
      */
     public function transactions(Request $request): JsonResponse
@@ -334,23 +353,29 @@ class BankController extends Controller
             ->leftJoin('locations', 'locations.id', '=', 'bank_deposits.location_id')
             ->leftJoin('users', 'users.id', '=', 'bank_deposits.verified_by')
             ->whereBetween('bank_deposits.deposit_date', $range)
-            ->selectRaw("'in' AS direction, bank_deposits.id, bank_deposits.deposit_date AS date, bank_deposits.amount,
+            ->selectRaw("'in' AS direction, 'sales' AS source, bank_deposits.id, bank_deposits.deposit_date AS date, bank_deposits.amount,
                 bank_deposits.channel AS detail, bank_deposits.slip_reference, bank_deposits.location_id,
                 locations.name AS location_name, users.name AS by_name");
+        $manual = BankManualDeposit::query()
+            ->leftJoin('users', 'users.id', '=', 'bank_manual_deposits.recorded_by')
+            ->whereBetween('bank_manual_deposits.deposit_date', $range)
+            ->selectRaw("'in' AS direction, 'manual' AS source, bank_manual_deposits.id, bank_manual_deposits.deposit_date AS date, bank_manual_deposits.amount,
+                bank_manual_deposits.reason AS detail, NULL AS slip_reference, NULL::bigint AS location_id,
+                NULL AS location_name, users.name AS by_name");
         $withdrawals = BankWithdrawal::query()
             ->leftJoin('users', 'users.id', '=', 'bank_withdrawals.recorded_by')
             ->whereBetween('bank_withdrawals.withdrawal_date', $range)
-            ->selectRaw("'out' AS direction, bank_withdrawals.id, bank_withdrawals.withdrawal_date AS date, bank_withdrawals.amount,
+            ->selectRaw("'out' AS direction, 'withdrawal' AS source, bank_withdrawals.id, bank_withdrawals.withdrawal_date AS date, bank_withdrawals.amount,
                 bank_withdrawals.reason AS detail, NULL AS slip_reference, NULL::bigint AS location_id,
                 NULL AS location_name, users.name AS by_name");
 
         $query = match ($direction) {
-            'in'    => $deposits->toBase(),
+            'in'    => $deposits->toBase()->unionAll($manual->toBase()),
             'out'   => $withdrawals->toBase(),
-            default => $deposits->toBase()->unionAll($withdrawals->toBase()),
+            default => $deposits->toBase()->unionAll($manual->toBase())->unionAll($withdrawals->toBase()),
         };
         $page = DB::query()->fromSub($query, 't')
-            ->orderByDesc('date')->orderByDesc('direction')->orderByDesc('id')
+            ->orderByDesc('date')->orderByDesc('direction')->orderByDesc('source')->orderByDesc('id')
             ->paginate($validated['per_page'] ?? 50);
 
         $methods = PaymentMethod::byCode();
@@ -360,17 +385,19 @@ class BankController extends Controller
             default                     => $methods->get($c)?->name ?? $c,
         };
         $fmt = fn ($v) => number_format((float) $v, 2, '.', '');
-        $moneyIn = $direction === 'out' ? 0.0 : (float) BankDeposit::whereBetween('deposit_date', $range)->sum('amount');
+        $moneyIn = $direction === 'out' ? 0.0 : (float) BankDeposit::whereBetween('deposit_date', $range)->sum('amount')
+            + (float) BankManualDeposit::whereBetween('deposit_date', $range)->sum('amount');
         $moneyOut = $direction === 'in' ? 0.0 : (float) BankWithdrawal::whereBetween('withdrawal_date', $range)->sum('amount');
 
         return response()->json([
             'data' => collect($page->items())->map(fn ($r) => [
                 'direction'      => $r->direction,
+                'source'         => $r->source,
                 'id'             => (int) $r->id,
                 'date'           => substr((string) $r->date, 0, 10),
                 'amount'         => $fmt($r->amount),
-                'description'    => $r->direction === 'in' ? $channelName($r->detail) : $r->detail,
-                'channel'        => $r->direction === 'in' ? $r->detail : null,
+                'description'    => $r->source === 'sales' ? $channelName($r->detail) : $r->detail,
+                'channel'        => $r->source === 'sales' ? $r->detail : null,
                 'slip_reference' => $r->slip_reference,
                 'location_id'    => $r->location_id === null ? null : (int) $r->location_id,
                 'location_name'  => $r->location_name,

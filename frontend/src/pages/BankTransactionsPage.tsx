@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { ArrowLeft, Landmark, Minus } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Landmark, Minus, Plus } from 'lucide-react'
 import { bankApi, type BankDirection } from '@/api/bank'
-import RecordWithdrawalModal from '@/components/RecordWithdrawalModal'
+import RecordBankEntryModal, { type BankEntryKind } from '@/components/RecordBankEntryModal'
 
 function fmtTzs(value: string | number) {
   return `TZS ${Number(value).toLocaleString('en-US')}`
@@ -26,7 +26,14 @@ export default function BankTransactionsPage() {
   const [to, setTo] = useState(defaultTo)
   const [direction, setDirection] = useState<BankDirection>('all')
   const [page, setPage] = useState(1)
-  const [showForm, setShowForm] = useState(false)
+  // ?record=deposit|withdrawal (from the dashboard card) opens that form on arrival.
+  const [params, setParams] = useSearchParams()
+  const recordParam = params.get('record')
+  const [form, setForm] = useState<BankEntryKind | null>(recordParam === 'deposit' || recordParam === 'withdrawal' ? recordParam : null)
+  const closeForm = () => {
+    setForm(null)
+    if (params.has('record')) { params.delete('record'); setParams(params, { replace: true }) }
+  }
 
   const rangeOk = !!from && !!to && from <= to
   const { data, isLoading, isError } = useQuery({
@@ -58,12 +65,20 @@ export default function BankTransactionsPage() {
             </p>
           )}
         </div>
-        <button
-          onClick={() => setShowForm(true)}
-          className="flex items-center gap-1 rounded-md bg-primary-600 px-4 h-10 text-sm font-medium text-white hover:bg-primary-700"
-        >
-          <Minus size={14} /> Record withdrawal
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setForm('deposit')}
+            className="flex items-center gap-1 rounded-md border border-green-600 px-4 h-10 text-sm font-medium text-green-700 hover:bg-green-50"
+          >
+            <Plus size={14} /> Record deposit
+          </button>
+          <button
+            onClick={() => setForm('withdrawal')}
+            className="flex items-center gap-1 rounded-md bg-primary-600 px-4 h-10 text-sm font-medium text-white hover:bg-primary-700"
+          >
+            <Minus size={14} /> Record withdrawal
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-warm-200 bg-white p-4">
@@ -136,6 +151,7 @@ export default function BankTransactionsPage() {
                 </td>
                 <td className="px-4 py-2 text-gray-800">
                   {t.description}
+                  {t.source === 'manual' && <span className="ml-2 text-xs text-gray-400">Recorded deposit</span>}
                   {t.slip_reference && <span className="ml-2 text-xs text-gray-400">Slip {t.slip_reference}</span>}
                 </td>
                 <td className="px-4 py-2 text-gray-600">{t.location_name ?? '—'}</td>
@@ -164,7 +180,7 @@ export default function BankTransactionsPage() {
         </div>
       )}
 
-      {showForm && <RecordWithdrawalModal onClose={() => setShowForm(false)} />}
+      {form && <RecordBankEntryModal kind={form} onClose={closeForm} />}
     </div>
   )
 }

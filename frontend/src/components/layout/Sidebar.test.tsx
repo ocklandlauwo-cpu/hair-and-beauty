@@ -86,6 +86,20 @@ describe('Sidebar entitlements', () => {
     expect(screen.queryByRole('link', { name: 'Purchases' })).toBeNull()
   })
 
+  it('lists Bank Transactions right after Subscription for an admin with bank access', async () => {
+    renderSidebar('admin', makeEntitlements())
+    const labels = screen.getAllByRole('link').map(l => l.textContent?.trim())
+    const sub = labels.indexOf('Subscription')
+    expect(sub).toBeGreaterThan(-1)
+    expect(labels[sub + 1]).toBe('Bank Transactions')
+    expect(screen.getByRole('link', { name: 'Bank Transactions' })).toHaveAttribute('href', '/bank')
+  })
+
+  it('hides Bank Transactions without bank.manage', async () => {
+    renderSidebar('admin', makeEntitlements(), ['purchases.view'])
+    expect(screen.queryByRole('link', { name: 'Bank Transactions' })).toBeNull()
+  })
+
   it('hides items the user has no permission for (can() gating)', async () => {
     // An admin-based custom role without users.manage, roles.manage, settings.manage or reports.sales.
     renderSidebar('admin', makeEntitlements(), ['purchases.view', 'categories.manage', 'reports.pnl'])

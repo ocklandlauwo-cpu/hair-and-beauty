@@ -246,3 +246,44 @@ it('transactions validate the range and need bank.manage', function () {
     Sanctum::actingAs($f['seller']);
     $this->getJson('/api/v1/bank/transactions?from=2026-02-01&to=2026-02-10')->assertForbidden();
 });
+
+it('a manual deposit counts as money in and lists as a transaction', function () {
+    $f = bankFixtures();
+    Sanctum::actingAs($f['admin']);
+    $before = $this->getJson('/api/v1/bank/summary')->json('data');
+
+    $this->postJson('/api/v1/bank-manual-deposits', [
+        'amount' => 250000, 'deposit_date' => $f['day'], 'reason' => 'Owner capital',
+    ])->assertCreated()->assertJsonPath('data.reason', 'Owner capital');
+
+    $after = $this->getJson('/api/v1/bank/summary')->json('data');
+    expect((float) $after['money_in'])->toBe((float) $before['money_in'] + 250000)
+        ->and((float) $after['current_amount'])->toBe((float) $before['current_amount'] + 250000);
+
+    $in = $this->getJson("/api/v1/bank/transactions?from={$f['day']}&to={$f['day']}&direction=in")->assertOk();
+    $row = collect($in->json('data'))->firstWhere('description', 'Owner capital');
+    expect($row)->not->toBeNull()
+        ->and($row['direction'])->toBe('in')
+        ->and($row['source'])->toBe('manual')
+        ->and($row['amount'])->toBe('250000.00')
+        ->and($row['location_name'])->toBeNull()
+        ->and($row['by_name'])->toBe($f['admin']->name);
+    expect((float) $in->json('meta.money_in'))->toBeGreaterThanOrEqual(250000.0);
+
+    $out = $this->getJson("/api/v1/bank/transactions?from={$f['day']}&to={$f['day']}&direction=out")->assertOk();
+    expect(collect($out->json('data'))->pluck('description'))->not->toContain('Owner capital');
+});
+
+it('a manual deposit is validated and needs bank.manage', function () {
+    $f = bankFixtures();
+    Sanctum::actingAs($f['admin']);
+    $this->postJson('/api/v1/bank-manual-deposits', ['amount' => 0, 'deposit_date' => $f['day'], 'reason' => 'x'])
+        ->assertUnprocessable()->assertJsonValidationErrors('amount');
+    $this->postJson('/api/v1/bank-manual-deposits', ['amount' => 10, 'deposit_date' => today()->addDay()->toDateString(), 'reason' => 'x'])
+        ->assertUnprocessable()->assertJsonValidationErrors('deposit_date');
+    $this->postJson('/api/v1/bank-manual-deposits', ['amount' => 10, 'deposit_date' => $f['day']])
+        ->assertUnprocessable()->assertJsonValidationErrors('reason');
+
+    Sanctum::actingAs($f['seller']);
+    $this->postJson('/api/v1/bank-manual-deposits', ['amount' => 10, 'deposit_date' => $f['day'], 'reason' => 'x'])->assertForbidden();
+});

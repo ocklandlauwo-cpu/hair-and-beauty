@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Landmark, Minus } from 'lucide-react'
+import { Landmark, Minus, Plus } from 'lucide-react'
 import { bankApi } from '@/api/bank'
 
 function fmtTzs(value: string | number) {
@@ -21,12 +21,20 @@ export default function BankDetailsCard() {
         <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
           <Landmark size={14} /> Bank Details
         </h2>
-        <Link
-          to="/bank"
-          className="flex items-center gap-1 rounded-md border border-gray-200 px-3 h-8 text-xs font-medium text-gray-600 hover:bg-gray-50"
-        >
-          <Minus size={12} /> Record withdrawal
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="/bank?record=deposit"
+            className="flex items-center gap-1 rounded-md border border-gray-200 px-3 h-8 text-xs font-medium text-green-700 hover:bg-gray-50"
+          >
+            <Plus size={12} /> Record deposit
+          </Link>
+          <Link
+            to="/bank?record=withdrawal"
+            className="flex items-center gap-1 rounded-md border border-gray-200 px-3 h-8 text-xs font-medium text-gray-600 hover:bg-gray-50"
+          >
+            <Minus size={12} /> Record withdrawal
+          </Link>
+        </div>
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -39,7 +47,7 @@ export default function BankDetailsCard() {
         <div>
           <p className="text-xs text-gray-500">Money In</p>
           <p className="mt-1 text-lg font-bold text-green-700">{fmtTzs(data?.money_in ?? 0)}</p>
-          <p className="text-xs text-gray-400">verified bank, cash &amp; mobile money deposits</p>
+          <p className="text-xs text-gray-400">verified sales deposits &amp; recorded deposits</p>
         </div>
         <div>
           <p className="text-xs text-gray-500">Money Out</p>
