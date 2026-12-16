@@ -92,7 +92,7 @@ These are left for later:
 - The phone is normalised the same way V1 stores it.
 - Looks the business up by slug: it must be active, a vehicle business and not suspended. Then looks the driver up inside the business context.
 - Any mismatch gives one generic answer: 422 "Wrong phone number or PIN."
-- 5 wrong PINs lock the driver for 15 minutes: 429 "Too many wrong PINs. Try again in N minutes."
+- 5 wrong PINs lock the driver for 15 minutes. While locked, a wrong PIN still gets the generic 422; only the correct PIN gets 429 "Too many wrong PINs. Try again in N minutes.". A phone with no portal costs a dummy bcrypt check, so neither the message nor the timing reveals which phones exist (found by a security review).
 - An inactive driver, or one without a PIN, gets the generic message.
 - On success, returns a token (random 40 bytes; only its hash is stored), the driver's name and the business name and logo.
 
@@ -111,7 +111,7 @@ These are left for later:
 - **`GET /agreements/{id}/schedule`:** the driver's own agreements only, else 404. Periods newest first.
 - **`GET /payments`:** all payments of the driver's agreements, newest first, paginated 50, with status, receipt, method name and voided flag.
 - **`GET /payments/{id}/receipt`:** own approved payments only; reuses V3's receipt PDF.
-- **`GET /requests`:** own suspensions and incidents.
+- **`GET /requests`:** own suspensions, and only the incidents the driver reported (staff-recorded incidents carry office notes; found by a security review).
 - **Writes** (refused when the business is read-only, with V2 access rules):
   - **`POST /suspensions {agreement_id, reason, starts_on, ends_on, notes}`:** goes through `RentSuspensions` with all V4 rules, but **always pending**, with `requested_by = null` and `requested_by_driver_id` set.
   - **`POST /incidents {type, occurred_on, location, description}`:**

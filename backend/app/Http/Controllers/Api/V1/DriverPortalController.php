@@ -51,6 +51,14 @@ class DriverPortalController extends Controller
 
     public const READ_ONLY = 'The business account is read-only. Please contact the office.';
 
+    /** A bcrypt hash of a random value, computed once per process, for constant-time misses. */
+    private static function dummyHash(): string
+    {
+        static $hash = null;
+
+        return $hash ??= Hash::make(Str::random(32));
+    }
+
     private static function driver(Request $request): Driver
     {
         return $request->attributes->get('portal_driver');
@@ -99,14 +107,21 @@ class DriverPortalController extends Controller
             return DB::transaction(function () use ($business, $phone, $v) {
                 $driver = Driver::where('phone', $phone)->lockForUpdate()->first();
                 if ($driver === null || ! $driver->portalEnabled()) {
+                    // Same work as a real check, so the answer time does not tell which phones exist.
+                    Hash::check($v['pin'], self::dummyHash());
                     throw ValidationException::withMessages(['pin' => self::WRONG]);
                 }
+                $correct = Hash::check($v['pin'], $driver->portal_pin_hash);
                 if ($driver->portal_locked_until?->isFuture()) {
+                    // Only someone who knows the PIN learns about the lock; others get the generic answer.
+                    if (! $correct) {
+                        throw ValidationException::withMessages(['pin' => self::WRONG]);
+                    }
                     $minutes = max(1, (int) ceil(now()->diffInSeconds($driver->portal_locked_until) / 60));
 
                     return response()->json(['message' => "Too many wrong PINs. Try again in {$minutes} minutes."], 429);
                 }
-                if (! Hash::check($v['pin'], $driver->portal_pin_hash)) {
+                if (! $correct) {
                     $attempts = $driver->portal_failed_attempts + 1;
                     $lock = $attempts >= self::MAX_ATTEMPTS;
                     $driver->forceFill([
@@ -241,8 +256,9 @@ class DriverPortalController extends Controller
                 ->map(fn ($s) => array_intersect_key(RentSuspensionController::row($s), array_flip([
                     'id', 'reason', 'starts_on', 'ends_on', 'days', 'notes', 'status', 'decision_note', 'cancel_reason', 'created_at',
                 ])))->all(),
+            // Only what the driver reported: staff-recorded incidents carry office notes.
             'incidents' => VehicleIncident::with(VehicleIncidentController::RELATIONS)
-                ->where(fn ($q) => $q->where('driver_id', $d->id)->orWhere('reported_by_driver_id', $d->id))
+                ->where('reported_by_driver_id', $d->id)
                 ->orderByDesc('occurred_on')->orderByDesc('id')->limit(100)->get()
                 ->map(fn ($i) => [
                     'id' => $i->id, 'type' => $i->type, 'occurred_on' => $i->occurred_on->toDateString(), 'location' => $i->location,

@@ -103,6 +103,10 @@ it('answers one generic message and locks after five wrong PINs', function () {
     RateLimiter::clear('portal-phone:'.$b->slug.'|255712000002');
     dpLogin($b, '255712000002', $pin)->assertStatus(429)->assertJsonPath('message', fn ($m) => str_starts_with($m, 'Too many wrong PINs.'));
 
+    // While locked, a wrong PIN gets the generic answer (the lock is not revealed).
+    RateLimiter::clear('portal-phone:'.$b->slug.'|255712000002');
+    dpLogin($b, '255712000002', '000000' === $pin ? '111111' : '000000')->assertStatus(422)->assertJsonPath('message', DriverPortalController::WRONG);
+
     // Resetting the PIN clears the lock.
     $pin2 = dpPin($b, $d);
     RateLimiter::clear('portal-phone:'.$b->slug.'|255712000002');
@@ -219,6 +223,11 @@ it('reports an incident on the current vehicle without changing its status', fun
 
     fltActAs($b);
     $this->getJson('/api/v1/vehicle-incidents')->assertJsonPath('data.0.reported_by_driver.id', $d->id)->assertJsonPath('data.0.reported_by', null);
+
+    // A staff-recorded incident about this driver (with office notes) is not shown to the driver.
+    $this->postJson('/api/v1/vehicle-incidents', ['vehicle_id' => $ag->vehicle_id, 'driver_id' => $d->id, 'type' => 'other', 'occurred_on' => dpDate(0), 'description' => 'Office note: warn driver'])->assertCreated();
+    $incidents = $this->withHeaders($h)->getJson('/api/v1/driver-portal/requests')->json('data.incidents');
+    expect($incidents)->toHaveCount(1)->and($incidents[0]['description'])->toBe('Taken at night');
 
     // Without a vehicle.
     $this->postJson("/api/v1/assignments/{$ag->vehicle_assignment_id}/end", ['ends_on' => dpDate(0), 'reason' => 'Done'])->assertSuccessful();
