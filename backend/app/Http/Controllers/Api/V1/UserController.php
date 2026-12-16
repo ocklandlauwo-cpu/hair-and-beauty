@@ -7,8 +7,10 @@ use App\Http\Requests\Api\V1\StoreUserRequest;
 use App\Http\Requests\Api\V1\UpdateUserRequest;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\DuplicateUser;
 use App\Support\Permissions;
 use App\Support\Subscription\Entitlements;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Arr;
@@ -40,23 +42,11 @@ class UserController extends Controller
         $data = $request->validated();
         $role = $request->requestedRole();
 
-        $user = DB::transaction(function () use ($request, $data, $role) {
-            // An inactive user does not count towards the limit.
-            if ((bool) ($data['is_active'] ?? true)) {
-                Entitlements::forUser($request->user())->lockAndAssertCanAdd('users');
-            }
-
-            $user = new User(Arr::except($data, ['role_id']));
-            // With role_id the base role follows the role; with `role` alone the users_resolve_role
-            // trigger gives the user that base's built-in role.
-            if ($role !== null) {
-                $user->role = $role->base_role;
-                $user->role_id = $role->id;
-            }
-            $user->save();
-
-            return $user;
-        });
+        try {
+            $user = $this->createUser($request, $data, $role);
+        } catch (UniqueConstraintViolationException $e) {
+            throw DuplicateUser::toValidation($e);
+        }
 
         return response()->json(['data' => $user->fresh()->only(self::FIELDS)], 201);
     }
@@ -67,30 +57,34 @@ class UserController extends Controller
         $data = $request->validated();
         $role = $request->requestedRole();
 
-        DB::transaction(function () use ($request, $user, $data, $role) {
-            // Reactivating adds an active user. Re-read under the lock in case a
-            // concurrent request already reactivated this one.
-            if ((bool) ($data['is_active'] ?? false) && ! $user->is_active) {
-                $entitlements = Entitlements::forUser($request->user());
-                $entitlements->lock();
-                if (! $user->refresh()->is_active) {
-                    $entitlements->assertCanAdd('users');
+        try {
+            DB::transaction(function () use ($request, $user, $data, $role) {
+                // Reactivating adds an active user. Re-read under the lock in case a
+                // concurrent request already reactivated this one.
+                if ((bool) ($data['is_active'] ?? false) && ! $user->is_active) {
+                    $entitlements = Entitlements::forUser($request->user());
+                    $entitlements->lock();
+                    if (! $user->refresh()->is_active) {
+                        $entitlements->assertCanAdd('users');
+                    }
                 }
-            }
 
-            $user->fill(Arr::except($data, ['role_id']));
-            // With role_id the base role follows the role. With `role` alone a changed base role
-            // moves the user to that base's built-in role (users_resolve_role trigger); the same
-            // base role keeps the user's role.
-            if ($role !== null) {
-                $user->role = $role->base_role;
-                $user->role_id = $role->id;
-            }
+                $user->fill(Arr::except($data, ['role_id']));
+                // With role_id the base role follows the role. With `role` alone a changed base role
+                // moves the user to that base's built-in role (users_resolve_role trigger); the same
+                // base role keeps the user's role.
+                if ($role !== null) {
+                    $user->role = $role->base_role;
+                    $user->role_id = $role->id;
+                }
 
-            $this->assertKeepsAnAdministrator($user);
+                $this->assertKeepsAnAdministrator($user);
 
-            $user->save();
-        });
+                $user->save();
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            throw DuplicateUser::toValidation($e);
+        }
         Permissions::forget($user);
 
         return response()->json(['data' => $user->fresh()->only(self::FIELDS)]);
@@ -132,5 +126,26 @@ class UserController extends Controller
                 'message' => 'This is the last active Administrator. Give another user the Administrator role first.',
             ], 422));
         }
+    }
+
+    private function createUser(StoreUserRequest $request, array $data, ?Role $role): User
+    {
+        return DB::transaction(function () use ($request, $data, $role) {
+            // An inactive user does not count towards the limit.
+            if ((bool) ($data['is_active'] ?? true)) {
+                Entitlements::forUser($request->user())->lockAndAssertCanAdd('users');
+            }
+
+            $user = new User(Arr::except($data, ['role_id']));
+            // With role_id the base role follows the role; with `role` alone the users_resolve_role
+            // trigger gives the user that base's built-in role.
+            if ($role !== null) {
+                $user->role = $role->base_role;
+                $user->role_id = $role->id;
+            }
+            $user->save();
+
+            return $user;
+        });
     }
 }

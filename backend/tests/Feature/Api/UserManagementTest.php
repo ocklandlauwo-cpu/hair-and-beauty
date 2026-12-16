@@ -71,3 +71,25 @@ it('rejects an invalid phone number', function () {
         'password' => 'password123', 'role' => 'store_keeper', 'phone' => 'call me',
     ])->assertUnprocessable()->assertJsonValidationErrors('phone');
 });
+
+it('answers 422, not 500, when a concurrent request takes the email first', function () {
+    $admin = User::factory()->admin()->create();
+    Sanctum::actingAs($admin);
+    $email = 'race'.uniqid().'@example.com';
+
+    // Another request inserts the same email between the duplicate check and our insert.
+    User::creating(function (User $u) use ($email) {
+        static $done = false;
+        if (! $done && $u->email === $email) {
+            $done = true;
+            DB::table('users')->insert([
+                'name' => 'Racer', 'email' => $email, 'password' => 'x', 'role' => 'seller', 'business_id' => 1,
+                'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+    });
+
+    $this->postJson('/api/v1/users', [
+        'name' => 'Racing Admin', 'email' => $email, 'password' => 'secret123', 'password_confirmation' => 'secret123', 'role' => 'admin',
+    ])->assertStatus(422)->assertJsonPath('errors.email.0', 'The email has already been taken.');
+});

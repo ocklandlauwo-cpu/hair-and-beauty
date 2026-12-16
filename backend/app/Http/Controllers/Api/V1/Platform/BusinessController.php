@@ -12,9 +12,11 @@ use App\Models\SubscriptionEntry;
 use App\Services\Sms\SmsBalance;
 use App\Models\User;
 use App\Services\Platform\CreateBusiness;
+use App\Support\DuplicateUser;
 use App\Support\BusinessContext;
 use App\Support\Subscription\AccessStatus;
 use App\Support\Subscription\Entitlements;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -94,7 +96,16 @@ class BusinessController extends Controller
 
     public function store(StoreBusinessRequest $request, CreateBusiness $create): JsonResponse
     {
-        $business = $create->handle($request->validated(), $request->user());
+        // Two wizards racing: the loser of a slug race retries once (a new slug is picked); the loser of
+        // an admin email / phone race gets the same 422 as the duplicate check.
+        try {
+            $business = $create->handle($request->validated(), $request->user());
+        } catch (UniqueConstraintViolationException $e) {
+            if (! str_contains($e->getMessage(), 'businesses_slug_unique')) {
+                throw DuplicateUser::toValidation($e, 'admin.');
+            }
+            $business = $create->handle($request->validated(), $request->user());
+        }
 
         // No limit here (the plan was just chosen), but say so when the shops exceed it.
         $warning = $business->isVehicle() ? null : Entitlements::for($business)->overLimitWarning('shops');
