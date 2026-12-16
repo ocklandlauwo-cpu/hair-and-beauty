@@ -15,7 +15,7 @@ Reviewers deferred these items. None of them blocks the deploy.
 - Purchases into the store don't check the store's `is_active`. There is no store-deactivation flow today.
 - The `2026_12_01_090000` migration's `down()` removes `ai_reports` / `asked_products` from Professional even if they were there before. The runbook forbids rollback in production anyway.
 - Set a migration `lock_timeout`, so the `ALTER TABLE businesses` can't queue requests behind a long transaction.
-- The existing **`GET /charts/purchases-by-month` returns 500**: it sums `purchases.total_amount`, a column that doesn't exist. This was already broken in production before this branch.
+- ~~The existing **`GET /charts/purchases-by-month` returns 500**.~~ Fixed 2026-12-08 (9abb587).
 
 ## Tests
 

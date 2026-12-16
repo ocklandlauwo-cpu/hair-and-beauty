@@ -12,9 +12,9 @@ Reviewers deferred these items. None of them lets one business read or change an
 
 ## Hardening (any time)
 
-- Add `BEFORE DELETE` triggers on `subscription_entries` and `impersonation_logs`, and a `BEFORE UPDATE` trigger on `subscription_entries` that allows only the void columns. `db:bootstrap` grants the app role DELETE on all tables, so today only application code keeps the history append-only.
-- Expired impersonation tokens leave their `impersonation_logs.ended_at` NULL and their token rows in place. Add a scheduled cleanup that prunes them and closes the logs (effective end = started_at + 120 minutes).
-- A `business_inactive` 403 (not impersonating) drops the token in the browser without revoking it on the server. Revoke it first.
+- ~~Add `BEFORE DELETE` triggers on `subscription_entries` and `impersonation_logs`, and a `BEFORE UPDATE` trigger on `subscription_entries` that allows only the void columns.~~ **Done 2026-12-16** (migration `2026_12_16_100000_append_only_history_triggers`, commit 9647198; also blocks deletes on rent payments, rent corrections and vehicle expenses).
+- ~~Expired impersonation tokens leave their `impersonation_logs.ended_at` NULL and their token rows in place.~~ **Done 2026-12-16**: hourly `auth:prune-sessions` (commit dbcafc8) closes those logs and deletes expired staff and driver tokens.
+- ~~A `business_inactive` 403 (not impersonating) drops the token in the browser without revoking it on the server.~~ **Done 2026-12-16**: the middleware revokes it (commit 384a8bf).
 - Multi-tab sync while impersonating: listen for `storage` events.
 - `BusinessContext` static state is never reset between requests in long-lived workers. This only matters if Octane or queue workers are introduced.
 - Two concurrent requests can still return a 500 instead of a 422: a slug race in the business wizard, and a race on the duplicate email/phone check. Either way the data stays consistent.

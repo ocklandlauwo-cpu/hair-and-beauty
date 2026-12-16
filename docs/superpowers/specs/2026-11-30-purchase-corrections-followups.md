@@ -4,7 +4,7 @@ Reviewers deferred these items. None of them blocks the deploy.
 
 ## Bug found that was already there (report to owner)
 
-- `ChartController@purchasesByMonth` sums `purchases.total_amount`, but that column does not exist. The purchases-by-month chart endpoint was already failing in production before this change. The fix is to sum `purchase_items.quantity * unit_cost` per month, excluding deleted purchases.
+- ~~`ChartController@purchasesByMonth` sums `purchases.total_amount`, but that column does not exist.~~ Fixed 2026-12-08 (9abb587). The purchases-by-month chart endpoint was already failing in production before this change. The fix is to sum `purchase_items.quantity * unit_cost` per month, excluding deleted purchases.
 
 ## Hardening
 

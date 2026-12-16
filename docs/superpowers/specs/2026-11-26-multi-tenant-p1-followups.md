@@ -18,7 +18,7 @@ Reviewers deferred these items during Project 1. None of them allows one busines
 - `2026_11_26_090100` `down()` recreates uniques with Laravel's default names rather than the original names it found.
 - `PhoneNumber::normalize`: map a 9-digit local number (e.g. `754405596`) to `255…` as well.
 - `users` keeps both `users_email_unique` and `users_email_lower_unique`. The first is now redundant.
-- Login: run a dummy `Hash::check` when the user is not found, so response timing doesn't reveal which logins exist.
+- ~~Login: run a dummy `Hash::check` when the user is not found.~~ Already done (`LoginController::DUMMY_HASH`).
 
 ## Tests and code tidiness
 
