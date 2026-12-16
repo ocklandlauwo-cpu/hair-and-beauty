@@ -83,7 +83,7 @@ Some owners sell vehicles to drivers in instalments rather than renting them for
 
   `status` gains `completed`. Checks: rent rows carry no contract amounts; `completed` exactly when `transferred_on` is set.
 - **`vehicles.status`** gains `transferred`. `Vehicle::COUNTED` is unchanged, so `transferred` is not counted.
-- **Corrections:** the correctable fields add `contract_total`, `purchase_deposit` and `cash_value`. Each is audited. The new total must stay ≥ purchase deposit, and ≥ what has been paid.
+- **Corrections:** the correctable fields add `contract_total`, `purchase_deposit` and `cash_value`. Each is audited. The purchase deposit must stay below the total. *(Built that way: a total lowered below what was paid is allowed and shows as overpaid, to refund, rather than being refused.)* A completed (transferred) agreement cannot be corrected.
 
 ### Ledger
 
