@@ -13,8 +13,10 @@ use App\Http\Controllers\Api\V1\Fleet\FleetDocumentController;
 use App\Http\Controllers\Api\V1\Fleet\FleetReminderController;
 use App\Http\Controllers\Api\V1\Fleet\GuarantorController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleController;
+use App\Http\Controllers\Api\V1\Fleet\VehicleDashboardController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleExpenseController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleIncidentController;
+use App\Http\Controllers\Api\V1\Fleet\VehicleReportController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleStatusController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleTypeController;
 use App\Http\Controllers\Api\V1\Auth\EndImpersonationController;
@@ -316,6 +318,10 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('/rental-agreements/{agreement}/terms/preview', [RentalAgreementController::class, 'previewTerm'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.terms.preview');
             Route::delete('/rental-agreements/{agreement}/terms/{term}', [RentalAgreementController::class, 'destroyTerm'])->whereNumber(['agreement', 'term'])->middleware('permission:rent.manage')->name('rental-agreements.terms.destroy');
             Route::post('/vehicles/{vehicle}/status', [VehicleStatusController::class, 'store'])->whereNumber('vehicle')->middleware('permission:fleet.manage')->name('vehicles.status');
+
+            // V6: dashboard (fleet.view or rent.view) and reports (per-report permissions); checked in the controllers.
+            Route::get('/vehicle-dashboard', [VehicleDashboardController::class, 'show'])->name('vehicle-dashboard');
+            Route::get('/vehicle-reports/{report}', [VehicleReportController::class, 'show'])->where('report', '[a-z-]+')->name('vehicle-reports.show');
 
             // V5: expenses (fleet.expenses), incidents (fleet.incidents), reminders (fleet.manage); reads need fleet.view.
             Route::get('/vehicle-expenses', [VehicleExpenseController::class, 'index'])->middleware('permission:fleet.view')->name('vehicle-expenses.index');
