@@ -320,9 +320,12 @@ it('deactivating a business blocks its existing admin token', function () {
         ->assertForbidden()
         ->assertExactJson(['code' => 'business_inactive', 'message' => 'This business account is not active.']);
 
+    // The refused token was revoked: after switching the business back on, the admin signs in again.
     $this->patchJson("/api/v1/platform/businesses/{$id}/active", ['is_active' => true], bmSuperAdmin())->assertOk();
     Auth::forgetGuards();
-    $this->getJson('/api/v1/products', $adminHeaders)->assertOk();
+    $this->getJson('/api/v1/products', $adminHeaders)->assertUnauthorized();
+    Auth::forgetGuards();
+    $this->getJson('/api/v1/products', bmLogin($payload['admin']['email']))->assertOk();
 
     $this->patchJson("/api/v1/platform/businesses/{$id}/active", [], bmSuperAdmin())
         ->assertUnprocessable()->assertJsonValidationErrors(['is_active']);

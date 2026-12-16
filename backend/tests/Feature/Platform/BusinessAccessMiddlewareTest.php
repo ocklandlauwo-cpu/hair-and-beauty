@@ -65,9 +65,20 @@ it('a token issued before the business was switched off stops working on the nex
     $this->getJson('/api/v1/products', $headers)
         ->assertForbidden()
         ->assertExactJson(['code' => 'business_inactive', 'message' => 'This business account is not active.']);
-    $this->postJson('/api/v1/categories', ['name' => 'Off '.uniqid()], $headers)
-        ->assertForbidden()
-        ->assertJsonPath('code', 'business_inactive');
+
+    // Hardening: the token is revoked on the server, not only dropped by the browser.
+    expect($user->tokens()->count())->toBe(0);
+    app('auth')->forgetGuards();
+    $this->postJson('/api/v1/categories', ['name' => 'Off '.uniqid()], $headers)->assertUnauthorized();
+});
+
+it('keeps a log-in-as token on an inactive business for the browser to end', function () {
+    $user = User::factory()->admin()->create();
+    $token = $user->createToken(\App\Http\Controllers\Api\V1\Platform\ImpersonationController::TOKEN_NAME, ['*'], now()->addHour())->plainTextToken;
+    Business::whereKey(1)->update(['is_active' => false]);
+
+    $this->getJson('/api/v1/products', ['Authorization' => 'Bearer '.$token])->assertForbidden()->assertJsonPath('code', 'business_inactive');
+    expect($user->tokens()->count())->toBe(1);
 });
 
 it('computes the access status with a single subscription query per request', function () {

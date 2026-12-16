@@ -2,11 +2,13 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\Api\V1\Platform\ImpersonationController;
 use App\Models\Business;
 use App\Models\User;
 use App\Support\Subscription\AccessStatus;
 use Closure;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -51,7 +53,7 @@ class EnsureBusinessAccess
             $business = Business::withoutGlobalScopes()->find($user->business_id);
 
             if ($business === null) {
-                return $this->deny('business_inactive', self::INACTIVE_MESSAGE);
+                return $this->inactive($user);
             }
 
             $access = AccessStatus::for($business);
@@ -59,7 +61,7 @@ class EnsureBusinessAccess
         }
 
         if ($access->status === AccessStatus::INACTIVE) {
-            return $this->deny('business_inactive', self::INACTIVE_MESSAGE);
+            return $this->inactive($user);
         }
 
         if ($access->status === AccessStatus::READ_ONLY
@@ -69,6 +71,21 @@ class EnsureBusinessAccess
         }
 
         return $next($request);
+    }
+
+    /**
+     * A switched-off business: the sign-in token used is revoked on the server too (not only dropped
+     * by the browser). A "log in as" token is left for the browser, which ends it through
+     * /auth/impersonation/end so the log gets its real end time.
+     */
+    private function inactive(User $user): Response
+    {
+        $token = $user->currentAccessToken();
+        if ($token instanceof PersonalAccessToken && $token->name !== ImpersonationController::TOKEN_NAME) {
+            $token->delete();
+        }
+
+        return $this->deny('business_inactive', self::INACTIVE_MESSAGE);
     }
 
     private function deny(string $code, string $message): Response
