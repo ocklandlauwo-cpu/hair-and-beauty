@@ -149,6 +149,8 @@ export interface RentSuspensionRow {
   notes: string | null
   status: SuspensionStatus
   requested_by: UserRef
+  /** V7: sent by the driver from the portal. */
+  requested_by_driver?: { id: number; full_name: string } | null
   decided_by: UserRef
   decided_at: string | null
   decision_note: string | null

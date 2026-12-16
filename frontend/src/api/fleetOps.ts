@@ -91,6 +91,8 @@ export interface IncidentRow {
   resolved_on: string | null
   resolved_by: UserRef
   reported_by: UserRef
+  /** V7: reported by the driver from the portal. */
+  reported_by_driver?: DriverRef
   created_at: string | null
 }
 

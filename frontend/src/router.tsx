@@ -56,6 +56,7 @@ import FleetExpensesPage from '@/pages/fleetops/ExpensesPage'
 import IncidentsPage from '@/pages/fleetops/IncidentsPage'
 import RemindersPage from '@/pages/fleetops/RemindersPage'
 import VehicleReportsPage from '@/pages/fleetops/VehicleReportsPage'
+import { PortalHome, PortalLayout, PortalLogin, PortalPayments, PortalRequests, PortalSchedule } from '@/portal/PortalPages'
 import FleetPage from '@/pages/fleet/FleetPage'
 import VehicleFormPage from '@/pages/fleet/VehicleFormPage'
 import VehicleDetailPage from '@/pages/fleet/VehicleDetailPage'
@@ -72,6 +73,22 @@ export const appRoutes: RouteObject[] = [
   {
     path: '/login',
     element: <Navigate to="/biashara-kidigit" replace />,
+  },
+  // Vehicle V7: the driver portal, with its own session (never the staff login).
+  {
+    path: '/driver/:slug',
+    children: [
+      { index: true, element: <PortalLogin /> },
+      {
+        element: <PortalLayout />,
+        children: [
+          { path: 'home', element: <PortalHome /> },
+          { path: 'schedule', element: <PortalSchedule /> },
+          { path: 'payments', element: <PortalPayments /> },
+          { path: 'requests', element: <PortalRequests /> },
+        ],
+      },
+    ],
   },
   {
     element: <ProtectedRoute />,

@@ -249,7 +249,15 @@ export default function IncidentsPage() {
     },
     { key: 'type', header: 'Type', render: (i: IncidentRow) => typeLabel(i.type) },
     { key: 'driver', header: 'Driver', render: (i: IncidentRow) => i.driver?.full_name ?? '—' },
-    { key: 'description', header: 'What happened', render: (i: IncidentRow) => i.description },
+    {
+      key: 'description', header: 'What happened',
+      render: (i: IncidentRow) => (
+        <>
+          {i.description}
+          {i.reported_by_driver && <span className="ml-2 rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-700">From the driver</span>}
+        </>
+      ),
+    },
     { key: 'loss', header: 'Estimated loss', className: 'text-right', render: (i: IncidentRow) => fmtMoney(i.estimated_loss) },
     {
       key: 'insurance', header: 'Insurance',

@@ -196,7 +196,7 @@ export default function AgreementDetailPage() {
       render: (s: RentSuspensionRow) => s.status === 'rejected' ? `Rejected: ${s.decision_note}`
         : s.status === 'cancelled' ? `Cancelled: ${s.cancel_reason}` : (s.notes ?? '—'),
     },
-    { key: 'by', header: 'Requested by', render: (s: RentSuspensionRow) => s.requested_by?.name ?? '—' },
+    { key: 'by', header: 'Requested by', render: (s: RentSuspensionRow) => (s.requested_by_driver ? 'Driver (portal)' : s.requested_by?.name ?? '—') },
     ...(canApproveSuspension
       ? [{
           key: 'actions', header: '',

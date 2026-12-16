@@ -146,6 +146,8 @@ export interface DriverDetail extends DriverRow {
   created_at: string | null
   guarantors: Guarantor[]
   assignments: DriverAssignmentRow[]
+  /** V7: the driver portal (PIN set and the driver active). */
+  portal?: { enabled: boolean; pin_set_at: string | null; last_login_at: string | null; locked_until: string | null }
 }
 
 export interface DriverInput {
@@ -222,6 +224,9 @@ export const fleetApi = {
   createVehicle: (data: VehicleInput) => api.post<ApiResponse<VehicleDetail>>('/vehicles', data),
   updateVehicle: (id: number, data: VehicleInput) => api.put<ApiResponse<VehicleDetail>>(`/vehicles/${id}`, data),
   deleteVehicle: (id: number) => api.delete<void>(`/vehicles/${id}`),
+  setPortalPin: (driverId: number) =>
+    api.post<ApiResponse<{ pin: string; portal_path: string; portal: NonNullable<DriverDetail['portal']> }>>(`/drivers/${driverId}/portal-pin`),
+  disablePortal: (driverId: number) => api.delete<ApiResponse<{ portal: NonNullable<DriverDetail['portal']> }>>(`/drivers/${driverId}/portal-pin`),
   changeVehicleStatus: (id: number, data: { status: VehicleStatus; reason?: string | null }) =>
     api.post<ApiResponse<{ id: number; status: VehicleStatus }>>(`/vehicles/${id}/status`, data),
 
