@@ -14,10 +14,11 @@ import LocationsCard from '@/components/platform/LocationsCard'
 import EntriesTable from '@/components/platform/EntriesTable'
 import RecordPaymentDialog from '@/components/platform/RecordPaymentDialog'
 import AddAddonDialog from '@/components/platform/AddAddonDialog'
+import EditBusinessDialog from '@/components/platform/EditBusinessDialog'
 import AddDaysDialog from '@/components/platform/AddDaysDialog'
 import LoginAsDialog from '@/components/platform/LoginAsDialog'
 
-type DialogName = 'payment' | 'addon' | 'days' | 'login'
+type DialogName = 'payment' | 'addon' | 'days' | 'login' | 'edit'
 
 const ROLE_LABEL: Record<string, string> = { admin: 'Admin', store_keeper: 'Store keeper', seller: 'Seller', super_admin: 'Super Admin' }
 
@@ -61,6 +62,7 @@ export default function BusinessDetailPage() {
           <StatusBadge status={access.status} />
         </div>
         <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setDialog('edit')} className={secondaryButton}>Edit</button>
           <button type="button" onClick={() => setDialog('payment')} className={primaryButton}>Record payment</button>
           <button type="button" onClick={() => setDialog('addon')} className={secondaryButton}>Add add-on</button>
           <button type="button" onClick={() => setDialog('days')} className={secondaryButton}>Add days</button>
@@ -128,6 +130,7 @@ export default function BusinessDetailPage() {
       </section>
 
       {dialog === 'payment' && <RecordPaymentDialog businessId={b.id} currentPlanId={b.plan?.id ?? null} businessType={b.business_type ?? 'retail'} onClose={close} />}
+      {dialog === 'edit' && <EditBusinessDialog businessId={b.id} onClose={close} />}
       {dialog === 'addon' && <AddAddonDialog businessId={b.id} businessType={b.business_type ?? 'retail'} smsPack={b.sms_pack} onClose={close} />}
       {dialog === 'days' && <AddDaysDialog businessId={b.id} onClose={close} />}
       {dialog === 'login' && <LoginAsDialog businessId={b.id} businessActive={b.is_active} users={b.users} onClose={close} />}

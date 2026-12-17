@@ -11,6 +11,12 @@ import { useInvalidateBusiness } from './useEntryMutation'
 function EditForm({ business, onClose }: { business: PlatformBusinessDetail; onClose: () => void }) {
   const invalidate = useInvalidateBusiness(business.id)
   const [active, setActive] = useState(business.is_active)
+  const [planId, setPlanId] = useState(business.plan ? String(business.plan.id) : '')
+  const plans = useQuery({ queryKey: ['platform', 'plans'], queryFn: () => platformApi.plans().then((r) => r.data.data) })
+  // Active plans of the business's own type; the current one stays listed even if switched off since.
+  const planOptions = (plans.data ?? []).filter((p) =>
+    (p.business_type ?? 'retail') === (business.business_type ?? 'retail') && (p.is_active || p.id === business.plan?.id))
+  const planChanged = planId !== '' && planId !== String(business.plan?.id ?? '')
   const [serverError, setServerError] = useState<string | null>(null)
   const { register, handleSubmit, formState: { errors, isDirty } } = useForm<BusinessDetailsValues>({
     resolver: zodResolver(businessDetailsSchema),
@@ -40,11 +46,12 @@ function EditForm({ business, onClose }: { business: PlatformBusinessDetail; onC
           tin: orNull(v.tin),
         })
       }
+      if (planChanged) await platformApi.setBusinessPlan(business.id, Number(planId))
       if (statusChanged) await platformApi.setBusinessActive(business.id, active)
     },
     onSuccess: () => {
       invalidate()
-      toast.success(statusChanged ? (active ? 'Business saved and activated.' : 'Business saved and deactivated.') : 'Business saved.')
+      toast.success(statusChanged ? (active ? 'Business saved and activated.' : 'Business saved and deactivated.') : planChanged ? 'Business saved; plan changed.' : 'Business saved.')
       onClose()
     },
     onError: (err) => { invalidate(); setServerError(apiErrorMessage(err, 'Could not save the business.')) },
@@ -78,6 +85,25 @@ function EditForm({ business, onClose }: { business: PlatformBusinessDetail; onC
         </div>
       </div>
 
+      <div>
+        <Field id="eb-plan" label="Plan">
+          <select id="eb-plan" value={planId} onChange={(e) => setPlanId(e.target.value)} className={inputClass} disabled={plans.isLoading}>
+            {planId === '' && <option value="">{plans.isLoading ? 'Loading…' : 'Choose a plan'}</option>}
+            {planOptions.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} — TZS {Number(p.monthly_price).toLocaleString('en-US')}/month{p.is_active ? '' : ' (switched off)'}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {planChanged && (
+          <p role="note" className="mt-1 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
+            The new plan's limits and features apply at once. Dates and payments do not change, and nothing is charged: record a payment for any price difference.
+            Until the business's first payment, limits stay at the smallest plan's.
+          </p>
+        )}
+      </div>
+
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-gray-700">Status</legend>
         <div className="flex gap-4">
@@ -102,7 +128,7 @@ function EditForm({ business, onClose }: { business: PlatformBusinessDetail; onC
         <button type="button" onClick={onClose} className={secondaryButton}>Cancel</button>
         <button
           type="submit"
-          disabled={save.isPending || (!isDirty && !statusChanged)}
+          disabled={save.isPending || (!isDirty && !statusChanged && !planChanged)}
           className={statusChanged && !active ? 'rounded-xl bg-red-600 px-4 h-10 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50' : primaryButton}
         >
           {save.isPending ? 'Saving…' : statusChanged && !active ? 'Save and deactivate' : 'Save'}

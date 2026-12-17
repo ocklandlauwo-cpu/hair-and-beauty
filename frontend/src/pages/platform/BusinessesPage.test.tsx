@@ -10,7 +10,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 vi.mock('@/api/platform', async (orig) => ({
   ...(await orig<typeof import('@/api/platform')>()),
-  platformApi: { businesses: vi.fn(), business: vi.fn(), updateBusiness: vi.fn(), setBusinessActive: vi.fn() },
+  platformApi: { businesses: vi.fn(), business: vi.fn(), updateBusiness: vi.fn(), setBusinessActive: vi.fn(), setBusinessPlan: vi.fn(), plans: vi.fn() },
 }))
 
 const row = {
@@ -81,6 +81,12 @@ describe('BusinessesPage', () => {
     const open = async () => {
       vi.mocked(platformApi.businesses).mockResolvedValue({ data: { data: [row] } } as never)
       vi.mocked(platformApi.business).mockResolvedValue({ data: { data: detail } } as never)
+      vi.mocked(platformApi.plans).mockResolvedValue({ data: { data: [
+        { id: 3, code: 'professional', name: 'Professional', monthly_price: '75000.00', is_active: true, business_type: 'retail' },
+        { id: 2, code: 'business', name: 'Business', monthly_price: '40000.00', is_active: true, business_type: 'retail' },
+        { id: 9, code: 'veh_starter', name: 'Fleet Starter', monthly_price: '10000.00', is_active: true, business_type: 'vehicle' },
+        { id: 5, code: 'old', name: 'Old Retail', monthly_price: '1.00', is_active: false, business_type: 'retail' },
+      ] } } as never)
       renderPage()
       await userEvent.click(await screen.findByRole('button', { name: 'Edit Hair & Beauty Intelligence' }))
       return screen.findByLabelText('Business name')
@@ -120,6 +126,23 @@ describe('BusinessesPage', () => {
       await userEvent.click(screen.getByLabelText('Inactive'))
       await userEvent.click(screen.getByRole('button', { name: 'Save and deactivate' }))
       expect(await screen.findByRole('alert')).toBeInTheDocument()
+      expect(platformApi.setBusinessActive).not.toHaveBeenCalled()
+    })
+
+    it('changes the plan to another plan of the same type, with a note', async () => {
+      vi.mocked(platformApi.setBusinessPlan).mockResolvedValue({ data: { data: row } } as never)
+      await open()
+      const plan = screen.getByLabelText('Plan')
+      await waitFor(() => expect(screen.getByRole('option', { name: /^Business — TZS 40,000\/month/ })).toBeInTheDocument())
+      expect(plan).toHaveValue('3')
+      expect(screen.queryByRole('option', { name: /Fleet Starter/ })).toBeNull()
+      expect(screen.queryByRole('option', { name: /Old Retail/ })).toBeNull()
+
+      await userEvent.selectOptions(plan, '2')
+      expect(screen.getByRole('note')).toHaveTextContent("The new plan's limits and features apply at once")
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(platformApi.setBusinessPlan).toHaveBeenCalledWith(1, 2))
+      expect(platformApi.updateBusiness).not.toHaveBeenCalled()
       expect(platformApi.setBusinessActive).not.toHaveBeenCalled()
     })
   })

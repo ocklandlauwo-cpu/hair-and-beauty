@@ -9,11 +9,11 @@ use App\Http\Requests\Api\V1\Platform\UpdateBusinessRequest;
 use App\Models\Business;
 use App\Models\Location;
 use App\Models\SubscriptionEntry;
-use App\Services\Sms\SmsBalance;
 use App\Models\User;
 use App\Services\Platform\CreateBusiness;
-use App\Support\DuplicateUser;
+use App\Services\Sms\SmsBalance;
 use App\Support\BusinessContext;
+use App\Support\DuplicateUser;
 use App\Support\Subscription\AccessStatus;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -126,6 +126,24 @@ class BusinessController extends Controller
     {
         $data = $request->validate(['is_active' => ['required', 'boolean']]);
         $business->update(['is_active' => (bool) $data['is_active']]);
+
+        return response()->json(['data' => $this->summary($this->fresh($business))]);
+    }
+
+    /**
+     * Changes the plan directly (Super Admin): an active plan of the business's own type. Dates and
+     * payments do not move; a payment recorded later sets the plan again, as it always has.
+     */
+    public function setPlan(Request $request, Business $business): JsonResponse
+    {
+        $data = $request->validate([
+            'plan_id' => ['required', 'integer', Rule::exists('plans', 'id')
+                ->where('is_active', true)
+                ->where('business_type', $business->business_type ?? 'retail')],
+        ], ['plan_id.exists' => 'Choose an active plan for this type of business.']);
+
+        $business->update(['plan_id' => (int) $data['plan_id']]);
+        Entitlements::forget($business);
 
         return response()->json(['data' => $this->summary($this->fresh($business))]);
     }

@@ -284,6 +284,9 @@ export const platformApi = {
     api.post<ApiResponse<{ id: number }> & { warning?: string }>('/platform/businesses', payload),
   updateBusiness: (id: number, payload: UpdateBusinessPayload) =>
     api.put<ApiResponse<PlatformBusiness>>(`/platform/businesses/${id}`, payload),
+  /** Changes the plan directly: an active plan of the business's own type. Dates and payments do not move. */
+  setBusinessPlan: (id: number, planId: number) =>
+    api.patch<ApiResponse<PlatformBusiness>>(`/platform/businesses/${id}/plan`, { plan_id: planId }),
   setBusinessActive: (id: number, isActive: boolean) =>
     api.patch<ApiResponse<PlatformBusiness>>(`/platform/businesses/${id}/active`, { is_active: isActive }),
   createLocation: (businessId: number, payload: { name: string; type: 'store' | 'shop' }) =>

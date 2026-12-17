@@ -410,3 +410,38 @@ it('wizard keeps a plain retail business at retail prices only', function () {
     test()->postJson('/api/v1/platform/businesses', bmPayload(['wholesale' => 'yes']), bmSuperAdmin())
         ->assertUnprocessable()->assertJsonValidationErrors('wholesale');
 });
+
+// --- Changing the plan directly (owner request, 17 Dec 2026) -----------------
+
+it('lets the super admin change the plan to an active plan of the same type', function () {
+    $b = bmCreate();
+    $h = bmSuperAdmin();
+    $professional = Plan::where('code', 'professional')->firstOrFail();
+
+    $this->patchJson("/api/v1/platform/businesses/{$b->id}/plan", ['plan_id' => $professional->id], $h)->assertOk()
+        ->assertJsonPath('data.plan.code', 'professional');
+    expect($b->fresh()->plan_id)->toBe($professional->id);
+
+    // Access dates do not move with the plan.
+    $this->getJson("/api/v1/platform/businesses/{$b->id}", $h)->assertJsonPath('data.access.ends_at', \App\Support\Subscription\AccessStatus::for($b->fresh())->toArray()['ends_at']);
+});
+
+it('refuses a plan of the other business type, an inactive plan, or an unknown one', function () {
+    $b = bmCreate();
+    $h = bmSuperAdmin();
+    $vehiclePlan = Plan::where('business_type', 'vehicle')->where('is_active', true)->value('id');
+    $inactive = Plan::create(['code' => 'old-'.uniqid(), 'name' => 'Old', 'business_type' => 'retail', 'monthly_price' => 1, 'annual_price' => 1, 'max_shops' => 1, 'max_users' => 1, 'max_products' => 1, 'sms_per_month' => 0, 'features' => [], 'is_active' => false]);
+
+    foreach ([$vehiclePlan, $inactive->id, 999999] as $planId) {
+        $this->patchJson("/api/v1/platform/businesses/{$b->id}/plan", ['plan_id' => $planId], $h)
+            ->assertUnprocessable()->assertJsonValidationErrors('plan_id');
+    }
+    expect($b->fresh()->plan_id)->toBe(Plan::where('code', 'business')->value('id'));
+});
+
+it('lets only the super admin change a plan', function () {
+    $b = bmCreate();
+    $admin = User::withoutGlobalScopes()->where('business_id', $b->id)->firstOrFail();
+    $this->patchJson("/api/v1/platform/businesses/{$b->id}/plan", ['plan_id' => Plan::where('code', 'starter')->value('id')], bmHeaders($admin))
+        ->assertForbidden();
+});

@@ -125,6 +125,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::get('/businesses/{business}', [BusinessController::class, 'show'])->whereNumber('business')->name('businesses.show');
         Route::put('/businesses/{business}', [BusinessController::class, 'update'])->whereNumber('business')->name('businesses.update');
         Route::patch('/businesses/{business}/active', [BusinessController::class, 'setActive'])->whereNumber('business')->name('businesses.active');
+        Route::patch('/businesses/{business}/plan', [BusinessController::class, 'setPlan'])->whereNumber('business')->name('businesses.plan');
         Route::patch('/businesses/{business}/modules', [BusinessController::class, 'setModules'])->whereNumber('business')->name('businesses.modules');
         Route::post('/businesses/{business}/logo', [BusinessLogoController::class, 'store'])->whereNumber('business')->name('businesses.logo.store');
         Route::delete('/businesses/{business}/logo', [BusinessLogoController::class, 'destroy'])->whereNumber('business')->name('businesses.logo.destroy');
