@@ -30,6 +30,7 @@ class RentalAgreement extends Model
             'starts_on' => 'date', 'ends_on' => 'date', 'deposit_amount' => 'decimal:2',
             'contract_total' => 'decimal:2', 'purchase_deposit' => 'decimal:2', 'cash_value' => 'decimal:2',
             'transferred_on' => 'date',
+            'deposit_refunded' => 'decimal:2', 'deposit_deducted' => 'decimal:2', 'deposit_settled_on' => 'date', 'deposit_settled_at' => 'datetime',
         ];
     }
 

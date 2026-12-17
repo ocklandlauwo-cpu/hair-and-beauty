@@ -17,6 +17,7 @@ use App\Models\VehicleAssignment;
 use App\Services\Fleet\VehicleStatusService;
 use App\Services\Rent\RentalAgreements;
 use App\Services\Rent\RentContract;
+use App\Services\Rent\RentDepositSettlement;
 use App\Services\Rent\RentLedger;
 use App\Services\Rent\RentOverview;
 use App\Services\Rent\RentOwnershipTransfer;
@@ -25,6 +26,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Validation\ValidationException;
 
 class RentalAgreementController extends Controller
 {
@@ -108,6 +110,8 @@ class RentalAgreementController extends Controller
             'notes' => $a->notes,
             // The latest issued contract version (FR-06), or null.
             'contract_version' => RentContract::summary($a),
+            // SRS decision 8: how the security deposit was settled, or null.
+            'deposit_settlement' => RentDepositSettlement::present($a),
             'transfer' => $a->status === 'completed' ? [
                 'transferred_on' => $a->transferred_on?->toDateString(),
                 'reference' => $a->transfer_reference,
@@ -171,9 +175,25 @@ class RentalAgreementController extends Controller
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
         ]);
         $a = $this->find($agreement);
+        if (array_key_exists('deposit_amount', $v) && $a->deposit_settled_on !== null && (float) $v['deposit_amount'] !== (float) $a->deposit_amount) {
+            throw ValidationException::withMessages(['deposit_amount' => 'The deposit was already settled and can no longer change.']);
+        }
         $a->update($v);
 
         return response()->json(['data' => self::row($a->fresh())]);
+    }
+
+    /** SRS decision 8: settle the security deposit of an ended agreement (refund, deduct or forfeit). */
+    public function settleDeposit(Request $request, int $agreement): JsonResponse
+    {
+        $v = $request->validate([
+            'refunded' => ['required', 'numeric', 'min:0', 'max:9999999999999999', 'decimal:0,2'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+            'settled_on' => ['required', 'date_format:Y-m-d'],
+        ]);
+        RentDepositSettlement::settle($this->find($agreement), (float) $v['refunded'], $v['reason'] ?? null, $v['settled_on'], $request->user());
+
+        return $this->show($agreement);
     }
 
     public function previewTerm(Request $request, RentalAgreements $service, int $agreement): JsonResponse

@@ -18,6 +18,7 @@ import VoidPaymentDialog from './VoidPaymentDialog'
 import RejectPaymentDialog from './RejectPaymentDialog'
 import { PaymentStatusChip, ReceiptLink, smsLabel } from './paymentUi'
 import ContractSection, { contractStatus } from './ContractSection'
+import DepositSettlementCard from './DepositSettlementCard'
 import DocumentsPanel from '@/components/fleet/DocumentsPanel'
 import PauseRentDialog from './PauseRentDialog'
 import { ContractCard, TransferDialog } from './RentToOwn'
@@ -269,6 +270,8 @@ export default function AgreementDetailPage() {
       </div>
 
       <ContractCard a={a} canTransfer={canManage && can('fleet.manage')} onTransfer={() => setDialog('transfer')} />
+
+      <DepositSettlementCard agreement={a} canManage={canManage} />
 
       {/* FR-06: contract versions, their signed copies and owner approval. */}
       <ContractSection agreement={a} />

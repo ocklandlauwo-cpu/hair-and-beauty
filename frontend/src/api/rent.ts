@@ -218,6 +218,15 @@ export interface ReconciliationReport {
   overlaps: ReconciliationRow[]
 }
 
+export interface DepositSettlement {
+  outcome: 'refunded' | 'deducted' | 'forfeited'
+  refunded: number
+  deducted: number
+  reason: string | null
+  settled_on: string
+  by: string | null
+}
+
 export type ContractVersionStatus = 'issued' | 'approved' | 'superseded'
 
 /** The latest issued contract version of an agreement (FR-06). */
@@ -241,6 +250,8 @@ export interface RentAgreementDetail extends RentRow {
   notes: string | null
   /** Absent from an older backend; null when no contract version was issued. */
   contract_version?: ContractVersionSummary | null
+  /** SRS decision 8: how the security deposit was settled; null until settled (absent from an older backend). */
+  deposit_settlement?: DepositSettlement | null
   assignment: { id: number; starts_on: string; ends_on: string | null } | null
   terms: RentTermRow[]
   corrections: RentCorrectionRow[]
@@ -327,6 +338,8 @@ export const rentApi = {
   contractPdf: (id: number) => api.get<Blob>(`/rental-agreements/${id}/contract`, { responseType: 'blob' }),
   /** Issued contract versions, newest first. */
   listContracts: (agreementId: number) => api.get<ApiResponse<ContractVersion[]>>(`/rental-agreements/${agreementId}/contracts`),
+  settleDeposit: (agreementId: number, data: { refunded: number; reason?: string | null; settled_on: string }) =>
+    api.post<ApiResponse<RentAgreementDetail>>(`/rental-agreements/${agreementId}/deposit-settlement`, data),
   issueContract: (agreementId: number) => api.post<ApiResponse<ContractVersion>>(`/rental-agreements/${agreementId}/contracts`),
   contractVersionPdf: (contractId: number) => api.get<Blob>(`/rental-contracts/${contractId}/pdf`, { responseType: 'blob' }),
   approveContract: (contractId: number) => api.post<ApiResponse<ContractVersion>>(`/rental-contracts/${contractId}/approve`),
