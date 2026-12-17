@@ -56,6 +56,11 @@ class MeController extends Controller
             ],
             // Vehicle V3: whether drivers are texted when a rent payment is approved (missing = on).
             'rent_payment_sms' => RentPaymentSms::enabledFor($business),
+            // Vehicle contracts: the terms the business wrote for its contract PDF.
+            'contract_terms' => ($business->business_type ?? 'retail') === 'vehicle' ? [
+                'sw' => $business->settings['contract_terms_sw'] ?? null,
+                'en' => $business->settings['contract_terms_en'] ?? null,
+            ] : null,
             'access' => AccessStatus::for($business)->toArray(),
             'entitlements' => Entitlements::for($business)->toArray(),
         ] : null];

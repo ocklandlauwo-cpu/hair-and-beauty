@@ -1,0 +1,118 @@
+<?php
+
+use App\Models\Business;
+use App\Models\Driver;
+use App\Models\Guarantor;
+use App\Models\RentalAgreement;
+use App\Services\Rent\RentContract;
+use App\Support\BusinessContext;
+use Carbon\Carbon;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+
+/* Vehicle: contract PDF and signed copy (17 Dec 2026). */
+
+require_once __DIR__.'/fleet_helpers.php';
+
+beforeEach(fn () => Storage::fake('fleet_docs'));
+
+function rcDate(int $offset): string
+{
+    return Carbon::now('Africa/Dar_es_Salaam')->addDays($offset)->toDateString();
+}
+
+/** A driver with a guarantor assigned (through the API) to a new vehicle, with the given rent. */
+function rcAgreement(Business $b, string $plate, array $rent): RentalAgreement
+{
+    $v = fltVehicle($b, fltType($b), $plate);
+    BusinessContext::run($b, fn () => $v->update(['make' => 'Bajaj', 'model' => 'Boxer', 'year' => 2023, 'chassis_number' => 'CH-'.$plate]));
+    $d = BusinessContext::run($b, function () use ($plate) {
+        $d = Driver::create(['full_name' => 'Asha Juma '.$plate, 'phone' => '2557'.str_pad((string) (crc32($plate) % 100000000), 8, '0', STR_PAD_LEFT), 'national_id' => 'NID-'.$plate, 'licence_number' => 'LIC-'.$plate]);
+        Guarantor::create(['driver_id' => $d->id, 'full_name' => 'Mzee Juma', 'phone' => '255700111222', 'relationship' => 'Father']);
+
+        return $d;
+    });
+    fltActAs($b);
+    test()->postJson('/api/v1/assignments', ['vehicle_id' => $v->id, 'driver_id' => $d->id, 'starts_on' => rcDate(-3), 'rent' => $rent])->assertCreated();
+
+    return BusinessContext::run($b, fn () => RentalAgreement::where('vehicle_id', $v->id)->firstOrFail());
+}
+
+function rcHtml(Business $b, RentalAgreement $a): string
+{
+    return BusinessContext::run($b, fn () => view('rent.contract', RentContract::data(RentalAgreement::findOrFail($a->id)))->render());
+}
+
+it('downloads a contract PDF holding the parties, vehicle, rent and the business terms', function () {
+    $b = fltBusiness();
+    $a = rcAgreement($b, 'RC1', ['frequency' => 'monthly', 'due_day' => 15, 'amount' => 300000, 'grace_days' => 2]);
+    $this->putJson('/api/v1/business/settings', ['contract_terms_sw' => 'Dereva atatunza chombo.', 'contract_terms_en' => 'The driver keeps the vehicle in good order.'])->assertOk();
+
+    $this->get("/api/v1/rental-agreements/{$a->id}/contract")->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+
+    $html = rcHtml($b, $a);
+    expect($html)->toContain('Asha Juma RC1')->toContain('NID-RC1')->toContain('LIC-RC1')
+        ->toContain('Mzee Juma')->toContain('RC1')->toContain('Bajaj')->toContain('CH-RC1')
+        ->toContain('300,000')->toContain('Kila mwezi')->toContain('Monthly')->toContain('15')
+        ->toContain('Dereva atatunza chombo.')->toContain('The driver keeps the vehicle in good order.')
+        ->toContain('Mashahidi')->toContain('Witnesses');
+});
+
+it('shows the rent-to-own amounts, and says when the business has written no terms', function () {
+    $b = fltBusiness();
+    $a = rcAgreement($b, 'RC2', ['frequency' => 'daily', 'amount' => 10000, 'kind' => 'rent_to_own', 'contract_total' => 2400000, 'purchase_deposit' => 200000, 'cash_value' => 1800000]);
+
+    $html = rcHtml($b, $a);
+    expect($html)->toContain('2,400,000')->toContain('200,000')->toContain('1,800,000')->toContain('2,200,000')
+        ->toContain('Kodi hadi umiliki')->toContain('Rent-to-own')
+        ->toContain('No additional terms have been written');
+});
+
+it('escapes the business terms', function () {
+    $b = fltBusiness();
+    $a = rcAgreement($b, 'RC3', ['frequency' => 'daily', 'amount' => 10000]);
+    $this->putJson('/api/v1/business/settings', ['contract_terms_en' => '<script>x</script> line'])->assertOk();
+
+    expect(rcHtml($b, $a))->not->toContain('<script>x</script>')->toContain('&lt;script&gt;');
+});
+
+it('needs rent.view for the contract and settings.manage on a vehicle business for the terms', function () {
+    $b = fltBusiness();
+    $a = rcAgreement($b, 'RC4', ['frequency' => 'daily', 'amount' => 10000]);
+
+    fltActAs($b, ['fleet.view']);
+    $this->get("/api/v1/rental-agreements/{$a->id}/contract")->assertForbidden();
+    $this->putJson('/api/v1/business/settings', ['contract_terms_en' => 'x'])->assertForbidden();
+
+    fltActAs($b);
+    $this->putJson('/api/v1/business/settings', ['contract_terms_en' => str_repeat('a', 10001)])->assertUnprocessable()->assertJsonValidationErrors('contract_terms_en');
+    $this->putJson('/api/v1/business/settings', ['contract_terms_en' => 'Short terms.'])->assertOk();
+    $this->getJson('/api/v1/auth/me')->assertJsonPath('data.business.contract_terms.en', 'Short terms.');
+});
+
+it('refuses contract terms on a retail business', function () {
+    \Laravel\Sanctum\Sanctum::actingAs(\App\Models\User::factory()->admin()->create());
+    $this->putJson('/api/v1/business/settings', ['contract_terms_en' => 'x'])->assertUnprocessable()->assertJsonValidationErrors('contract_terms_en');
+});
+
+it('keeps the signed copy with the agreement, writing with rent.manage only', function () {
+    $b = fltBusiness();
+    $a = rcAgreement($b, 'RC5', ['frequency' => 'daily', 'amount' => 10000]);
+    $pdf = function () {
+        $path = tempnam(sys_get_temp_dir(), 'rc');
+        file_put_contents($path, "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+
+        return new UploadedFile($path, 'signed.pdf', 'application/pdf', null, true);
+    };
+
+    $this->post('/api/v1/fleet-documents', ['owner_type' => 'agreement', 'owner_id' => $a->id, 'kind' => 'signed_contract', 'file' => $pdf()], ['Accept' => 'application/json'])
+        ->assertCreated()->assertJsonPath('data.kind', 'signed_contract');
+    $this->getJson("/api/v1/fleet-documents?owner_type=agreement&owner_id={$a->id}")->assertOk()->assertJsonCount(1, 'data');
+    $this->post('/api/v1/fleet-documents', ['owner_type' => 'agreement', 'owner_id' => 999999, 'kind' => 'signed_contract', 'file' => $pdf()], ['Accept' => 'application/json'])
+        ->assertUnprocessable()->assertJsonValidationErrors('owner_id');
+
+    fltActAs($b, ['fleet.view', 'rent.view']);
+    $this->post('/api/v1/fleet-documents', ['owner_type' => 'agreement', 'owner_id' => $a->id, 'kind' => 'signed_contract', 'file' => $pdf()], ['Accept' => 'application/json'])
+        ->assertForbidden();
+});

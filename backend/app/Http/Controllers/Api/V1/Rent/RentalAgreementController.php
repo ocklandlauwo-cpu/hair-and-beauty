@@ -16,13 +16,16 @@ use App\Models\User;
 use App\Models\VehicleAssignment;
 use App\Services\Fleet\VehicleStatusService;
 use App\Services\Rent\RentalAgreements;
+use App\Services\Rent\RentContract;
 use App\Services\Rent\RentLedger;
 use App\Services\Rent\RentOverview;
 use App\Services\Rent\RentOwnershipTransfer;
 use App\Services\Rent\RentVehicleReplacement;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class RentalAgreementController extends Controller
 {
@@ -80,6 +83,28 @@ class RentalAgreementController extends Controller
             'driver_id' => $request->query('driver_id'),
             'vehicle_id' => $request->query('vehicle_id'),
         ]));
+    }
+
+    /** The printable contract (A4 PDF): the agreement's facts and the business's own terms. */
+    public function contract(int $agreement): Response
+    {
+        $a = RentalAgreement::findOrFail($agreement);
+        $data = RentContract::data($a);
+        $render = fn (array $d) => Pdf::loadView('rent.contract', $d)->setPaper('a4', 'portrait')->output();
+        try {
+            $bytes = $render($data);
+        } catch (\Throwable $e) {
+            if (empty($data['brandLogo'])) {
+                throw $e;
+            }
+            report($e);
+            $bytes = $render(['brandLogo' => null] + $data);
+        }
+
+        return response($bytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="contract-'.$a->id.'.pdf"',
+        ]);
     }
 
     public function show(int $agreement): JsonResponse

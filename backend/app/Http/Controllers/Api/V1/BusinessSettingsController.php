@@ -33,7 +33,11 @@ class BusinessSettingsController extends Controller
     private const KEYS = [
         'direct_purchase_roles', 'display_name', 'default_wholesale_threshold',
         'sms_summary_frequency', 'sms_summary_recipients', 'rent_payment_sms',
+        'contract_terms_sw', 'contract_terms_en',
     ];
+
+    /** Vehicle contracts: the terms each business writes itself (the system writes no legal text). */
+    public const CONTRACT_TERMS_MAX = 10000;
 
     public const VEHICLE_ONLY = 'This setting is for vehicle businesses.';
 
@@ -62,10 +66,12 @@ class BusinessSettingsController extends Controller
             'sms_summary_recipients' => ['sometimes', 'present', 'array', 'max:50'],
             'sms_summary_recipients.*' => ['integer', 'distinct'],
             'rent_payment_sms' => ['sometimes', 'required', 'boolean'],
+            'contract_terms_sw' => ['sometimes', 'nullable', 'string', 'max:'.self::CONTRACT_TERMS_MAX],
+            'contract_terms_en' => ['sometimes', 'nullable', 'string', 'max:'.self::CONTRACT_TERMS_MAX],
         ]);
-        if (array_key_exists('rent_payment_sms', $validated)
-            && Business::findOrFail(BusinessContext::id())->business_type !== 'vehicle') {
-            throw ValidationException::withMessages(['rent_payment_sms' => [self::VEHICLE_ONLY]]);
+        $vehicleOnly = array_values(array_intersect(['rent_payment_sms', 'contract_terms_sw', 'contract_terms_en'], array_keys($validated)));
+        if ($vehicleOnly !== [] && Business::findOrFail(BusinessContext::id())->business_type !== 'vehicle') {
+            throw ValidationException::withMessages(array_fill_keys($vehicleOnly, [self::VEHICLE_ONLY]));
         }
         $this->validateSummaryRecipients($validated);
 
@@ -85,6 +91,12 @@ class BusinessSettingsController extends Controller
         }
         if (array_key_exists('rent_payment_sms', $validated)) {
             $changes['rent_payment_sms'] = (bool) $validated['rent_payment_sms'];
+        }
+        foreach (['contract_terms_sw', 'contract_terms_en'] as $key) {
+            if (array_key_exists($key, $validated)) {
+                $text = trim(str_replace("\r\n", "\n", (string) $validated[$key]));
+                $changes[$key] = $text === '' ? null : $text;
+            }
         }
         if (array_key_exists('sms_summary_recipients', $validated)) {
             $changes['sms_summary_recipients'] = array_map('intval', array_values($validated['sms_summary_recipients']));

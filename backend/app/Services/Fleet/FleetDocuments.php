@@ -5,6 +5,7 @@ namespace App\Services\Fleet;
 use App\Models\Driver;
 use App\Models\FleetDocument;
 use App\Models\Guarantor;
+use App\Models\RentalAgreement;
 use App\Models\Vehicle;
 use App\Support\BusinessContext;
 use Illuminate\Database\Eloquent\Model;
@@ -39,12 +40,17 @@ class FleetDocuments
         'vehicle' => Vehicle::class,
         'driver' => Driver::class,
         'guarantor' => Guarantor::class,
+        'agreement' => RentalAgreement::class,
     ];
 
     /** The permission that writes (uploads, deletes) documents of $ownerType. */
     public static function writePermission(string $ownerType): string
     {
-        return $ownerType === 'vehicle' ? 'fleet.manage' : 'drivers.manage';
+        return match ($ownerType) {
+            'vehicle' => 'fleet.manage',
+            'agreement' => 'rent.manage',
+            default => 'drivers.manage',
+        };
     }
 
     /** Whether the owner exists in the current business (scope + RLS). */

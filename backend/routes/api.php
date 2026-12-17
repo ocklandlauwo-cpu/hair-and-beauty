@@ -350,6 +350,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             // Rent agreements: reads need rent.view; changes and corrections need rent.manage.
             Route::get('/rental-agreements', [RentalAgreementController::class, 'index'])->middleware('permission:rent.view')->name('rental-agreements.index');
             Route::get('/rental-agreements/{agreement}', [RentalAgreementController::class, 'show'])->whereNumber('agreement')->middleware('permission:rent.view')->name('rental-agreements.show');
+            Route::get('/rental-agreements/{agreement}/contract', [RentalAgreementController::class, 'contract'])->whereNumber('agreement')->middleware('permission:rent.view')->name('rental-agreements.contract');
             Route::patch('/rental-agreements/{agreement}', [RentalAgreementController::class, 'update'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.update');
             Route::get('/rental-agreements/{agreement}/terms/preview', [RentalAgreementController::class, 'previewTerm'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.terms.preview');
             Route::delete('/rental-agreements/{agreement}/terms/{term}', [RentalAgreementController::class, 'destroyTerm'])->whereNumber(['agreement', 'term'])->middleware('permission:rent.manage')->name('rental-agreements.terms.destroy');

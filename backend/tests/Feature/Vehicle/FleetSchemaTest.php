@@ -217,7 +217,7 @@ it('exposes model constants and relations', function () {
     expect(Vehicle::STATUSES)->toBe(['available', 'assigned', 'maintenance', 'accident', 'stolen', 'disposed', 'transferred'])
         ->and(Vehicle::COUNTED)->toBe(['available', 'assigned', 'maintenance', 'accident'])
         ->and(Driver::STATUSES)->toBe(['active', 'inactive', 'blacklisted'])
-        ->and(FleetDocument::OWNER_TYPES)->toBe(['vehicle', 'driver', 'guarantor'])
+        ->and(FleetDocument::OWNER_TYPES)->toBe(['vehicle', 'driver', 'guarantor', 'agreement'])
         ->and(FleetDocument::KINDS_FOR['vehicle'])->toBe(['photo', 'registration_card', 'insurance', 'other']);
 
     $b = fleetBusiness();
