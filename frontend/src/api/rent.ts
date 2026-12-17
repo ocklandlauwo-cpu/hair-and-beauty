@@ -218,9 +218,29 @@ export interface ReconciliationReport {
   overlaps: ReconciliationRow[]
 }
 
+export type ContractVersionStatus = 'issued' | 'approved' | 'superseded'
+
+/** The latest issued contract version of an agreement (FR-06). */
+export interface ContractVersionSummary {
+  id: number
+  version: number
+  status: ContractVersionStatus
+  signed: boolean
+  approved_at: string | null
+  approved_by: string | null
+}
+
+export interface ContractVersion extends ContractVersionSummary {
+  issued_at: string | null
+  issued_by: string | null
+  documents: { id: number; kind: string; original_name: string; mime: string; size_bytes: number; created_at: string | null }[]
+}
+
 export interface RentAgreementDetail extends RentRow {
   deposit_amount: number
   notes: string | null
+  /** Absent from an older backend; null when no contract version was issued. */
+  contract_version?: ContractVersionSummary | null
   assignment: { id: number; starts_on: string; ends_on: string | null } | null
   terms: RentTermRow[]
   corrections: RentCorrectionRow[]
@@ -305,6 +325,11 @@ export const rentApi = {
   receiptPdf: (id: number) => api.get<Blob>(`/rent-payments/${id}/receipt`, { responseType: 'blob' }),
   /** The printable contract (A4 PDF): the agreement's facts and the business's own terms. */
   contractPdf: (id: number) => api.get<Blob>(`/rental-agreements/${id}/contract`, { responseType: 'blob' }),
+  /** Issued contract versions, newest first. */
+  listContracts: (agreementId: number) => api.get<ApiResponse<ContractVersion[]>>(`/rental-agreements/${agreementId}/contracts`),
+  issueContract: (agreementId: number) => api.post<ApiResponse<ContractVersion>>(`/rental-agreements/${agreementId}/contracts`),
+  contractVersionPdf: (contractId: number) => api.get<Blob>(`/rental-contracts/${contractId}/pdf`, { responseType: 'blob' }),
+  approveContract: (contractId: number) => api.post<ApiResponse<ContractVersion>>(`/rental-contracts/${contractId}/approve`),
   smsUsage: () => api.get<ApiResponse<{ left: number; enabled: boolean }>>('/sms/usage'),
   // V4
   createSuspension: (agreementId: number, body: { reason: SuspensionReason; starts_on: string; ends_on: string; notes?: string | null }) =>

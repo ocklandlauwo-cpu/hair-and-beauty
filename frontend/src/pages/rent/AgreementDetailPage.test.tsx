@@ -12,7 +12,7 @@ vi.mock('@/api/rent', async (orig) => ({
   rentApi: {
     getAgreement: vi.fn(), previewTerms: vi.fn(), changeRent: vi.fn(), correctAgreement: vi.fn(),
     voidPayment: vi.fn(), deleteTerm: vi.fn(), updateAgreement: vi.fn(), recordPayment: vi.fn(), listAgreements: vi.fn(),
-    approvePayment: vi.fn(), rejectPayment: vi.fn(), resendPaymentSms: vi.fn(), receiptPdf: vi.fn(), contractPdf: vi.fn(),
+    approvePayment: vi.fn(), rejectPayment: vi.fn(), resendPaymentSms: vi.fn(), receiptPdf: vi.fn(), contractPdf: vi.fn(), listContracts: vi.fn(() => Promise.resolve({ data: { data: [] } })), issueContract: vi.fn(), contractVersionPdf: vi.fn(), approveContract: vi.fn(),
     createSuspension: vi.fn(), approveSuspension: vi.fn(), rejectSuspension: vi.fn(), cancelSuspension: vi.fn(), replaceVehicle: vi.fn(),
   },
 }))
@@ -219,16 +219,18 @@ describe('AgreementDetailPage', () => {
     }
   })
 
-  it('opens the contract PDF and shows the signed contract panel', async () => {
+  it('previews the contract PDF and shows the contract section', async () => {
     vi.mocked(rentApi.contractPdf).mockResolvedValue({ data: new Blob(['%PDF']) } as never)
     const tab = { location: { href: '' }, close: vi.fn() }
     vi.spyOn(window, 'open').mockReturnValue(tab as never)
     URL.createObjectURL = vi.fn(() => 'blob:contract')
     render()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Contract PDF' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Preview PDF' }))
     await waitFor(() => expect(rentApi.contractPdf).toHaveBeenCalledWith(4))
     await waitFor(() => expect(tab.location.href).toBe('blob:contract'))
-    expect(screen.getByRole('heading', { name: 'Signed contract' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Contract' })).toBeInTheDocument()
+    expect(screen.getAllByText('Contract not issued').length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { name: 'Other agreement documents' })).toBeInTheDocument()
   })
 })

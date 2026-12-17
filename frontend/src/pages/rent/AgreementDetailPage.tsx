@@ -16,7 +16,8 @@ import CorrectAgreementDialog from './CorrectAgreementDialog'
 import RecordPaymentDialog from './RecordPaymentDialog'
 import VoidPaymentDialog from './VoidPaymentDialog'
 import RejectPaymentDialog from './RejectPaymentDialog'
-import { PaymentStatusChip, ReceiptLink, openPdf, smsLabel } from './paymentUi'
+import { PaymentStatusChip, ReceiptLink, smsLabel } from './paymentUi'
+import ContractSection, { contractStatus } from './ContractSection'
 import DocumentsPanel from '@/components/fleet/DocumentsPanel'
 import PauseRentDialog from './PauseRentDialog'
 import { ContractCard, TransferDialog } from './RentToOwn'
@@ -245,13 +246,12 @@ export default function AgreementDetailPage() {
           <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
             {active ? <Badge variant="success">Active</Badge> : a.status === 'completed' ? <Badge variant="info">Transferred</Badge> : <Badge>Ended</Badge>}
             {a.kind === 'rent_to_own' && <Badge variant="primary">Rent-to-own</Badge>}
+            {(() => { const cs = contractStatus(a.contract_version); return <Badge variant={cs.variant}>{cs.label}</Badge> })()}
             <span>{fmtRent(a.current_term)}</span>
             <span>· from {a.starts_on}{a.ends_on ? ` to ${a.ends_on}` : ''}</span>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {/* The contract shows driver IDs, addresses and guarantors: rent.view (this page) plus fleet.view. */}
-          {can('fleet.view') && <button type="button" onClick={() => void openPdf(() => rentApi.contractPdf(a.id), 'Could not open the contract.')} className={secondaryButton}>Contract PDF</button>}
           {canManage && active && <button type="button" onClick={() => setDialog('change')} className={secondaryButton}>Change rent</button>}
           {canManage && active && <button type="button" onClick={() => setDialog('pause')} className={secondaryButton}>Pause rent</button>}
           {canReplace && active && a.assignment && !a.assignment.ends_on && <button type="button" onClick={() => setDialog('replace')} className={secondaryButton}>Replace vehicle</button>}
@@ -270,11 +270,13 @@ export default function AgreementDetailPage() {
 
       <ContractCard a={a} canTransfer={canManage && can('fleet.manage')} onTransfer={() => setDialog('transfer')} />
 
-      {/* The signed contract (scanned or photographed): private fleet documents, written with rent.manage. */}
+      {/* FR-06: contract versions, their signed copies and owner approval. */}
+      <ContractSection agreement={a} />
+
+      {/* Any other papers of this agreement: private fleet documents, written with rent.manage. */}
       {can('fleet.view') && (
         <div className="space-y-1">
-          <h2 className="text-sm font-semibold text-gray-900">Signed contract</h2>
-          <p className="text-xs text-gray-500">Print the Contract PDF, have it signed, then upload the signed copy here.</p>
+          <h2 className="text-sm font-semibold text-gray-900">Other agreement documents</h2>
           <DocumentsPanel ownerType="agreement" ownerId={a.id} canEdit={canManage} />
         </div>
       )}

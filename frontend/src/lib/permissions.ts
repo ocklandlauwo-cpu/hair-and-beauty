@@ -13,7 +13,7 @@ export const PERMISSION_KEYS = [
   'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage',
   'sms.send',
   'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'fleet.expenses', 'fleet.incidents',
-  'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile',
+  'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile', 'contracts.approve',
 ] as const
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number]

@@ -27,6 +27,10 @@ const KINDS: Record<FleetDocumentOwner, Array<{ value: string; label: string }>>
     { value: 'signed_contract', label: 'Signed contract' },
     { value: 'other', label: 'Other' },
   ],
+  contract: [
+    { value: 'signed_contract', label: 'Signed contract' },
+    { value: 'other', label: 'Other' },
+  ],
 }
 
 const MAX_BYTES = 5 * 1024 * 1024

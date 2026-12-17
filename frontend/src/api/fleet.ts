@@ -186,7 +186,7 @@ export interface AssignmentListParams {
 }
 
 // ── Documents ────────────────────────────────────────────────────────────
-export type FleetDocumentOwner = 'vehicle' | 'driver' | 'guarantor' | 'agreement'
+export type FleetDocumentOwner = 'vehicle' | 'driver' | 'guarantor' | 'agreement' | 'contract'
 
 export interface FleetDocument {
   id: number
