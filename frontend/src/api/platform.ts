@@ -102,6 +102,8 @@ export interface PlatformEntry {
 }
 
 export interface PlatformBusinessDetail extends PlatformBusiness {
+  /** SRS decision 5: the one SMS pack sold as an add-on (absent from an older backend). */
+  sms_pack?: { size: number; price: number }
   email: string | null
   address: string | null
   tin: string | null

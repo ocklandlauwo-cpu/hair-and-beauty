@@ -290,3 +290,30 @@ it('non-super-admins get 403 on entry, plan and revenue routes', function () {
     expect(SubscriptionEntry::count())->toBe($count)
         ->and(SubscriptionEntry::whereKey($entryId)->value('voided_at'))->toBeNull();
 });
+
+// --- SMS packs (SRS decision 5, 17 Dec 2026): 100 SMS = TZS 10,000, the same for every business ---
+
+it('sells SMS only in whole packs at the one pack price', function () {
+    $b = seActiveBusiness();
+    $paid = ['payment_method' => 'cash', 'paid_at' => seToday()->toDateString()];
+
+    sePost($b, ['type' => 'addon', 'addon_type' => 'sms', 'addon_quantity' => 150, 'amount' => 15000] + $paid)
+        ->assertUnprocessable()->assertJsonPath('errors.addon_quantity.0', 'SMS are sold in packs of 100.');
+    sePost($b, ['type' => 'addon', 'addon_type' => 'sms', 'addon_quantity' => 200, 'amount' => 15000] + $paid)
+        ->assertUnprocessable()->assertJsonPath('errors.amount.0', '2 packs of 100 SMS cost TZS 20,000.');
+
+    sePost($b, ['type' => 'addon', 'addon_type' => 'sms', 'addon_quantity' => 200, 'amount' => 20000] + $paid)
+        ->assertCreated()->assertJsonPath('data.entry.addon_quantity', 200);
+
+    // Other add-ons keep a free amount.
+    sePost($b, ['type' => 'addon', 'addon_type' => 'user', 'addon_quantity' => 1, 'amount' => 7777] + $paid)->assertCreated();
+});
+
+it('shows the SMS pack on the business detail', function () {
+    $b = seActiveBusiness();
+    $sa = User::factory()->superAdmin()->create();
+
+    test()->getJson("/api/v1/platform/businesses/{$b->id}", seHeaders($sa))->assertOk()
+        ->assertJsonPath('data.sms_pack.size', 100)
+        ->assertJsonPath('data.sms_pack.price', 10000);
+});

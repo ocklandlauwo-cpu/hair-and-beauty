@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\V1\Platform;
 
 use App\Models\SubscriptionEntry;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -50,5 +51,27 @@ class StoreSubscriptionEntryRequest extends FormRequest
 
             'note' => [Rule::requiredIf(fn () => $this->input('type') === 'extension'), 'nullable', 'string', 'max:1000'],
         ];
+    }
+
+    /** SRS decision 5: an SMS add-on is whole packs at the one pack price (config billing.sms_pack). */
+    public function after(): array
+    {
+        return [function (Validator $validator) {
+            if ($this->input('type') !== 'addon' || $this->input('addon_type') !== 'sms' || $validator->errors()->hasAny(['addon_quantity', 'amount'])) {
+                return;
+            }
+            ['size' => $size, 'price' => $price] = config('billing.sms_pack');
+            $qty = (int) $this->input('addon_quantity');
+            if ($size < 1 || $qty % $size !== 0) {
+                $validator->errors()->add('addon_quantity', "SMS are sold in packs of {$size}.");
+
+                return;
+            }
+            $packs = intdiv($qty, $size);
+            $expected = $packs * $price;
+            if (round((float) $this->input('amount'), 2) !== round((float) $expected, 2)) {
+                $validator->errors()->add('amount', sprintf('%d %s of %d SMS cost TZS %s.', $packs, $packs === 1 ? 'pack' : 'packs', $size, number_format($expected)));
+            }
+        }];
     }
 }

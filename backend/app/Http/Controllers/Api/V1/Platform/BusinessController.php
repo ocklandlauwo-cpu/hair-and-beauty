@@ -91,6 +91,8 @@ class BusinessController extends Controller
             'entries' => $entries,
             'modules' => $business->modules ?? [],
             'limits' => Entitlements::for($business)->limits(),
+            // SRS decision 5: the one SMS pack the Add add-on form sells.
+            'sms_pack' => config('billing.sms_pack'),
         ]]);
     }
 

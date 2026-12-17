@@ -12,23 +12,34 @@ const schema = z
   .object({
     addon_type: z.enum(ADDON_TYPES),
     addon_quantity: z.string().regex(/^\d+$/, 'Enter a whole number').refine((v) => Number(v) >= 1, 'At least 1'),
-    amount: z.string().refine((v) => v.trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0, 'Enter the amount'),
+    amount: z.string(),
     payment_method: z.union([z.literal(''), z.enum(PAYMENT_METHODS)]),
     payment_reference: z.string().max(100),
     paid_at: z.string(),
   })
   .superRefine((v, ctx) => {
-    if (Number(v.amount) > 0 && v.payment_method === '') ctx.addIssue({ code: 'custom', path: ['payment_method'], message: 'Choose a payment method' })
-    if (Number(v.amount) > 0 && v.paid_at === '') ctx.addIssue({ code: 'custom', path: ['paid_at'], message: 'Enter the payment date' })
+    // SMS packs get their amount from the pack price; every other add-on needs one.
+    if (v.addon_type !== 'sms' && !(v.amount.trim() !== '' && Number.isFinite(Number(v.amount)) && Number(v.amount) >= 0)) {
+      ctx.addIssue({ code: 'custom', path: ['amount'], message: 'Enter the amount' })
+    }
+    const amount = v.addon_type === 'sms' ? 1 : Number(v.amount)
+    if (amount > 0 && v.payment_method === '') ctx.addIssue({ code: 'custom', path: ['payment_method'], message: 'Choose a payment method' })
+    if (amount > 0 && v.paid_at === '') ctx.addIssue({ code: 'custom', path: ['paid_at'], message: 'Enter the payment date' })
   })
 type FormValues = z.infer<typeof schema>
 
 /** An add-on raises a limit. It never extends access. */
-export default function AddAddonDialog({ businessId, businessType = 'retail', onClose }: { businessId: number; businessType?: BusinessType; onClose: () => void }) {
+export default function AddAddonDialog({ businessId, businessType = 'retail', smsPack, onClose }: {
+  businessId: number
+  businessType?: BusinessType
+  /** SMS are sold only as whole packs at one price (SRS decision 5). */
+  smsPack?: { size: number; price: number }
+  onClose: () => void
+}) {
   // A vehicle business has no shops, so the extra-shop add-on is not offered.
   const addonTypes = ADDON_TYPES.filter((t) => businessType !== 'vehicle' || t !== 'branch')
   const [serverError, setServerError] = useState<string | null>(null)
-  const { register, handleSubmit, formState: { errors } } = useForm<FormValues>({
+  const { register, handleSubmit, watch, formState: { errors } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { addon_type: businessType === 'vehicle' ? 'user' : 'branch', addon_quantity: '1', amount: '', payment_method: '', payment_reference: '', paid_at: todayStr() },
   })
@@ -38,13 +49,18 @@ export default function AddAddonDialog({ businessId, businessType = 'retail', on
     onError: (err) => setServerError(apiErrorMessage(err, 'Could not record the add-on.')),
   })
 
+  // SMS in packs: the quantity box counts packs, and the amount follows the pack price.
+  const packs = watch('addon_type') === 'sms' && smsPack ? Math.max(0, Math.trunc(Number(watch('addon_quantity')) || 0)) : null
+  const packAmount = packs !== null && smsPack ? packs * smsPack.price : null
+
   const submit = (v: FormValues) => {
     setServerError(null)
+    const byPack = v.addon_type === 'sms' && smsPack
     save.mutate({
       type: 'addon',
       addon_type: v.addon_type,
-      addon_quantity: Number(v.addon_quantity),
-      amount: Number(v.amount),
+      addon_quantity: byPack ? Number(v.addon_quantity) * smsPack.size : Number(v.addon_quantity),
+      amount: byPack ? Number(v.addon_quantity) * smsPack.price : Number(v.amount),
       payment_method: v.payment_method === '' ? null : (v.payment_method as PaymentMethod),
       payment_reference: v.payment_reference.trim() || null,
       paid_at: v.paid_at || null,
@@ -60,12 +76,23 @@ export default function AddAddonDialog({ businessId, businessType = 'retail', on
               {addonTypes.map((t) => <option key={t} value={t}>{ADDON_LABEL[t]}</option>)}
             </select>
           </Field>
-          <Field id="ao-qty" label="Quantity" error={errors.addon_quantity?.message}>
+          <Field id="ao-qty" label={packs !== null ? `Packs of ${smsPack!.size} SMS` : 'Quantity'} error={errors.addon_quantity?.message}>
             <input id="ao-qty" type="number" min={1} {...register('addon_quantity')} className={inputClass} />
           </Field>
-          <Field id="ao-amount" label="Amount (TZS)" error={errors.amount?.message}>
-            <input id="ao-amount" type="number" min={0} step="any" {...register('amount')} className={inputClass} />
-          </Field>
+          {packAmount !== null ? (
+            <Field id="ao-amount-pack" label="Amount (TZS)">
+              <input id="ao-amount-pack" readOnly value={packAmount.toLocaleString('en-US')} className={`${inputClass} bg-warm-50`} />
+            </Field>
+          ) : (
+            <Field id="ao-amount" label="Amount (TZS)" error={errors.amount?.message}>
+              <input id="ao-amount" type="number" min={0} step="any" {...register('amount')} className={inputClass} />
+            </Field>
+          )}
+          {packs !== null && (
+            <p className="text-xs text-gray-500 sm:col-span-2">
+              {(packs * smsPack!.size).toLocaleString('en-US')} SMS at TZS {smsPack!.price.toLocaleString('en-US')} per {smsPack!.size}. The price is the same for every business.
+            </p>
+          )}
           <Field id="ao-method" label="Payment method" error={errors.payment_method?.message}>
             <select id="ao-method" {...register('payment_method')} className={inputClass}>
               <option value="">Choose…</option>

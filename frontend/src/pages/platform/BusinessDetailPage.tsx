@@ -128,7 +128,7 @@ export default function BusinessDetailPage() {
       </section>
 
       {dialog === 'payment' && <RecordPaymentDialog businessId={b.id} currentPlanId={b.plan?.id ?? null} businessType={b.business_type ?? 'retail'} onClose={close} />}
-      {dialog === 'addon' && <AddAddonDialog businessId={b.id} businessType={b.business_type ?? 'retail'} onClose={close} />}
+      {dialog === 'addon' && <AddAddonDialog businessId={b.id} businessType={b.business_type ?? 'retail'} smsPack={b.sms_pack} onClose={close} />}
       {dialog === 'days' && <AddDaysDialog businessId={b.id} onClose={close} />}
       {dialog === 'login' && <LoginAsDialog businessId={b.id} businessActive={b.is_active} users={b.users} onClose={close} />}
     </div>
