@@ -32,4 +32,21 @@ describe('EndAssignmentDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: /end assignment/i }))
     expect(fleetApi.endAssignment).toHaveBeenCalledWith(4, expect.objectContaining({ reason: 'Returned', ends_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }))
   })
+
+  it('refuses a return mileage below the handover reading, then sends the return reading', async () => {
+    vi.mocked(fleetApi.endAssignment).mockResolvedValue({ data: { data: assignment } } as never)
+    renderFleet(<EndAssignmentDialog assignment={{ ...assignment, start_mileage: 12500 }} onClose={() => {}} />)
+    expect(screen.getByText('Handover reading: 12,500 km')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText(/reason/i), 'Returned')
+    await userEvent.type(screen.getByLabelText('Mileage at return (km)'), '12000')
+    await userEvent.click(screen.getByRole('button', { name: /end assignment/i }))
+    expect(screen.getByText('The return mileage cannot be below the handover mileage (12,500 km).')).toBeInTheDocument()
+    expect(fleetApi.endAssignment).not.toHaveBeenCalled()
+
+    await userEvent.clear(screen.getByLabelText('Mileage at return (km)'))
+    await userEvent.type(screen.getByLabelText('Mileage at return (km)'), '13800')
+    await userEvent.type(screen.getByLabelText('Condition at return'), 'Front tyre worn.')
+    await userEvent.click(screen.getByRole('button', { name: /end assignment/i }))
+    expect(fleetApi.endAssignment).toHaveBeenCalledWith(4, expect.objectContaining({ end_mileage: 13800, end_condition: 'Front tyre worn.' }))
+  })
 })

@@ -5,6 +5,7 @@ import { fleetApi } from '@/api/fleet'
 import { Field, Modal, apiErrorMessage, inputClass, primaryButton, secondaryButton, todayStr } from '@/components/platform/platformUi'
 import type { PaginatedResponse } from '@/types'
 import { usePermissions } from '@/hooks/usePermissions'
+import HandoverFields, { mileageValue } from '@/components/fleet/HandoverFields'
 import RentTermsFields, { EMPTY_RENT_TERMS, depositOf, toRentTermsInput, validateRentTerms, type RentTermsValue } from '@/pages/rent/RentTermsFields'
 
 const MAX_PAGES = 20
@@ -23,6 +24,8 @@ export default function AssignDialog({ onClose }: { onClose: () => void }) {
   const [vehicleId, setVehicleId] = useState('')
   const [driverId, setDriverId] = useState('')
   const [startsOn, setStartsOn] = useState(today)
+  const [mileage, setMileage] = useState('')
+  const [condition, setCondition] = useState('')
   // Rent: users who may set rent must set it with the assignment; others never send it.
   const withRent = usePermissions().can('rent.manage')
   const [rent, setRent] = useState<RentTermsValue>(EMPTY_RENT_TERMS)
@@ -42,6 +45,7 @@ export default function AssignDialog({ onClose }: { onClose: () => void }) {
   const assign = useMutation({
     mutationFn: () => fleetApi.assign({
       vehicle_id: Number(vehicleId), driver_id: Number(driverId), starts_on: startsOn,
+      start_mileage: mileageValue(mileage), start_condition: condition.trim() || null,
       ...(withRent ? { rent: { ...toRentTermsInput(rent), starts_on: rentStart || startsOn, deposit_amount: depositOf(rent) } } : {}),
     }),
     onSuccess: () => {
@@ -70,6 +74,7 @@ export default function AssignDialog({ onClose }: { onClose: () => void }) {
     if (!vehicleId) { setFieldErrors({ vehicle_id: 'Select a vehicle.' }); return }
     if (!driverId) { setFieldErrors({ driver_id: 'Select a driver.' }); return }
     if (!startsOn || startsOn > today) { setFieldErrors({ starts_on: 'The start date cannot be in the future.' }); return }
+    if (mileage.trim() !== '' && !(Number(mileage) >= 0)) { setFieldErrors({ start_mileage: 'Enter the mileage in km (0 or more).' }); return }
     if (withRent) {
       const errs = Object.fromEntries(Object.entries(validateRentTerms(rent)).map(([k, v]) => [`rent.${k}`, v]))
       const rs = rentStart || startsOn
@@ -97,6 +102,10 @@ export default function AssignDialog({ onClose }: { onClose: () => void }) {
         <Field id="as-start" label="Start date" error={fieldErrors.starts_on}>
           <input id="as-start" type="date" value={startsOn} max={today} onChange={e => setStartsOn(e.target.value)} className={inputClass} />
         </Field>
+        <HandoverFields
+          idPrefix="as-handover" when="start" mileage={mileage} condition={condition}
+          onMileage={setMileage} onCondition={setCondition} errors={fieldErrors}
+        />
         {withRent && (
           <fieldset className="space-y-3 rounded-xl border border-warm-200 p-3">
             <legend className="px-1 text-sm font-semibold text-gray-900">Rent</legend>

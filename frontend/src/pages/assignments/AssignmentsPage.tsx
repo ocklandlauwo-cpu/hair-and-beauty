@@ -39,6 +39,7 @@ export default function AssignmentsPage() {
       ? [
           { key: 'end', header: 'End date', render: (a: AssignmentRow) => day(a.ends_on) },
           { key: 'reason', header: 'Reason', render: (a: AssignmentRow) => a.end_reason ?? '—' },
+          { key: 'km', header: 'Mileage (km)', render: (a: AssignmentRow) => a.start_mileage == null && a.end_mileage == null ? '—' : `${a.start_mileage?.toLocaleString('en-US') ?? '?'} → ${a.end_mileage?.toLocaleString('en-US') ?? '…'}` },
         ]
       : canManage
         ? [{ key: 'actions', header: '', render: (a: AssignmentRow) => <button type="button" onClick={() => setEnding(a)} className={secondaryButton}>End</button> }]

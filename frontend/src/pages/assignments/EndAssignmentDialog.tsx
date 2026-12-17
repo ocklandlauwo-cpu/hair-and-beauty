@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { fleetApi, type AssignmentRow } from '@/api/fleet'
+import HandoverFields, { mileageValue } from '@/components/fleet/HandoverFields'
 import { Field, Modal, apiErrorMessage, inputClass, primaryButton, secondaryButton, todayStr } from '@/components/platform/platformUi'
 
 export default function EndAssignmentDialog({ assignment, onClose }: { assignment: AssignmentRow; onClose: () => void }) {
@@ -9,11 +10,16 @@ export default function EndAssignmentDialog({ assignment, onClose }: { assignmen
   const today = todayStr()
   const [endsOn, setEndsOn] = useState(today)
   const [reason, setReason] = useState('')
+  const [mileage, setMileage] = useState('')
+  const [condition, setCondition] = useState('')
+  const minMileage = assignment.start_mileage ?? null
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
 
   const end = useMutation({
-    mutationFn: () => fleetApi.endAssignment(assignment.id, { ends_on: endsOn, reason: reason.trim() }),
+    mutationFn: () => fleetApi.endAssignment(assignment.id, {
+      ends_on: endsOn, reason: reason.trim(), end_mileage: mileageValue(mileage), end_condition: condition.trim() || null,
+    }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['assignments'] })
       qc.invalidateQueries({ queryKey: ['vehicles'] })
@@ -38,6 +44,11 @@ export default function EndAssignmentDialog({ assignment, onClose }: { assignmen
     setFieldErrors({}); setError(null)
     if (reason.trim() === '') { setFieldErrors({ reason: 'Enter the reason.' }); return }
     if (!endsOn || endsOn > today) { setFieldErrors({ ends_on: 'The end date cannot be in the future.' }); return }
+    const m = mileageValue(mileage)
+    if (m !== null && (!(m >= 0) || (minMileage !== null && m < minMileage))) {
+      setFieldErrors({ end_mileage: minMileage !== null ? `The return mileage cannot be below the handover mileage (${minMileage.toLocaleString('en-US')} km).` : 'Enter the mileage in km (0 or more).' })
+      return
+    }
     end.mutate()
   }
 
@@ -51,6 +62,10 @@ export default function EndAssignmentDialog({ assignment, onClose }: { assignmen
         <Field id="ea-reason" label="Reason" error={fieldErrors.reason}>
           <textarea id="ea-reason" rows={3} maxLength={255} value={reason} onChange={e => setReason(e.target.value)} className="block w-full rounded-lg border border-warm-200 px-3 py-2 text-sm" />
         </Field>
+        <HandoverFields
+          idPrefix="ea-return" when="end" mileage={mileage} condition={condition}
+          onMileage={setMileage} onCondition={setCondition} errors={fieldErrors} minMileage={minMileage}
+        />
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={secondaryButton}>Cancel</button>

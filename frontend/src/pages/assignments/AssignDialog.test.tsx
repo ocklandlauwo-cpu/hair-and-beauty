@@ -68,7 +68,7 @@ describe('AssignDialog', () => {
     await userEvent.selectOptions(screen.getByLabelText('Due day'), '1')
     await userEvent.click(screen.getByRole('button', { name: /^assign$/i }))
     await waitFor(() => expect(fleetApi.assign).toHaveBeenCalledWith({
-      vehicle_id: 1, driver_id: 10, starts_on: start,
+      vehicle_id: 1, driver_id: 10, starts_on: start, start_mileage: null, start_condition: null,
       rent: { frequency: 'weekly', amount: 70000, due_weekday: 1, grace_days: 0, starts_on: start, deposit_amount: 0 },
     }))
   })
@@ -84,5 +84,19 @@ describe('AssignDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: /^assign$/i }))
     await waitFor(() => expect(fleetApi.assign).toHaveBeenCalled())
     expect(vi.mocked(fleetApi.assign).mock.calls[0][0]).not.toHaveProperty('rent')
+  })
+
+  it('sends the handover mileage and condition', async () => {
+    signInVehicle(['fleet.view', 'assignments.manage'])
+    vi.mocked(fleetApi.assign).mockResolvedValue({ data: { data: {} } } as never)
+    renderFleet(<AssignDialog onClose={() => {}} />)
+    await screen.findByRole('option', { name: 'MC111AAA' })
+    await screen.findByRole('option', { name: 'Free Driver' })
+    await userEvent.selectOptions(screen.getByLabelText('Vehicle'), '1')
+    await userEvent.selectOptions(screen.getByLabelText('Driver'), '10')
+    await userEvent.type(screen.getByLabelText('Mileage at handover (km)'), '12500')
+    await userEvent.type(screen.getByLabelText('Condition at handover'), '  Good, small scratch.  ')
+    await userEvent.click(screen.getByRole('button', { name: /^assign$/i }))
+    await waitFor(() => expect(fleetApi.assign).toHaveBeenCalledWith(expect.objectContaining({ start_mileage: 12500, start_condition: 'Good, small scratch.' })))
   })
 })

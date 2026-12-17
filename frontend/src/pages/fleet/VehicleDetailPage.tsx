@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { fleetApi } from '@/api/fleet'
 import StatusBadge from '@/components/fleet/StatusBadge'
 import DocumentsPanel from '@/components/fleet/DocumentsPanel'
+import { readingText } from '@/components/fleet/HandoverFields'
 import RentCard from '@/components/fleet/RentCard'
 import { Modal, apiErrorMessage, fmtTzs, primaryButton, secondaryButton } from '@/components/platform/platformUi'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -100,6 +101,13 @@ export default function VehicleDetailPage() {
               <li key={a.id} className="flex flex-wrap justify-between gap-2 py-2">
                 {a.driver ? <Link to={`/drivers/${a.driver.id}`} className="text-primary-700 hover:underline">{a.driver.full_name}</Link> : <span>—</span>}
                 <span className="text-gray-600">{day(a.starts_on)} to {a.ends_on ? day(a.ends_on) : 'present'}{a.end_reason ? ` (${a.end_reason})` : ''}</span>
+                {(readingText(a.start_mileage, a.start_condition) || readingText(a.end_mileage, a.end_condition)) && (
+                  <span className="w-full text-xs text-gray-500">
+                    {readingText(a.start_mileage, a.start_condition) && <>Handover: {readingText(a.start_mileage, a.start_condition)}</>}
+                    {readingText(a.start_mileage, a.start_condition) && readingText(a.end_mileage, a.end_condition) && ' — '}
+                    {readingText(a.end_mileage, a.end_condition) && <>Return: {readingText(a.end_mileage, a.end_condition)}</>}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

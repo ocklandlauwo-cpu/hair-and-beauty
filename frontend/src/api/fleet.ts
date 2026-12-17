@@ -40,6 +40,11 @@ export interface VehicleAssignmentRow {
   starts_on: string | null
   ends_on: string | null
   end_reason: string | null
+  /** FR-05 handover and return readings; absent from an older backend. */
+  start_mileage?: number | null
+  start_condition?: string | null
+  end_mileage?: number | null
+  end_condition?: string | null
 }
 
 export interface VehicleDetail extends VehicleRow {
@@ -131,6 +136,11 @@ export interface DriverAssignmentRow {
   starts_on: string | null
   ends_on: string | null
   end_reason: string | null
+  /** FR-05 handover and return readings; absent from an older backend. */
+  start_mileage?: number | null
+  start_condition?: string | null
+  end_mileage?: number | null
+  end_condition?: string | null
 }
 
 export interface DriverDetail extends DriverRow {
@@ -175,6 +185,11 @@ export interface AssignmentRow {
   starts_on: string | null
   ends_on: string | null
   end_reason: string | null
+  /** FR-05 handover and return readings; absent from an older backend. */
+  start_mileage?: number | null
+  start_condition?: string | null
+  end_mileage?: number | null
+  end_condition?: string | null
 }
 
 export interface AssignmentListParams {
@@ -243,9 +258,9 @@ export const fleetApi = {
 
   // assignments
   listAssignments: (params: AssignmentListParams = {}) => api.get<PaginatedResponse<AssignmentRow>>('/assignments', { params }),
-  assign: (data: { vehicle_id: number; driver_id: number; starts_on: string; rent?: AssignRentInput }) =>
+  assign: (data: { vehicle_id: number; driver_id: number; starts_on: string; start_mileage?: number | null; start_condition?: string | null; rent?: AssignRentInput }) =>
     api.post<ApiResponse<AssignmentRow>>('/assignments', data),
-  endAssignment: (id: number, data: { ends_on: string; reason: string }) =>
+  endAssignment: (id: number, data: { ends_on: string; reason: string; end_mileage?: number | null; end_condition?: string | null }) =>
     api.post<ApiResponse<AssignmentRow>>(`/assignments/${id}/end`, data),
 
   // documents
