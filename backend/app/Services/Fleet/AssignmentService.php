@@ -55,10 +55,13 @@ class AssignmentService
                 // agreement was cancelled as entered by mistake do not count.
                 $start = $startsOn->toDateString();
                 foreach (['vehicle_id' => [$v->id, 'vehicle'], 'driver_id' => [$d->id, 'driver']] as $column => [$id, $who]) {
+                    // Skipped only when every agreement it had was cancelled (none live): one that took a
+                    // new agreement after a cancel still counts.
+                    $agreements = fn (string $op) => fn ($q) => $q->selectRaw('1')->from('rental_agreements')
+                        ->whereColumn('rental_agreements.vehicle_assignment_id', 'vehicle_assignments.id')
+                        ->where('rental_agreements.status', $op, 'cancelled');
                     $endedAfter = VehicleAssignment::where($column, $id)->whereNotNull('ends_on')->where('ends_on', '>', $start)
-                        ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('rental_agreements')
-                            ->whereColumn('rental_agreements.vehicle_assignment_id', 'vehicle_assignments.id')
-                            ->where('rental_agreements.status', 'cancelled'))
+                        ->where(fn ($q) => $q->whereNotExists($agreements('='))->orWhereExists($agreements('<>')))
                         ->max('ends_on');
                     if ($endedAfter !== null) {
                         $day = Carbon::parse($endedAfter)->toDateString();

@@ -117,3 +117,33 @@ it('offers no deposit settlement or contract on a cancelled agreement', function
         ->assertUnprocessable();
     $this->postJson("/api/v1/rental-agreements/{$a->id}/contracts")->assertNotFound();
 });
+
+it('still counts an assignment that took a new agreement after a cancelled one', function () {
+    $b = fltBusiness();
+    fltActAs($b);
+    $v = fltVehicle($b, fltType($b), 'AC7');
+    $d = acDriver($b, '255711000007');
+    [$assignment, $wrong] = acAssign($b, $v, $d, 10);
+    $this->postJson("/api/v1/rental-agreements/{$wrong->id}/cancel", ['reason' => 'Wrong type'])->assertOk();
+    $this->postJson('/api/v1/rental-agreements', ['vehicle_assignment_id' => $assignment, 'starts_on' => acDate(-10), 'frequency' => 'daily', 'amount' => 10000])
+        ->assertCreated();
+    $this->postJson("/api/v1/assignments/{$assignment}/end", ['ends_on' => acDate(-2), 'reason' => 'Returned'])->assertOk();
+
+    // The assignment has a live agreement for those days: a back-dated one is still refused.
+    fltActAs($b, ['fleet.view', 'assignments.manage']);
+    $this->postJson('/api/v1/assignments', ['vehicle_id' => $v->id, 'driver_id' => acDriver($b, '255711000008')->id, 'starts_on' => acDate(-5)])
+        ->assertUnprocessable()->assertJsonValidationErrors('starts_on');
+});
+
+it('ignores an assignment whose only agreement was cancelled', function () {
+    $b = fltBusiness();
+    fltActAs($b);
+    $v = fltVehicle($b, fltType($b), 'AC8');
+    [$assignment, $wrong] = acAssign($b, $v, acDriver($b, '255711000009'), 10);
+    $this->postJson("/api/v1/assignments/{$assignment}/end", ['ends_on' => acDate(-2), 'reason' => 'Mistake'])->assertOk();
+    $this->postJson("/api/v1/rental-agreements/{$wrong->id}/cancel", ['reason' => 'Entered by mistake'])->assertOk();
+
+    fltActAs($b, ['fleet.view', 'assignments.manage']);
+    $this->postJson('/api/v1/assignments', ['vehicle_id' => $v->id, 'driver_id' => acDriver($b, '255711000010')->id, 'starts_on' => acDate(-8)])
+        ->assertCreated();
+});
