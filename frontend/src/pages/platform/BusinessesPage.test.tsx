@@ -1,14 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { platformApi } from '@/api/platform'
 import BusinessesPage from './BusinessesPage'
 
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
 vi.mock('@/api/platform', async (orig) => ({
   ...(await orig<typeof import('@/api/platform')>()),
-  platformApi: { businesses: vi.fn() },
+  platformApi: { businesses: vi.fn(), business: vi.fn(), updateBusiness: vi.fn(), setBusinessActive: vi.fn() },
 }))
 
 const row = {
@@ -72,5 +74,53 @@ describe('BusinessesPage', () => {
     renderPage()
     await screen.findByText('Wholesaler')
     expect(screen.getByText('Wholesale & Retail', { selector: 'td' })).toBeInTheDocument()
+  })
+
+  describe('Edit business', () => {
+    const detail = { ...row, email: 'owner@salon.test', address: 'Mbagala', tin: '123', users: [], locations: [], entries: [], modules: [], limits: {}, sms: {}, trial_ends_at: null }
+    const open = async () => {
+      vi.mocked(platformApi.businesses).mockResolvedValue({ data: { data: [row] } } as never)
+      vi.mocked(platformApi.business).mockResolvedValue({ data: { data: detail } } as never)
+      renderPage()
+      await userEvent.click(await screen.findByRole('button', { name: 'Edit Hair & Beauty Intelligence' }))
+      return screen.findByLabelText('Business name')
+    }
+
+    it('loads the current details and saves only the details when the status is unchanged', async () => {
+      vi.mocked(platformApi.updateBusiness).mockResolvedValue({ data: { data: row } } as never)
+      const name = await open()
+      expect(name).toHaveValue('Hair & Beauty Intelligence')
+      expect(screen.getByLabelText('Email (optional)')).toHaveValue('owner@salon.test')
+      expect(screen.getByLabelText('Active')).toBeChecked()
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+
+      await userEvent.clear(screen.getByLabelText('Address (optional)'))
+      await userEvent.type(screen.getByLabelText('Address (optional)'), 'Goba')
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(platformApi.updateBusiness).toHaveBeenCalledWith(1, expect.objectContaining({ address: 'Goba', contact_email: 'owner@salon.test' })))
+      expect(platformApi.setBusinessActive).not.toHaveBeenCalled()
+    })
+
+    it('deactivates with a warning, without resending unchanged details', async () => {
+      vi.mocked(platformApi.setBusinessActive).mockResolvedValue({ data: { data: row } } as never)
+      await open()
+      await userEvent.click(screen.getByLabelText('Inactive'))
+      expect(screen.getByRole('note')).toHaveTextContent('Everyone at Hair & Beauty Intelligence is signed out')
+      await userEvent.click(screen.getByRole('button', { name: 'Save and deactivate' }))
+      await waitFor(() => expect(platformApi.setBusinessActive).toHaveBeenCalledWith(1, false))
+      expect(platformApi.updateBusiness).not.toHaveBeenCalled()
+    })
+
+    it('does not change the status when the details are refused', async () => {
+      vi.mocked(platformApi.updateBusiness).mockRejectedValue(Object.assign(new Error('x'), {
+        isAxiosError: true, response: { status: 422, data: { message: 'The name field is required.' } },
+      }))
+      await open()
+      await userEvent.type(screen.getByLabelText('TIN (optional)'), '9')
+      await userEvent.click(screen.getByLabelText('Inactive'))
+      await userEvent.click(screen.getByRole('button', { name: 'Save and deactivate' }))
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
+      expect(platformApi.setBusinessActive).not.toHaveBeenCalled()
+    })
   })
 })

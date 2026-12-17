@@ -1,16 +1,18 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { Pencil, Plus } from 'lucide-react'
 import { BUSINESS_TYPES, BUSINESS_TYPE_LABEL, businessTypeLabel, platformApi, type BusinessFilters, type BusinessType, type PlatformBusiness } from '@/api/platform'
 import DataTable from '@/components/ui/DataTable'
 import { STATUS_OPTIONS, StatusBadge, inputClass, primaryButton } from '@/components/platform/platformUi'
+import EditBusinessDialog from '@/components/platform/EditBusinessDialog'
 import type { AccessStatus } from '@/types'
 
 export default function BusinessesPage() {
   const [status, setStatus] = useState<AccessStatus | ''>('')
   const [type, setType] = useState<BusinessType | ''>('')
   const [expiring, setExpiring] = useState(false)
+  const [editing, setEditing] = useState<number | null>(null)
 
   const filters: BusinessFilters = {
     ...(status ? { status } : {}),
@@ -101,10 +103,26 @@ export default function BusinessesPage() {
                 header: 'Days left',
                 render: (b) => (b.access.days_left === null ? '—' : String(b.access.days_left)),
               },
+              {
+                key: 'edit',
+                header: '',
+                render: (b) => (
+                  <button
+                    type="button"
+                    onClick={() => setEditing(b.id)}
+                    aria-label={`Edit ${b.name}`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-warm-200 px-2.5 h-8 text-sm text-gray-600 hover:bg-warm-50"
+                  >
+                    <Pencil size={13} /> Edit
+                  </button>
+                ),
+              },
             ]}
           />
         </div>
       )}
+
+      {editing !== null && <EditBusinessDialog businessId={editing} onClose={() => setEditing(null)} />}
     </div>
   )
 }

@@ -8,7 +8,8 @@ import { platformApi, type PlatformBusinessDetail } from '@/api/platform'
 import { Field, Modal, apiErrorMessage, inputClass, primaryButton, secondaryButton } from './platformUi'
 import { useInvalidateBusiness } from './useEntryMutation'
 
-const schema = z.object({
+/** Editable business details (shared with the Edit business dialog on the list). */
+export const businessDetailsSchema = z.object({
   name: z.string().trim().min(1, 'Business name is required').max(150),
   industry: z.string().trim().min(1, 'Industry is required').max(50),
   contact_phone: z.string().trim().min(1, 'Phone is required').max(20),
@@ -17,9 +18,10 @@ const schema = z.object({
   address: z.string().max(255),
   tin: z.string().max(30),
 })
-type FormValues = z.infer<typeof schema>
+export type BusinessDetailsValues = z.infer<typeof businessDetailsSchema>
+type FormValues = BusinessDetailsValues
 
-const orNull = (v: string) => (v.trim() === '' ? null : v.trim())
+export const orNull = (v: string) => (v.trim() === '' ? null : v.trim())
 
 function ActiveToggle({ business }: { business: PlatformBusinessDetail }) {
   const invalidate = useInvalidateBusiness(business.id)
@@ -74,7 +76,7 @@ export default function BusinessDetailsCard({ business }: { business: PlatformBu
   const invalidate = useInvalidateBusiness(business.id)
   const [serverError, setServerError] = useState<string | null>(null)
   const { register, handleSubmit, formState: { errors, isDirty }, reset } = useForm<FormValues>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(businessDetailsSchema),
     values: {
       name: business.name,
       industry: business.industry,
