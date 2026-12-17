@@ -104,6 +104,28 @@ it('stops a challenge after 5 wrong answers and when it expires', function () {
     $this->postJson('/api/v1/auth/two-factor/challenge', ['challenge' => $c2, 'code' => Totp::codeAt($secret, Totp::step())])->assertUnprocessable();
 });
 
+it('locks the account after 10 wrong codes across challenges, until the window ends', function () {
+    $admin = User::factory()->admin()->create();
+    [$secret] = tfEnable($admin);
+
+    // Two fresh challenges of 5 wrong answers each: 10 failures for the account.
+    foreach ([1, 2] as $round) {
+        $c = tfLogin($admin)->json('data.challenge');
+        foreach (range(1, 5) as $i) {
+            $this->postJson('/api/v1/auth/two-factor/challenge', ['challenge' => $c, 'code' => '000000'])->assertUnprocessable();
+        }
+    }
+    // A third challenge: even the right code is refused now.
+    $c = tfLogin($admin)->json('data.challenge');
+    $this->postJson('/api/v1/auth/two-factor/challenge', ['challenge' => $c, 'code' => Totp::codeAt($secret, Totp::step() + 1)])
+        ->assertUnprocessable()->assertJsonPath('errors.code.0', 'Too many wrong codes for this account. Wait 15 minutes, then sign in again.');
+
+    // Laravel's travel() moves the app clock (cache expiry), not time(): the next code is still unused.
+    $this->travel(16)->minutes();
+    $c = tfLogin($admin)->json('data.challenge');
+    $this->postJson('/api/v1/auth/two-factor/challenge', ['challenge' => $c, 'code' => Totp::codeAt($secret, Totp::step() + 1)])->assertOk();
+});
+
 it('replaces recovery codes and turns off only with the password', function () {
     $admin = User::factory()->admin()->create();
     [, $old] = tfEnable($admin);

@@ -81,11 +81,15 @@ class TwoFactorController extends Controller
         if ($user === null) {
             throw $wrong();
         }
-        if (! TwoFactor::verifyAnswer($user, $v['code'] ?? null, $v['recovery_code'] ?? null)) {
-            TwoFactor::failChallenge($v['challenge']);
+        // Counted before checking, so parallel answers cannot get past the limits.
+        $count = TwoFactor::countAttempt($v['challenge'], $user);
+        if ($count === 'account') {
+            throw ValidationException::withMessages(['code' => 'Too many wrong codes for this account. Wait '.TwoFactor::ACCOUNT_WINDOW_MINUTES.' minutes, then sign in again.']);
+        }
+        if ($count !== 'ok' || ! TwoFactor::verifyAnswer($user, $v['code'] ?? null, $v['recovery_code'] ?? null)) {
             throw $wrong();
         }
-        TwoFactor::endChallenge($v['challenge']);
+        TwoFactor::succeeded($v['challenge'], $user);
         LoginController::assertCanSignIn($user);
 
         return response()->json(['data' => LoginController::issue($user)]);

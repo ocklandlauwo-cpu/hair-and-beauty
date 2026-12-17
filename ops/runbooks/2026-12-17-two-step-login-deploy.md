@@ -10,6 +10,7 @@ For: the person deploying to Railway.
 | Sign-in | Unchanged for everyone who has not turned it on. For those who have: after the password, the app asks for the 6-digit code from their authenticator app, or a recovery code. |
 | New page | **Two-step login** (shield button in the header), for admins and super admins: turn on with a QR code, get 10 recovery codes, make new codes, turn off. Turning off and new codes need the password. |
 | Frontend dependency | `qrcode` (draws the QR code in the browser). |
+| Limits | A sign-in challenge lasts 5 minutes and allows 5 answers. One account may give 10 wrong codes in 15 minutes, across challenges; after that even a right code is refused until the 15 minutes end. Counted atomically before each check. |
 | Reset | `php artisan auth:reset-two-factor <email>` turns it off for someone who lost both their phone and their recovery codes. |
 | Permissions and Railway variables | None new. |
 
@@ -58,5 +59,5 @@ Redeploying the previous version is safe at any time: the old code ignores the n
 
 ## Test results (local, dev DB)
 
-- **Backend:** `TotpTest` passed 9 of 9, including the RFC 6238 test vectors. `TwoFactorTest` passed 7 of 7: set-up needs the password and an admin; confirm returns 10 codes; login then needs the code; a wrong or reused code is refused; a recovery code works once; the challenge stops after 5 wrong answers and after 5 minutes; new codes and turning off need the password; a seller cannot set it up; the reset command works. The access-matrix, tenancy and impersonation tests pass.
+- **Backend:** `TotpTest` passed 9 of 9, including the RFC 6238 test vectors. `TwoFactorTest` passed 8 of 8: set-up needs the password and an admin; confirm returns 10 codes; login then needs the code; a wrong or reused code is refused; a recovery code works once; the challenge stops after 5 wrong answers and after 5 minutes; the account locks after 10 wrong codes across challenges for 15 minutes; new codes and turning off need the password; a seller cannot set it up; the reset command works. The access-matrix, tenancy and impersonation tests pass.
 - **Frontend:** `npx vitest run` passed 100 files and 462 tests, and `npm run build` is clean.

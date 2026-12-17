@@ -23,6 +23,11 @@ class TwoFactor
 
     public const CHALLENGE_ATTEMPTS = 5;
 
+    /** Wrong answers one account may give across all its challenges within ACCOUNT_WINDOW_MINUTES. */
+    public const ACCOUNT_FAILURES = 10;
+
+    public const ACCOUNT_WINDOW_MINUTES = 15;
+
     public static function allowed(User $user): bool
     {
         return in_array($user->role, ['admin', 'super_admin'], true);
@@ -120,7 +125,7 @@ class TwoFactor
     public static function startChallenge(User $user): string
     {
         $token = Str::random(64);
-        Cache::put(self::challengeKey($token), ['user_id' => $user->id, 'attempts' => 0], now()->addMinutes(self::CHALLENGE_MINUTES));
+        Cache::put(self::challengeKey($token), ['user_id' => $user->id], now()->addMinutes(self::CHALLENGE_MINUTES));
 
         return $token;
     }
@@ -133,25 +138,45 @@ class TwoFactor
         return $c === null ? null : User::withoutGlobalScopes()->find($c['user_id']);
     }
 
-    /** Counts a wrong answer; the challenge ends after CHALLENGE_ATTEMPTS. */
-    public static function failChallenge(string $token): void
+    /**
+     * Counts an answer BEFORE it is checked, with atomic counters, so answers sent at the same time
+     * cannot get past the limits. 'ok' to check it; 'challenge' when this challenge has had its
+     * CHALLENGE_ATTEMPTS; 'account' when the account is over ACCOUNT_FAILURES in the window.
+     */
+    public static function countAttempt(string $token, User $user): string
     {
-        $key = self::challengeKey($token);
-        $c = Cache::get($key);
-        if ($c === null) {
-            return;
+        $attempts = self::bump('two-factor-attempts:'.hash('sha256', $token), self::CHALLENGE_MINUTES);
+        if ($attempts > self::CHALLENGE_ATTEMPTS) {
+            Cache::forget(self::challengeKey($token));
+
+            return 'challenge';
         }
-        $c['attempts']++;
-        if ($c['attempts'] >= self::CHALLENGE_ATTEMPTS) {
-            Cache::forget($key);
-        } else {
-            Cache::put($key, $c, now()->addMinutes(self::CHALLENGE_MINUTES));
+        // Counted as a failure up front; a right answer clears it (succeeded()).
+        if (self::bump(self::accountKey($user), self::ACCOUNT_WINDOW_MINUTES) > self::ACCOUNT_FAILURES) {
+            return 'account';
         }
+
+        return 'ok';
     }
 
-    public static function endChallenge(string $token): void
+    /** A right answer: the challenge is spent and the account's failure count starts again. */
+    public static function succeeded(string $token, User $user): void
     {
         Cache::forget(self::challengeKey($token));
+        Cache::forget(self::accountKey($user));
+    }
+
+    /** Atomic counter that expires $minutes after its first use (never extended). */
+    private static function bump(string $key, int $minutes): int
+    {
+        Cache::add($key, 0, now()->addMinutes($minutes));
+
+        return (int) Cache::increment($key);
+    }
+
+    private static function accountKey(User $user): string
+    {
+        return 'two-factor-failures:user:'.$user->id;
     }
 
     private static function challengeKey(string $token): string
