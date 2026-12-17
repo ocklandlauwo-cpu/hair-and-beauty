@@ -182,6 +182,13 @@ export default function SubscriptionPage() {
         </div>
       </section>
 
+      {entitlements.entitlements?.trial_capped_to && (
+        <p role="note" className="rounded-xl bg-blue-50 px-4 py-3 text-sm text-blue-800">
+          During the free trial, limits are those of the {entitlements.entitlements.trial_capped_to} plan.
+          Your plan's full limits apply from your first payment.
+        </p>
+      )}
+
       {vehicle ? (
         <section className="space-y-2">
           <h2 className="text-base font-semibold text-gray-900">Usage</h2>

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import SubscriptionPage from './SubscriptionPage'
 import { AuthProvider } from '@/contexts/AuthContext'
+import { makeEntitlements, signIn } from '@/test/entitlements'
 import { locationsApi } from '@/api/locations'
 
 vi.mock('@/api/business', () => ({
@@ -54,5 +55,12 @@ describe('SubscriptionPage', () => {
     await user.type(screen.getByLabelText(/shop name/i), 'Kariakoo')
     await user.click(screen.getByRole('button', { name: /^save$/i }))
     await vi.waitFor(() => expect(locationsApi.create).toHaveBeenCalledWith('Kariakoo'))
+  })
+
+  it('explains the trial limits while a trial is capped', async () => {
+    signIn('admin', makeEntitlements({ trial_capped_to: 'Starter' }))
+    renderPage()
+    expect(await screen.findByRole('note')).toHaveTextContent('During the free trial, limits are those of the Starter plan.')
+    localStorage.clear()
   })
 })

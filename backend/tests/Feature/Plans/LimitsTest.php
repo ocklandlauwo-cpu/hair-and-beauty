@@ -30,6 +30,12 @@ function limBusiness(Plan $plan, int $shops = 0, int $closed = 0): Business
         'owner_name' => 'O', 'is_active' => true, 'modules' => [],
         'plan_id' => $plan->id, 'trial_ends_at' => now()->addDays(20)->toDateString(),
     ])->refresh();
+    // Paid, so these tests see the plan's own limits (a trial is capped at the smallest plan; see TrialLimitsTest).
+    SubscriptionEntry::create([
+        'business_id' => $b->id, 'type' => 'subscription', 'plan_id' => $plan->id, 'billing_cycle' => 'monthly',
+        'period_start' => now()->subDays(2)->toDateString(), 'period_end' => now()->addMonth()->toDateString(),
+        'amount' => 1000, 'payment_method' => 'cash', 'paid_at' => now()->subDays(2)->toDateString(),
+    ]);
 
     BusinessContext::run($b, function () use ($shops, $closed) {
         Location::create(['name' => 'Lim Store', 'type' => 'store', 'is_active' => true]);

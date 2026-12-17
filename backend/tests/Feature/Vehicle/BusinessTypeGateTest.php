@@ -31,6 +31,12 @@ function btgBusiness(string $type): Business
         'modules' => Business::MODULES,
         'trial_ends_at' => now()->addDays(20)->toDateString(),
     ])->refresh();
+    // Paid: these tests are about types and roles, not the trial's smaller limits (TrialLimitsTest).
+    \App\Models\SubscriptionEntry::create([
+        'business_id' => $b->id, 'type' => 'subscription', 'plan_id' => $b->plan_id, 'billing_cycle' => 'annual',
+        'period_start' => now()->subDay()->toDateString(), 'period_end' => now()->addYear()->toDateString(),
+        'amount' => 1, 'payment_method' => 'cash', 'paid_at' => now()->subDay()->toDateString(),
+    ]);
     BusinessContext::run($b, fn () => BusinessDefaults::seed($type));
 
     return $b;

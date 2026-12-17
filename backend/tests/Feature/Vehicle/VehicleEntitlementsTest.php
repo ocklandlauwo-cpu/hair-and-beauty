@@ -11,13 +11,27 @@ use Laravel\Sanctum\Sanctum;
 
 function vehEntBusiness(string $type, ?string $planCode): Business
 {
-    return Business::create([
+    return vehEntPaid(Business::create([
         'name' => 'VehEnt', 'slug' => 'veh-ent-'.uniqid(), 'owner_name' => 'O', 'industry' => $type,
         'business_type' => $type, 'is_active' => true,
         'plan_id' => $planCode === null ? null : Plan::where('code', $planCode)->value('id'),
         'trial_ends_at' => now()->addDays(20)->toDateString(),
-    ])->refresh();
+    ])->refresh());
 }
+
+/** A paid period across every date these tests use, so they see the plan's own limits (trials are capped: TrialLimitsTest). */
+function vehEntPaid(Business $b): Business
+{
+    if ($b->plan_id !== null) {
+        \App\Models\SubscriptionEntry::create([
+            'business_id' => $b->id, 'type' => 'subscription', 'plan_id' => $b->plan_id, 'billing_cycle' => 'annual',
+            'period_start' => '2026-01-01', 'period_end' => '2030-12-31', 'amount' => 1, 'payment_method' => 'cash', 'paid_at' => '2026-01-01',
+        ]);
+    }
+
+    return $b;
+}
+
 
 function vehEntVehicles(Business $b, array $statuses): void
 {

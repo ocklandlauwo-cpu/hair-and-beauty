@@ -164,7 +164,8 @@ it('returns business_type, a type filter and type-keyed limits on the business e
     $show = $this->getJson("/api/v1/platform/businesses/{$b->id}", $h)->assertOk();
     expect($show->json('data.business_type'))->toBe('vehicle')
         ->and(array_keys($show->json('data.limits')))->toBe(['vehicles', 'users'])
-        ->and($show->json('data.limits.vehicles.max'))->toBe(5);
+        // A new business is on its trial: limits are the smallest vehicle plan's (SRS decision 2).
+        ->and($show->json('data.limits.vehicles.max'))->toBe(Plan::where('is_active', true)->where('business_type', 'vehicle')->orderBy('monthly_price')->value('max_vehicles'));
 
     $rows = collect($this->getJson('/api/v1/platform/businesses?type=vehicle', $h)->assertOk()->json('data'));
     expect($rows->pluck('id')->all())->toContain($b->id)

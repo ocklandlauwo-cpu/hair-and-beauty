@@ -64,6 +64,8 @@ final class Entitlements
         public readonly Business $business,
         private readonly ?Plan $plan,
         private readonly array $addons,
+        /** SRS decision 2: during the trial, the smallest active plan of the type caps every limit. */
+        private readonly ?Plan $trialCap = null,
     ) {}
 
     public static function for(Business $business, ?Carbon $today = null): self
@@ -127,7 +129,14 @@ final class Entitlements
             ? Plan::where('is_active', true)->where('business_type', $business->business_type ?? 'retail')->orderBy('monthly_price')->orderBy('id')->first()
             : Plan::find($business->plan_id);
 
-        return new self($business, $plan, self::activeAddons($business, $today->toDateString()));
+        $trialCap = null;
+        if ($plan !== null && AccessStatus::for($business, $today)->status === AccessStatus::TRIAL) {
+            $smallest = Plan::where('is_active', true)->where('business_type', $business->business_type ?? 'retail')
+                ->orderBy('monthly_price')->orderBy('id')->first();
+            $trialCap = $smallest !== null && $smallest->id !== $plan->id ? $smallest : null;
+        }
+
+        return new self($business, $plan, self::activeAddons($business, $today->toDateString()), $trialCap);
     }
 
     /**
@@ -322,6 +331,8 @@ final class Entitlements
             'limits' => $this->limits(),
             'direct_purchase_roles' => $this->directPurchaseRoles(),
             'locked' => (object) $locked,
+            // Set during a trial on a bigger plan: limits are those of this (smallest) plan until the first payment.
+            'trial_capped_to' => $this->trialCap?->name,
         ];
     }
 
@@ -347,6 +358,11 @@ final class Entitlements
         }
 
         $planMax = $this->plan ? $this->plan->{self::PLAN_COLUMN[$name]} : 0;
+        if ($this->trialCap !== null) {
+            // The lower of the two; null is unlimited.
+            $cap = $this->trialCap->{self::PLAN_COLUMN[$name]};
+            $planMax = $planMax === null ? $cap : ($cap === null ? $planMax : min((int) $planMax, (int) $cap));
+        }
         if ($planMax === null) {
             return null;
         }

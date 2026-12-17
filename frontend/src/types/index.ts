@@ -42,6 +42,8 @@ export interface BusinessEntitlements {
   direct_purchase_roles: DirectPurchaseRole[]
   /** Locked feature → the name of the cheapest plan that has it (null when none does). */
   locked: Partial<Record<PlanFeature, string | null>>
+  /** During a trial on a bigger plan: the (smallest) plan whose limits apply until the first payment. */
+  trial_capped_to?: string | null
 }
 
 export interface User {

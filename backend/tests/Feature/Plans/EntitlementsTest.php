@@ -22,12 +22,26 @@ function entPlanId(string $code): int
 
 function entBusiness(string $planCode = 'business', array $over = []): Business
 {
-    return Business::create($over + [
+    return entPaid(Business::create($over + [
         'name' => 'Ent Biz', 'slug' => 'ent-biz-'.uniqid(), 'industry' => 'retail',
         'contact_phone' => '0754 000 555', 'owner_name' => 'O', 'is_active' => true,
         'plan_id' => entPlanId($planCode), 'trial_ends_at' => now()->addDays(20)->toDateString(),
-    ])->refresh();
+    ])->refresh());
 }
+
+/** A paid period across every date these tests use, so they see the plan's own limits (trials are capped: TrialLimitsTest). */
+function entPaid(Business $b): Business
+{
+    if ($b->plan_id !== null) {
+        \App\Models\SubscriptionEntry::create([
+            'business_id' => $b->id, 'type' => 'subscription', 'plan_id' => $b->plan_id, 'billing_cycle' => 'annual',
+            'period_start' => '2026-01-01', 'period_end' => '2030-12-31', 'amount' => 1, 'payment_method' => 'cash', 'paid_at' => '2026-01-01',
+        ]);
+    }
+
+    return $b;
+}
+
 
 function entAddon(Business $b, string $type, int $qty, string $start, string $end, array $over = []): SubscriptionEntry
 {
@@ -287,7 +301,7 @@ it('exposes entitlements on /me with the agreed shape', function () {
     $res = $this->getJson('/api/v1/auth/me', entHeaders(User::factory()->admin()->create()))->assertOk();
 
     $ent = $res->json('data.business.entitlements');
-    expect(array_keys($ent))->toBe(['plan', 'features', 'modules', 'limits', 'direct_purchase_roles', 'locked'])
+    expect(array_keys($ent))->toBe(['plan', 'features', 'modules', 'limits', 'direct_purchase_roles', 'locked', 'trial_capped_to'])
         ->and($ent['plan'])->toBe(['code' => 'professional', 'name' => 'Professional'])
         ->and($ent['features'])->toEqualCanonicalizing(Plan::FEATURES)
         ->and($ent['modules'])->toBe(array_values(array_diff(Business::MODULES, ['measured_products'])))
