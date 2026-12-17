@@ -96,6 +96,12 @@ final class AccessStatus
         ];
     }
 
+    /** Whether the business has ever paid for a subscription (a non-voided subscription entry). */
+    public static function hasEverPaid(Business $b): bool
+    {
+        return self::hasPaidSubscription(self::entries($b));
+    }
+
     private static function hasPaidSubscription(Collection $entries): bool
     {
         return $entries->contains(fn (SubscriptionEntry $e) => $e->type === 'subscription');

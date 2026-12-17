@@ -129,8 +129,10 @@ final class Entitlements
             ? Plan::where('is_active', true)->where('business_type', $business->business_type ?? 'retail')->orderBy('monthly_price')->orderBy('id')->first()
             : Plan::find($business->plan_id);
 
+        // SRS decision 2: a business that has never paid (trial, the grace after it, or extensions only)
+        // gets the smallest plan's limits; the plan's own limits come with the first payment.
         $trialCap = null;
-        if ($plan !== null && AccessStatus::for($business, $today)->status === AccessStatus::TRIAL) {
+        if ($plan !== null && ! AccessStatus::hasEverPaid($business)) {
             $smallest = Plan::where('is_active', true)->where('business_type', $business->business_type ?? 'retail')
                 ->orderBy('monthly_price')->orderBy('id')->first();
             $trialCap = $smallest !== null && $smallest->id !== $plan->id ? $smallest : null;

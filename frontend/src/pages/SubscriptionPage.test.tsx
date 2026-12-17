@@ -60,7 +60,7 @@ describe('SubscriptionPage', () => {
   it('explains the trial limits while a trial is capped', async () => {
     signIn('admin', makeEntitlements({ trial_capped_to: 'Starter' }))
     renderPage()
-    expect(await screen.findByRole('note')).toHaveTextContent('During the free trial, limits are those of the Starter plan.')
+    expect(await screen.findByRole('note')).toHaveTextContent('Until your first payment, limits are those of the Starter plan.')
     localStorage.clear()
   })
 })

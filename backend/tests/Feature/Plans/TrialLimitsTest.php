@@ -66,3 +66,22 @@ it('reports the trial cap in the entitlements', function () {
     $paid = Entitlements::for(tlBusiness('veh_enterprise', paid: true))->toArray();
     expect($paid['trial_capped_to'] ?? null)->toBeNull();
 });
+
+it('keeps the cap for a business that never paid, in its grace days or on an extension', function () {
+    $small = tlSmallest('vehicle');
+
+    // Trial over, inside the 7 grace days.
+    $grace = tlBusiness('veh_enterprise');
+    $grace->update(['trial_ends_at' => now()->subDays(2)->toDateString()]);
+    expect(Entitlements::for($grace->refresh())->limits()['vehicles']['max'])->toBe($small->max_vehicles);
+
+    // Trial extended by the super admin (an extension is not a payment).
+    $extended = tlBusiness('veh_enterprise');
+    $extended->update(['trial_ends_at' => now()->subDays(2)->toDateString()]);
+    SubscriptionEntry::create([
+        'business_id' => $extended->id, 'type' => 'extension',
+        'period_start' => now()->subDay()->toDateString(), 'period_end' => now()->addDays(30)->toDateString(),
+        'amount' => 0, 'note' => 'More time to try',
+    ]);
+    expect(Entitlements::for($extended->refresh())->limits()['vehicles']['max'])->toBe($small->max_vehicles);
+});
