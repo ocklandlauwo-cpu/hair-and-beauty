@@ -14,6 +14,7 @@ import NewBusinessPage from '@/pages/platform/NewBusinessPage'
 import BusinessDetailPage from '@/pages/platform/BusinessDetailPage'
 import PlansPage from '@/pages/platform/PlansPage'
 import RevenuePage from '@/pages/platform/RevenuePage'
+import TwoFactorPage from '@/pages/account/TwoFactorPage'
 import LoginPage from '@/pages/auth/LoginPage'
 import ProductsPage from '@/pages/ProductsPage'
 import StockPage from '@/pages/StockPage'
@@ -108,6 +109,7 @@ export const appRoutes: RouteObject[] = [
               { path: 'businesses/:id', element: <BusinessDetailPage /> },
               { path: 'plans', element: <PlansPage /> },
               { path: 'revenue', element: <RevenuePage /> },
+              { path: 'account/security', element: <TwoFactorPage /> },
             ],
           },
         ],
@@ -126,6 +128,8 @@ export const appRoutes: RouteObject[] = [
             { path: 'subscription', element: <SubscriptionPage /> },
             { path: 'settings', element: <BusinessSettingsPage /> },
           ] },
+          // Own two-step login (admins; the page says so to anyone else, and the API refuses set-up).
+          { path: 'account/security', element: <TwoFactorPage /> },
           { element: <PermissionRoute perm="users.manage" />, children: [{ path: 'users', element: <UsersPage /> }] },
           { element: <PermissionRoute perm="roles.manage" />, children: [{ path: 'roles', element: <RolesPage /> }] },
           // Vehicle business: Fleet, Drivers, Assignments, Rent

@@ -1,5 +1,5 @@
-import { LogOut, Menu } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { LogOut, Menu, ShieldCheck } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import PendingDistributionsBell from './PendingDistributionsBell'
 import LowStockBell from './LowStockBell'
@@ -62,6 +62,16 @@ export default function Header({ onMenuClick }: HeaderProps) {
               </span>
             )}
           </div>
+        )}
+        {user?.role === 'admin' && (
+          <Link
+            to="/account/security"
+            className="flex items-center gap-1.5 rounded-lg border border-warm-200 px-2.5 h-8 text-sm text-gray-500 hover:bg-warm-50 hover:text-gray-800 transition-colors whitespace-nowrap"
+            aria-label="Two-step login"
+            title="Two-step login"
+          >
+            <ShieldCheck size={14} />
+          </Link>
         )}
         <button
           onClick={handleLogout}

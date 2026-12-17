@@ -1,5 +1,5 @@
-import { LogOut } from 'lucide-react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { LogOut, ShieldCheck } from 'lucide-react'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 
 const NAV = [
@@ -26,6 +26,14 @@ export default function PlatformLayout() {
         </div>
         <div className="flex items-center gap-3">
           {user && <span className="hidden sm:block text-sm text-white truncate">{user.name}</span>}
+          <Link
+            to="/platform/account/security"
+            className="flex items-center rounded-lg border border-white/30 px-2.5 h-8 text-sm text-white hover:bg-white/10 transition-colors"
+            aria-label="Two-step login"
+            title="Two-step login"
+          >
+            <ShieldCheck size={14} />
+          </Link>
           <button
             onClick={handleLogout}
             className="flex items-center gap-1.5 rounded-lg border border-white/30 px-3 h-8 text-sm text-white hover:bg-white/10 transition-colors whitespace-nowrap"
