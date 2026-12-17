@@ -83,7 +83,13 @@ function Thumb({ doc }: { doc: FleetDocument }) {
     : <div className="h-12 w-12 rounded bg-warm-100" />
 }
 
-export default function DocumentsPanel({ ownerType, ownerId, canEdit }: { ownerType: FleetDocumentOwner; ownerId: number; canEdit: boolean }) {
+export default function DocumentsPanel({ ownerType, ownerId, canEdit, onChange }: {
+  ownerType: FleetDocumentOwner
+  ownerId: number
+  canEdit: boolean
+  /** Called after an upload or a delete (e.g. so a contract version's signed state refreshes). */
+  onChange?: () => void
+}) {
   const qc = useQueryClient()
   const key = ['fleet-documents', ownerType, ownerId]
   const kinds = KINDS[ownerType]
@@ -102,6 +108,7 @@ export default function DocumentsPanel({ ownerType, ownerId, canEdit }: { ownerT
     mutationFn: () => fleetApi.uploadDocument({ owner_type: ownerType, owner_id: ownerId, kind, file: file! }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: key })
+      onChange?.()
       setFile(null)
       setFileKey(k => k + 1)
       setError(null)
@@ -114,6 +121,7 @@ export default function DocumentsPanel({ ownerType, ownerId, canEdit }: { ownerT
     mutationFn: (id: number) => fleetApi.deleteDocument(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: key })
+      onChange?.()
       setConfirm(null)
       toast.success('Document deleted.')
     },

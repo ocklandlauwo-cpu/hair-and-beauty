@@ -125,7 +125,6 @@ class FleetDocumentController extends Controller
         return response()->noContent();
     }
 
-    /** 422 on owner_id unless the owner exists in this business. */
     /** A 403 when the owner type needs a read permission (besides fleet.view) the user lacks. */
     private static function deniedRead(Request $request, string $ownerType): ?JsonResponse
     {
@@ -136,6 +135,7 @@ class FleetDocumentController extends Controller
             : null;
     }
 
+    /** 422 on owner_id unless the owner exists in this business. */
     private function assertOwner(string $type, int $id): void
     {
         if (! FleetDocuments::ownerExists($type, $id)) {

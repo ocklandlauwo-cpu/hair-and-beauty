@@ -175,6 +175,14 @@ final class Entitlements
         return $this->plan;
     }
 
+    /** The monthly SMS allowance: the plan's, capped like every limit until the first payment (SRS decision 2). */
+    public function smsPerMonth(): int
+    {
+        $own = (int) ($this->plan?->sms_per_month ?? 0);
+
+        return $this->trialCap === null ? $own : min($own, (int) ($this->trialCap->sms_per_month ?? 0));
+    }
+
     /** @return string[] in Plan::FEATURES order; empty only when there is no active plan at all */
     public function features(): array
     {

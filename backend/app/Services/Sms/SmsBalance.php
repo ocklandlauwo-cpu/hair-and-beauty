@@ -40,7 +40,7 @@ final class SmsBalance
         $local = ($now ?? Carbon::now())->copy()->setTimezone(self::TIMEZONE);
         $today = $local->copy()->startOfDay();
 
-        $allowance = max(0, (int) (Entitlements::for($b, $today)->plan()?->sms_per_month ?? 0));
+        $allowance = max(0, Entitlements::for($b, $today)->smsPerMonth());
 
         // created_at is stored in the app timezone; convert the local month bounds to it.
         $dbTz = config('app.timezone');

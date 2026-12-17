@@ -23,7 +23,8 @@ function sscBusiness(string $plan = 'business'): Business
         'name' => 'Summary Biz', 'slug' => 'ssc-'.uniqid(), 'industry' => 'retail', 'owner_name' => 'O',
         'is_active' => true, 'plan_id' => Plan::where('code', $plan)->value('id'),
         'trial_ends_at' => '2027-06-30',
-    ]);
+    ])->refresh();
+    paidThroughTrialEnd($b);
     BusinessContext::run($b, fn () => DB::table('locations')->insert([
         'name' => 'Kariakoo', 'type' => 'shop', 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
     ]));

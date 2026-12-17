@@ -274,3 +274,19 @@ it('prints the handover mileage and condition on the contract', function () {
 
     expect(rcHtml($b, $a))->toContain('Makabidhiano')->toContain('Handover')->toContain('45,210')->toContain('Seat cover torn.');
 });
+
+it('freezes the logo with an issued version', function () {
+    $b = fltBusiness();
+    $a = rcAgreement($b, 'RCL1', ['frequency' => 'daily', 'amount' => 10000]);
+    $v1 = $this->postJson("/api/v1/rental-agreements/{$a->id}/contracts")->json('data.id');
+
+    $snapshot = BusinessContext::run($b, fn () => \App\Models\RentalContract::findOrFail($v1)->snapshot);
+    expect($snapshot)->toHaveKey('logo');
+    // Whatever the business logo becomes later, v1 renders the one it was issued with.
+    $view = BusinessContext::run($b, function () use ($v1) {
+        $c = \App\Models\RentalContract::findOrFail($v1);
+
+        return RentContract::view(['logo' => 'data:image/png;base64,FROZEN'] + $c->snapshot, $c);
+    });
+    expect($view['brandLogo'])->toBe('data:image/png;base64,FROZEN');
+});

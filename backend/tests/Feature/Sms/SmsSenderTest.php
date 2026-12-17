@@ -20,11 +20,11 @@ use Illuminate\Support\Facades\Http;
 
 function smssBusiness(string $planCode = 'business', array $over = []): Business
 {
-    return Business::create($over + [
+    return paidThroughTrialEnd(Business::create($over + [
         'name' => 'Smss Biz', 'slug' => 'smss-'.uniqid(), 'industry' => 'retail', 'owner_name' => 'O',
         'is_active' => true, 'plan_id' => Plan::where('code', $planCode)->value('id'),
         'trial_ends_at' => '2027-06-30',
-    ])->refresh();
+    ])->refresh());
 }
 
 function smssTopup(Business $b, int $qty, string $end): SubscriptionEntry

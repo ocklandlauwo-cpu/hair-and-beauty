@@ -12,11 +12,11 @@ use Laravel\Sanctum\Sanctum;
 
 function smsApiBusiness(string $plan = 'business', array $over = []): Business
 {
-    return Business::create($over + [
+    return paidThroughTrialEnd(Business::create($over + [
         'name' => 'SmsApi Biz', 'slug' => 'smsapi-'.uniqid(), 'industry' => 'retail', 'owner_name' => 'O',
         'is_active' => true, 'plan_id' => Plan::where('code', $plan)->value('id'),
         'trial_ends_at' => '2027-06-30', 'modules' => Business::MODULES,
-    ])->refresh();
+    ])->refresh());
 }
 
 function smsApiUser(Business $b, string $base = 'admin', ?Role $role = null): User

@@ -9,7 +9,6 @@ use App\Models\Product;
 use App\Models\User;
 use App\Support\BusinessContext;
 use Illuminate\Console\Command;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -101,13 +100,13 @@ class ImportLegacySalesCommand extends Command
                 $location = $shops[(string) $r['seller_id']];
                 $plan[] = [
                     'location_id' => $location->id,
-                    'sold_by'     => $soldBy[$location->id]->id,
-                    'product_id'  => $matches->first()->id,
-                    'quantity'    => $qty,
-                    'unit_price'  => $price,
-                    'unit_cost'   => $cost,
-                    'total'       => round($qty * $price, 2),
-                    'sale_date'   => (string) $r['Created_date'],
+                    'sold_by' => $soldBy[$location->id]->id,
+                    'product_id' => $matches->first()->id,
+                    'quantity' => $qty,
+                    'unit_price' => $price,
+                    'unit_cost' => $cost,
+                    'total' => round($qty * $price, 2),
+                    'sale_date' => (string) $r['Created_date'],
                 ];
             }
 
@@ -120,39 +119,44 @@ class ImportLegacySalesCommand extends Command
             }
 
             DB::transaction(function () use ($plan, $method, $business) {
+                // Re-checked under the business row lock: two runs at once cannot both import.
+                $business = Business::whereKey($business->id)->lockForUpdate()->firstOrFail();
+                if (! empty($business->settings['legacy_sales_import'])) {
+                    throw new RuntimeException("Legacy sales were already imported for {$business->name}. Nothing was changed.");
+                }
                 $now = now();
                 foreach (array_chunk($plan, 500) as $chunk) {
                     foreach ($chunk as $p) {
                         $saleId = DB::table('sales')->insertGetId([
-                            'business_id'     => $business->id,
-                            'location_id'     => $p['location_id'],
-                            'sold_by'         => $p['sold_by'],
-                            'payment_method'  => $method,
-                            'total_amount'    => $p['total'],
+                            'business_id' => $business->id,
+                            'location_id' => $p['location_id'],
+                            'sold_by' => $p['sold_by'],
+                            'payment_method' => $method,
+                            'total_amount' => $p['total'],
                             'discount_amount' => 0,
-                            'is_reverted'     => false,
-                            'sale_date'       => $p['sale_date'],
-                            'created_at'      => $now,
-                            'updated_at'      => $now,
+                            'is_reverted' => false,
+                            'sale_date' => $p['sale_date'],
+                            'created_at' => $now,
+                            'updated_at' => $now,
                         ]);
                         DB::table('sale_items')->insert([
                             'business_id' => $business->id,
-                            'sale_id'     => $saleId,
-                            'product_id'  => $p['product_id'],
-                            'quantity'    => $p['quantity'],
-                            'unit_price'  => $p['unit_price'],
-                            'unit_cost'   => $p['unit_cost'],
-                            'price_tier'  => 'retail',
-                            'created_at'  => $now,
+                            'sale_id' => $saleId,
+                            'product_id' => $p['product_id'],
+                            'quantity' => $p['quantity'],
+                            'unit_price' => $p['unit_price'],
+                            'unit_cost' => $p['unit_cost'],
+                            'price_tier' => 'retail',
+                            'created_at' => $now,
                         ]);
                     }
                 }
                 // Platform table (no RLS): marks the import done, so it cannot run twice.
                 $settings = $business->settings ?? [];
                 $settings['legacy_sales_import'] = [
-                    'at'     => $now->toDateTimeString(),
-                    'sales'  => count($plan),
-                    'file'   => basename((string) $this->option('file')),
+                    'at' => $now->toDateTimeString(),
+                    'sales' => count($plan),
+                    'file' => basename((string) $this->option('file')),
                     'sha256' => hash_file('sha256', (string) $this->option('file')),
                 ];
                 $business->settings = $settings;
@@ -305,7 +309,9 @@ class ImportLegacySalesCommand extends Command
             if ($quoted) {
                 if ($ch === '\\' && $i + 1 < $len) {
                     $next = $sql[$i + 1];
-                    $value .= match ($next) { 'n' => "\n", 'r' => "\r", 't' => "\t", '0' => "\0", default => $next };
+                    $value .= match ($next) {
+                        'n' => "\n", 'r' => "\r", 't' => "\t", '0' => "\0", default => $next
+                    };
                     $i += 2;
 
                     continue;

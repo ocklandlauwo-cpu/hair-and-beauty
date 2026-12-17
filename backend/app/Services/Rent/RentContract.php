@@ -81,6 +81,8 @@ class RentContract
                 'sw' => $business->settings['contract_terms_sw'] ?? null,
                 'en' => $business->settings['contract_terms_en'] ?? null,
             ],
+            // Frozen with an issued version, so its PDF keeps the logo it was signed with.
+            'logo' => BusinessLogo::pdfDataUri($business),
         ];
     }
 
@@ -100,7 +102,8 @@ class RentContract
         return [
             'c' => $snapshot,
             'brandName' => $snapshot['business']['display_name'] ?? $snapshot['business']['name'] ?? '',
-            'brandLogo' => BusinessLogo::pdfDataUri($business),
+            // An issued version shows its own logo (none if it had none); older snapshots without the key fall back to today's.
+            'brandLogo' => array_key_exists('logo', $snapshot) ? $snapshot['logo'] : BusinessLogo::pdfDataUri($business),
             'rto' => $rto,
             'frequency' => $rent ? (self::FREQUENCY[$rent['frequency']] ?? [$rent['frequency'], $rent['frequency']]) : null,
             'due' => $due,

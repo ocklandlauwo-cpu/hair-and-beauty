@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { bankApi } from '@/api/bank'
+import { darToday } from '@/api/rent'
 
 export type BankEntryKind = 'deposit' | 'withdrawal'
 
-const todayStr = () => new Date().toISOString().split('T')[0]
+/** Today in Dar es Salaam (not UTC, which is still yesterday until 03:00). */
+const todayStr = () => darToday()
 
 const COPY: Record<BankEntryKind, { title: string; aria: string; save: string; fail: string }> = {
   deposit: { title: 'Record Bank Deposit', aria: 'Record bank deposit', save: 'Save Deposit', fail: 'Failed to record deposit.' },

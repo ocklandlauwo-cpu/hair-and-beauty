@@ -27,7 +27,11 @@ class RevertSaleController extends Controller
                 'revert_reason' => $request->validated()['reason'],
             ]);
 
-            foreach ($sale->items as $saleItem) {
+            // Give back only what this sale took out: a history-only sale (e.g. imported by
+            // sales:import-legacy) wrote no stock movement, so its revert writes none either.
+            $tookStock = StockMovement::where('reference_type', 'sale')->where('reference_id', $sale->id)
+                ->where('movement_type', 'sale')->exists();
+            foreach ($tookStock ? $sale->items : [] as $saleItem) {
                 StockMovement::create([
                     'product_id' => $saleItem->product_id,
                     'location_id' => $sale->location_id,

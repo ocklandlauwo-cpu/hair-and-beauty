@@ -26,6 +26,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class RentalAgreementController extends Controller
@@ -174,11 +175,16 @@ class RentalAgreementController extends Controller
             'deposit_amount' => ['sometimes', 'numeric', 'min:0', 'max:9999999999999999', 'decimal:0,2'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
         ]);
-        $a = $this->find($agreement);
-        if (array_key_exists('deposit_amount', $v) && $a->deposit_settled_on !== null && (float) $v['deposit_amount'] !== (float) $a->deposit_amount) {
-            throw ValidationException::withMessages(['deposit_amount' => 'The deposit was already settled and can no longer change.']);
-        }
-        $a->update($v);
+        $a = DB::transaction(function () use ($agreement, $v) {
+            // Locked like the settlement, so an edit cannot slip in after a settlement commits.
+            $a = RentalAgreement::whereKey($this->find($agreement)->id)->lockForUpdate()->firstOrFail();
+            if (array_key_exists('deposit_amount', $v) && $a->deposit_settled_on !== null && (float) $v['deposit_amount'] !== (float) $a->deposit_amount) {
+                throw ValidationException::withMessages(['deposit_amount' => 'The deposit was already settled and can no longer change.']);
+            }
+            $a->update($v);
+
+            return $a;
+        });
 
         return response()->json(['data' => self::row($a->fresh())]);
     }

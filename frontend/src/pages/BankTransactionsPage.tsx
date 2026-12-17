@@ -10,9 +10,11 @@ function fmtTzs(value: string | number) {
 }
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const today = new Date()
-const defaultTo = iso(today)
-const defaultFrom = iso(new Date(today.getFullYear(), today.getMonth() - 2, 1))
+/** The default range, worked out when the page opens (not when the module first loads). */
+function defaultRange(): { from: string; to: string } {
+  const today = new Date()
+  return { from: iso(new Date(today.getFullYear(), today.getMonth() - 2, 1)), to: iso(today) }
+}
 
 const DIRECTIONS: { value: BankDirection; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -22,8 +24,8 @@ const DIRECTIONS: { value: BankDirection; label: string }[] = [
 
 /** All bank movements (verified deposits and withdrawals), filtered by date range and direction. */
 export default function BankTransactionsPage() {
-  const [from, setFrom] = useState(defaultFrom)
-  const [to, setTo] = useState(defaultTo)
+  const [from, setFrom] = useState(() => defaultRange().from)
+  const [to, setTo] = useState(() => defaultRange().to)
   const [direction, setDirection] = useState<BankDirection>('all')
   const [page, setPage] = useState(1)
   // ?record=deposit|withdrawal (from the dashboard card) opens that form on arrival.

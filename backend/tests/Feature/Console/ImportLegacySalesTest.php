@@ -127,3 +127,16 @@ it('stops before writing when a shop name does not match exactly one shop', func
         ->assertFailed();
     expect(legacySales($f['b']))->toHaveCount(0);
 });
+
+it('reverting an imported sale gives back no stock, since it took none', function () {
+    $f = legacyBusiness();
+    $this->artisan('sales:import-legacy', legacyArgs($f['b'], ['--commit' => true]))->assertSuccessful();
+    $saleId = BusinessContext::run($f['b'], fn () => DB::table('sales')->where('business_id', $f['b']->id)->orderBy('id')->value('id'));
+    $movementsBefore = BusinessContext::run($f['b'], fn () => DB::table('stock_movements')->count());
+
+    \Laravel\Sanctum\Sanctum::actingAs($f['admin']);
+    $this->postJson("/api/v1/sales/{$saleId}/revert", ['reason' => 'Imported by mistake'])->assertOk()
+        ->assertJsonPath('data.is_reverted', true);
+
+    expect(BusinessContext::run($f['b'], fn () => DB::table('stock_movements')->count()))->toBe($movementsBefore);
+});

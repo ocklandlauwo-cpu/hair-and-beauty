@@ -16,11 +16,11 @@ function smsbAt(string $local): Carbon
 
 function smsbBusiness(string $planCode = 'business', array $over = []): Business
 {
-    return Business::create($over + [
+    return paidThroughTrialEnd(Business::create($over + [
         'name' => 'Smsb Biz', 'slug' => 'smsb-'.uniqid(), 'industry' => 'retail', 'owner_name' => 'O',
         'is_active' => true, 'plan_id' => Plan::where('code', $planCode)->value('id'),
         'trial_ends_at' => '2027-06-30',
-    ])->refresh();
+    ])->refresh());
 }
 
 function smsbTopup(Business $b, int $qty, string $start, string $end, array $over = []): SubscriptionEntry

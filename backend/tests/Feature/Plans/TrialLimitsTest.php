@@ -85,3 +85,12 @@ it('keeps the cap for a business that never paid, in its grace days or on an ext
     ]);
     expect(Entitlements::for($extended->refresh())->limits()['vehicles']['max'])->toBe($small->max_vehicles);
 });
+
+it('caps the monthly SMS allowance too until the first payment', function () {
+    $small = tlSmallest('vehicle');
+    $big = Plan::where('code', 'veh_enterprise')->firstOrFail();
+
+    expect(Entitlements::for(tlBusiness('veh_enterprise'))->smsPerMonth())->toBe((int) $small->sms_per_month)
+        ->and(\App\Services\Sms\SmsBalance::for(tlBusiness('veh_enterprise'))->allowance)->toBe((int) $small->sms_per_month)
+        ->and(Entitlements::for(tlBusiness('veh_enterprise', paid: true))->smsPerMonth())->toBe((int) $big->sms_per_month);
+});

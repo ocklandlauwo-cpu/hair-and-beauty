@@ -161,3 +161,20 @@ it('can be reset by the developer command', function () {
     tfLogin($admin)->assertOk()->assertJsonStructure(['data' => ['token']]);
     $this->artisan('auth:reset-two-factor', ['email' => 'nobody@example.com'])->assertFailed();
 });
+
+it('gives the code step its own rate limit, apart from login', function () {
+    $this->withMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+    $admin = User::factory()->admin()->create();
+    [$secret] = tfEnable($admin);
+
+    // Use up most of the login budget (5 per minute per address)...
+    foreach (range(1, 3) as $i) {
+        $this->postJson('/api/v1/auth/login', ['login' => $admin->email, 'password' => 'wrong'])->assertUnprocessable();
+    }
+    $c = tfLogin($admin)->json('data.challenge');
+    // ...then a few wrong codes: these count against the code step's own budget, not login's.
+    foreach (range(1, 3) as $i) {
+        $this->postJson('/api/v1/auth/two-factor/challenge', ['challenge' => $c, 'code' => '000000'])->assertUnprocessable();
+    }
+    $this->postJson('/api/v1/auth/two-factor/challenge', ['challenge' => $c, 'code' => Totp::codeAt($secret, Totp::step() + 1)])->assertOk();
+});

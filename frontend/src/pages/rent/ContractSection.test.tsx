@@ -15,6 +15,10 @@ vi.mock('@/api/fleet', async (orig) => ({
   ...(await orig<typeof import('@/api/fleet')>()),
   fleetApi: { listDocuments: vi.fn(() => Promise.resolve({ data: { data: [] } })), uploadDocument: vi.fn(), deleteDocument: vi.fn() },
 }))
+vi.mock('@/components/fleet/DocumentsPanel', () => ({
+  // Stand-in that reports an upload, so the section's refresh can be checked.
+  default: ({ onChange }: { onChange?: () => void }) => <button type="button" onClick={() => onChange?.()}>Fake upload</button>,
+}))
 
 const agreement = { id: 4, status: 'active', contract_version: null } as unknown as RentAgreementDetail
 const version = (over: Partial<ContractVersion> = {}): ContractVersion => ({
@@ -66,5 +70,16 @@ describe('ContractSection', () => {
     renderFleet(<ContractSection agreement={agreement} />)
     expect(await screen.findByText('Version 1')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+  })
+
+  it('reloads the versions after a signed copy is uploaded, so Approve updates', async () => {
+    vi.mocked(rentApi.listContracts)
+      .mockResolvedValueOnce(ok([version()]))
+      .mockResolvedValue(ok([version({ signed: true })]))
+    renderFleet(<ContractSection agreement={agreement} />)
+    expect(await screen.findByRole('button', { name: 'Approve' })).toBeDisabled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Fake upload' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled())
   })
 })

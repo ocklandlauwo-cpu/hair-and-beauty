@@ -121,7 +121,7 @@ export default function ContractSection({ agreement }: { agreement: RentAgreemen
             </span>
           </div>
           {canSee && can('rent.view') && (
-            <DocumentsPanel ownerType="contract" ownerId={latest.id} canEdit={can('rent.manage') && latest.status === 'issued'} />
+            <DocumentsPanel ownerType="contract" ownerId={latest.id} canEdit={can('rent.manage') && latest.status === 'issued'} onChange={refresh} />
           )}
         </div>
       )}

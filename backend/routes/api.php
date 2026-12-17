@@ -82,7 +82,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             ->name('login');
         // Two-step login, second step: the challenge from /login plus an app or recovery code.
         Route::post('/two-factor/challenge', [TwoFactorController::class, 'challenge'])
-            ->middleware('throttle:5,1')
+            ->middleware('throttle:5,1,two-factor')
             ->name('two-factor.challenge');
         Route::middleware('auth:sanctum')->group(function () {
             Route::post('/logout', LogoutController::class)->name('logout');
