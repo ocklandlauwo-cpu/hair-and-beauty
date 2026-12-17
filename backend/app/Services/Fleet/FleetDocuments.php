@@ -92,9 +92,11 @@ class FleetDocuments
         return DB::transaction(function () use ($ownerType, $ownerId, $kind, $file, $userId, $mime, $ext, $disk, $path) {
             /** @var class-string<Model> $model */
             $model = self::OWNER_MODELS[$ownerType];
-            if ($model::whereKey($ownerId)->lockForUpdate()->first() === null) {
+            $owner = $model::whereKey($ownerId)->lockForUpdate()->first();
+            if ($owner === null) {
                 throw ValidationException::withMessages(['owner_id' => 'This record does not exist.']);
             }
+            self::assertContractOpen($owner);
 
             $count = FleetDocument::where('owner_type', $ownerType)->where('owner_id', $ownerId)->count();
             if ($count >= self::MAX_PER_OWNER) {
@@ -125,10 +127,27 @@ class FleetDocuments
         });
     }
 
+    /**
+     * A contract version's documents change only while it is `issued`: once approved or superseded,
+     * its signed copy is part of the record. The caller holds the version's row lock.
+     */
+    private static function assertContractOpen(?Model $owner): void
+    {
+        if ($owner instanceof RentalContract && $owner->status !== 'issued') {
+            throw ValidationException::withMessages(['file' => $owner->status === 'approved'
+                ? 'This contract version is approved: its documents can no longer change.'
+                : 'This contract version is superseded: its documents can no longer change.']);
+        }
+    }
+
     /** Deletes one document: the row now, the file once the surrounding transaction commits. */
     public function delete(FleetDocument $document): void
     {
         DB::transaction(function () use ($document) {
+            if ($document->owner_type === 'contract') {
+                // Same lock as approval: a delete and an approval of the version cannot interleave.
+                self::assertContractOpen(RentalContract::whereKey($document->owner_id)->lockForUpdate()->first());
+            }
             $path = $document->path;
             $document->delete();
             self::deleteFilesAfterCommit([$path]);

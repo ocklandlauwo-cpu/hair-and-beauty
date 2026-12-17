@@ -240,3 +240,22 @@ it('refuses a new version once ownership is transferred', function () {
     $this->postJson("/api/v1/rental-agreements/{$a->id}/contracts")->assertUnprocessable()
         ->assertJsonPath('errors.agreement.0', 'A transferred agreement gets no new contract version.');
 });
+
+it('freezes a version\'s documents once it is approved or superseded', function () {
+    $b = fltBusiness();
+    $a = rcAgreement($b, 'RCV5', ['frequency' => 'daily', 'amount' => 10000]);
+    $v1 = $this->postJson("/api/v1/rental-agreements/{$a->id}/contracts")->json('data.id');
+    rcUploadSigned($v1);
+    $docId = $this->getJson("/api/v1/fleet-documents?owner_type=contract&owner_id={$v1}")->json('data.0.id');
+    $this->postJson("/api/v1/rental-contracts/{$v1}/approve")->assertOk();
+
+    $this->deleteJson("/api/v1/fleet-documents/{$docId}")->assertUnprocessable()
+        ->assertJsonPath('errors.file.0', 'This contract version is approved: its documents can no longer change.');
+    $this->post('/api/v1/fleet-documents', ['owner_type' => 'contract', 'owner_id' => $v1, 'kind' => 'other', 'file' => rcSignedPdf()], ['Accept' => 'application/json'])
+        ->assertUnprocessable();
+
+    $v2 = $this->postJson("/api/v1/rental-agreements/{$a->id}/contracts")->json('data.id');
+    $this->post('/api/v1/fleet-documents', ['owner_type' => 'contract', 'owner_id' => $v1, 'kind' => 'other', 'file' => rcSignedPdf()], ['Accept' => 'application/json'])
+        ->assertUnprocessable()->assertJsonPath('errors.file.0', 'This contract version is superseded: its documents can no longer change.');
+    rcUploadSigned($v2); // the issued version still takes its signed copy
+});

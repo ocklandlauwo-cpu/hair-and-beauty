@@ -10,7 +10,7 @@ For: the person deploying to Railway.
 | Contract section | On each rent agreement: a status badge (not issued, awaiting signed copy, awaiting approval, approved), **Preview PDF** (marked RASIMU / DRAFT), **Issue contract** / **Issue new version**, the latest version with its **PDF**, signed-copy upload and **Approve**, and the earlier versions. The header shows the same status. |
 | Versions | Issuing freezes today's details, rent and terms as v1, v2…. A version's PDF never changes afterwards. A new version marks earlier ones superseded. Not possible once ownership is transferred. |
 | Approval | New permission **Approve signed rental contracts** (`contracts.approve`). Built-in Administrators hold it; it can be given to admin-based custom roles. It needs the latest version, with its signed copy uploaded. **Rent is not held back**: rent still starts on the agreement's start date. |
-| Permissions to see and issue | Reading versions needs `rent.view`. Issuing and opening version PDFs also need `fleet.view` (they show driver IDs and guarantors). Signed copies: upload with `rent.manage`; open with `fleet.view` and `rent.view`. |
+| Permissions to see and issue | Reading versions needs `rent.view`. Issuing and opening version PDFs also need `fleet.view` (they show driver IDs and guarantors). Signed copies: upload with `rent.manage`; open with `fleet.view` and `rent.view`. A version's documents are frozen once it is approved or superseded (no upload, no delete). |
 | Earlier panel | "Signed contract" is now **Other agreement documents**. Files already uploaded there stay. |
 | Railway variables | None new. |
 
@@ -47,5 +47,5 @@ For: the person deploying to Railway.
 
 ## Test results (local, dev DB)
 
-- **Backend:** `RentContractTest` passed 12 of 12. The four new tests cover: versions freeze the contract and supersede; approval needs the latest issued version with a signed copy, once; permissions for issue, PDF, approve and signed-copy reading; no new version after transfer. The pinned permission and document-owner lists include the new keys.
+- **Backend:** `RentContractTest` passed 13 of 13. The five new tests cover: a version's documents frozen once approved or superseded; versions freeze the contract and supersede; approval needs the latest issued version with a signed copy, once; permissions for issue, PDF, approve and signed-copy reading; no new version after transfer. The pinned permission and document-owner lists include the new keys.
 - **Frontend:** `npx vitest run` passed 101 files and 468 tests, and `npm run build` is clean.
