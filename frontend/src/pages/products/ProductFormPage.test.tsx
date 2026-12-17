@@ -1,15 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { productsApi } from '@/api/products'
+import { categoriesApi } from '@/api/categories'
 import { makeEntitlements, signIn } from '@/test/entitlements'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import ProductFormPage from './ProductFormPage'
 
 vi.mock('@/api/categories', () => ({
-  categoriesApi: { list: () => Promise.resolve({ data: { data: [{ id: 3, name: 'Hair' }] } }) },
+  categoriesApi: {
+    list: vi.fn(() => Promise.resolve({ data: { data: [{ id: 3, name: 'Hair' }] } })),
+    create: vi.fn(),
+  },
 }))
 vi.mock('@/api/products', () => ({
   productsApi: {
@@ -66,7 +70,7 @@ describe('ProductFormPage plan modules and limits', () => {
 
     const user = userEvent.setup()
     await screen.findByRole('option', { name: 'Hair' })
-    await user.selectOptions(screen.getByLabelText(/category/i), '3')
+    await user.selectOptions(screen.getByLabelText('Category'), '3')
     await user.type(screen.getByLabelText(/^name$/i), 'Wig')
     await user.type(screen.getByLabelText(/retail price/i), '1500')
     await user.click(screen.getByRole('button', { name: /create product/i }))
@@ -84,7 +88,7 @@ describe('ProductFormPage plan modules and limits', () => {
     renderForm('/products/new')
     const user = userEvent.setup()
     await screen.findByRole('option', { name: 'Hair' })
-    await user.selectOptions(screen.getByLabelText(/category/i), '3')
+    await user.selectOptions(screen.getByLabelText('Category'), '3')
     await user.type(screen.getByLabelText(/^name$/i), 'Wig')
     await user.type(screen.getByLabelText(/wholesale price/i), '1000')
     await user.type(screen.getByLabelText(/retail price/i), '1500')
@@ -140,7 +144,7 @@ describe('ProductFormPage sold-by measure', () => {
     const user = userEvent.setup()
     expect(screen.getByLabelText(/sold by/i)).toHaveValue('piece')
     await screen.findByRole('option', { name: 'Hair' })
-    await user.selectOptions(screen.getByLabelText(/category/i), '3')
+    await user.selectOptions(screen.getByLabelText('Category'), '3')
     await user.type(screen.getByLabelText(/^name$/i), 'Braids')
     await user.selectOptions(screen.getByLabelText(/sold by/i), 'kg')
     await user.type(screen.getByLabelText(/wholesale price/i), '1000')
@@ -206,5 +210,45 @@ describe('ProductFormPage sold-by measure', () => {
     renderForm('/products/7/edit')
     await vi.waitFor(() => expect(screen.getByLabelText(/wholesale qty threshold/i)).toHaveValue(2.5))
     expect(screen.getByLabelText(/wholesale qty threshold/i)).toHaveAttribute('step', '0.001')
+  })
+
+  describe('adding a category from the form', () => {
+    beforeEach(() => localStorage.clear())
+
+    it('adds a new category and selects it', async () => {
+      signIn('admin', makeEntitlements())
+      vi.mocked(categoriesApi.create).mockResolvedValue({ data: { data: { id: 9, name: 'Hair oils' } } } as never)
+      renderForm()
+      await screen.findByRole('option', { name: 'Hair' })
+      const u = userEvent.setup()
+      await u.click(screen.getByRole('button', { name: 'Add a category' }))
+      await u.type(screen.getByLabelText('New category'), '  Hair oils ')
+      // From now on the server lists the new category too.
+      vi.mocked(categoriesApi.list).mockResolvedValue({ data: { data: [{ id: 3, name: 'Hair' }, { id: 9, name: 'Hair oils' }] } } as never)
+      await u.click(screen.getByRole('button', { name: 'Add' }))
+      await waitFor(() => expect(categoriesApi.create).toHaveBeenCalledWith({ name: 'Hair oils' }))
+      await waitFor(() => expect(screen.getByLabelText('Category')).toHaveValue('9'))
+      expect(screen.getByRole('option', { name: 'Hair oils' })).toBeInTheDocument()
+      expect(screen.queryByLabelText('New category')).toBeNull()
+    })
+
+    it('shows the server message for a name already used', async () => {
+      signIn('admin', makeEntitlements())
+      vi.mocked(categoriesApi.create).mockRejectedValue(Object.assign(new Error('x'), {
+        isAxiosError: true, response: { status: 422, data: { message: 'The name has already been taken.' } },
+      }))
+      renderForm()
+      const u = userEvent.setup()
+      await u.click(await screen.findByRole('button', { name: 'Add a category' }))
+      await u.type(screen.getByLabelText('New category'), 'Hair{Enter}')
+      expect(await screen.findByRole('alert')).toHaveTextContent('The name has already been taken.')
+    })
+
+    it('hides the + button without categories.manage', async () => {
+      signIn('admin', makeEntitlements(), { permissions: ['products.manage', 'products.set_prices'] })
+      renderForm()
+      await screen.findByRole('option', { name: 'Hair' })
+      expect(screen.queryByRole('button', { name: 'Add a category' })).toBeNull()
+    })
   })
 })

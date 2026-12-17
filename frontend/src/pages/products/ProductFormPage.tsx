@@ -28,7 +28,13 @@ export default function ProductFormPage() {
   const measuredProducts = entitlements.hasModule('measured_products')
   // Prices (and the threshold) need products.set_prices: a create without it is always refused,
   // an edit without it leaves the price fields out.
-  const canSetPrices = usePermissions().can('products.set_prices')
+  const { can } = usePermissions()
+  const canSetPrices = can('products.set_prices')
+  // Add a category right here when the one needed is not in the list (needs categories.manage).
+  const canAddCategory = can('categories.manage')
+  const [addingCategory, setAddingCategory] = useState(false)
+  const [newCategory, setNewCategory] = useState('')
+  const [categoryError, setCategoryError] = useState<string | null>(null)
   const defaultThreshold = useBusinessBrand()?.defaultWholesaleThreshold ?? DEFAULT_WHOLESALE_THRESHOLD
 
   const [categoryId, setCategoryId] = useState<number | ''>('')
@@ -54,6 +60,25 @@ export default function ProductFormPage() {
     queryKey: ['categories'],
     queryFn: () => categoriesApi.list().then(r => r.data.data),
   })
+
+  const createCategory = useMutation({
+    mutationFn: (name: string) => categoriesApi.create({ name }).then(r => r.data.data),
+    onSuccess: (cat) => {
+      // Show it at once and select it; the list refetches in the background.
+      qc.setQueryData<typeof categories>(['categories'], cur => [...(cur ?? []), cat].sort((a, b) => a.name.localeCompare(b.name)))
+      void qc.invalidateQueries({ queryKey: ['categories'] })
+      setCategoryId(cat.id)
+      setAddingCategory(false)
+      setNewCategory('')
+      setCategoryError(null)
+    },
+    onError: (err) => setCategoryError(apiErrorMessage(err, 'Could not add the category.')),
+  })
+  const submitCategory = () => {
+    const name = newCategory.trim()
+    if (!name) { setCategoryError('Enter the category name.'); return }
+    createCategory.mutate(name)
+  }
 
   const { data: existing, isLoading: loadingExisting } = useQuery({
     queryKey: isEdit ? ['products', Number(id)] : ['products-new'],
@@ -137,18 +162,66 @@ export default function ProductFormPage() {
 
       <div>
         <label htmlFor="pf-category" className="block text-sm font-medium text-gray-700">Category</label>
-        <select
-          id="pf-category"
-          value={categoryId}
-          onChange={e => setCategoryId(Number(e.target.value))}
-          required
-          className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
-        >
-          <option value="">Select category…</option>
-          {(categories ?? []).map(c => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </select>
+        <div className="mt-1 flex gap-2">
+          <select
+            id="pf-category"
+            value={categoryId}
+            onChange={e => setCategoryId(Number(e.target.value))}
+            required
+            className="block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
+          >
+            <option value="">Select category…</option>
+            {(categories ?? []).map(c => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+          {canAddCategory && (
+            <button
+              type="button"
+              onClick={() => { setAddingCategory(a => !a); setCategoryError(null) }}
+              aria-label="Add a category"
+              title="Add a category"
+              aria-expanded={addingCategory}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-gray-300 text-lg font-semibold text-primary-700 hover:bg-gray-50"
+            >
+              +
+            </button>
+          )}
+        </div>
+        {addingCategory && (
+          <div className="mt-2 space-y-2 rounded-md border border-gray-200 bg-gray-50 p-3">
+            <label htmlFor="pf-new-category" className="block text-xs font-medium text-gray-600">New category</label>
+            <div className="flex gap-2">
+              <input
+                id="pf-new-category"
+                type="text"
+                autoFocus
+                maxLength={100}
+                value={newCategory}
+                onChange={e => setNewCategory(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitCategory() } }}
+                placeholder="e.g. Hair oils"
+                className="block w-full rounded-md border border-gray-300 h-9 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
+              />
+              <button
+                type="button"
+                onClick={submitCategory}
+                disabled={createCategory.isPending}
+                className="shrink-0 rounded-md bg-primary-600 px-3 h-9 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+              >
+                {createCategory.isPending ? 'Adding…' : 'Add'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setAddingCategory(false); setNewCategory(''); setCategoryError(null) }}
+                className="shrink-0 rounded-md border border-gray-300 px-3 h-9 text-sm hover:bg-white"
+              >
+                Cancel
+              </button>
+            </div>
+            {categoryError && <p role="alert" className="text-xs text-red-600">{categoryError}</p>}
+          </div>
+        )}
       </div>
 
       <div>
