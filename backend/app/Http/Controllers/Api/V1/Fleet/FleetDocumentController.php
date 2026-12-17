@@ -43,6 +43,9 @@ class FleetDocumentController extends Controller
             'owner_type' => ['required', 'string', Rule::in(FleetDocument::OWNER_TYPES)],
             'owner_id' => ['required', 'integer', 'min:1'],
         ]);
+        if ($denied = self::deniedRead($request, $data['owner_type'])) {
+            return $denied;
+        }
         $this->assertOwner($data['owner_type'], (int) $data['owner_id']);
 
         $docs = FleetDocument::where('owner_type', $data['owner_type'])->where('owner_id', $data['owner_id'])
@@ -80,9 +83,12 @@ class FleetDocumentController extends Controller
         return response()->json(['data' => self::present($doc)], 201);
     }
 
-    public function file(int $id): Response
+    public function file(Request $request, int $id): Response
     {
         $doc = FleetDocument::findOrFail($id);
+        if ($denied = self::deniedRead($request, $doc->owner_type)) {
+            return $denied;
+        }
         $disk = Storage::disk(FleetDocuments::DISK);
         if (! $disk->exists($doc->path)) {
             abort(404);
@@ -120,6 +126,16 @@ class FleetDocumentController extends Controller
     }
 
     /** 422 on owner_id unless the owner exists in this business. */
+    /** A 403 when the owner type needs a read permission (besides fleet.view) the user lacks. */
+    private static function deniedRead(Request $request, string $ownerType): ?JsonResponse
+    {
+        $permission = FleetDocuments::readPermission($ownerType);
+
+        return $permission !== null && ! Permissions::has($request->user(), $permission)
+            ? Permissions::deniedResponse($permission)
+            : null;
+    }
+
     private function assertOwner(string $type, int $id): void
     {
         if (! FleetDocuments::ownerExists($type, $id)) {

@@ -250,7 +250,8 @@ export default function AgreementDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => void openPdf(() => rentApi.contractPdf(a.id), 'Could not open the contract.')} className={secondaryButton}>Contract PDF</button>
+          {/* The contract shows driver IDs, addresses and guarantors: rent.view (this page) plus fleet.view. */}
+          {can('fleet.view') && <button type="button" onClick={() => void openPdf(() => rentApi.contractPdf(a.id), 'Could not open the contract.')} className={secondaryButton}>Contract PDF</button>}
           {canManage && active && <button type="button" onClick={() => setDialog('change')} className={secondaryButton}>Change rent</button>}
           {canManage && active && <button type="button" onClick={() => setDialog('pause')} className={secondaryButton}>Pause rent</button>}
           {canReplace && active && a.assignment && !a.assignment.ends_on && <button type="button" onClick={() => setDialog('replace')} className={secondaryButton}>Replace vehicle</button>}

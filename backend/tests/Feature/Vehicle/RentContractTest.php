@@ -116,3 +116,32 @@ it('keeps the signed copy with the agreement, writing with rent.manage only', fu
     $this->post('/api/v1/fleet-documents', ['owner_type' => 'agreement', 'owner_id' => $a->id, 'kind' => 'signed_contract', 'file' => $pdf()], ['Accept' => 'application/json'])
         ->assertForbidden();
 });
+
+it('shows driver and guarantor details in the contract only to users who may see them', function () {
+    $b = fltBusiness();
+    $a = rcAgreement($b, 'RC6', ['frequency' => 'daily', 'amount' => 10000]);
+
+    // rent.view alone does not include driver IDs, addresses and guarantors.
+    fltActAs($b, ['rent.view']);
+    $this->get("/api/v1/rental-agreements/{$a->id}/contract")->assertForbidden();
+
+    fltActAs($b, ['rent.view', 'fleet.view']);
+    $this->get("/api/v1/rental-agreements/{$a->id}/contract")->assertOk();
+});
+
+it('lets only rent viewers read an agreement\'s signed copy', function () {
+    $b = fltBusiness();
+    $a = rcAgreement($b, 'RC7', ['frequency' => 'daily', 'amount' => 10000]);
+    $path = tempnam(sys_get_temp_dir(), 'rc');
+    file_put_contents($path, "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+    $id = $this->post('/api/v1/fleet-documents', ['owner_type' => 'agreement', 'owner_id' => $a->id, 'kind' => 'signed_contract', 'file' => new UploadedFile($path, 's.pdf', 'application/pdf', null, true)], ['Accept' => 'application/json'])
+        ->assertCreated()->json('data.id');
+
+    fltActAs($b, ['fleet.view']);
+    $this->getJson("/api/v1/fleet-documents?owner_type=agreement&owner_id={$a->id}")->assertForbidden();
+    $this->get("/api/v1/fleet-documents/{$id}/file")->assertForbidden();
+
+    fltActAs($b, ['fleet.view', 'rent.view']);
+    $this->getJson("/api/v1/fleet-documents?owner_type=agreement&owner_id={$a->id}")->assertOk()->assertJsonCount(1, 'data');
+    $this->get("/api/v1/fleet-documents/{$id}/file")->assertOk();
+});

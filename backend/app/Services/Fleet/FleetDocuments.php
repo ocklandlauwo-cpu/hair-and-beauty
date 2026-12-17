@@ -53,6 +53,15 @@ class FleetDocuments
         };
     }
 
+    /**
+     * The permission needed, besides fleet.view (route middleware), to read documents of $ownerType:
+     * an agreement's documents (the signed contract) are rent records, so they also need rent.view.
+     */
+    public static function readPermission(string $ownerType): ?string
+    {
+        return $ownerType === 'agreement' ? 'rent.view' : null;
+    }
+
     /** Whether the owner exists in the current business (scope + RLS). */
     public static function ownerExists(string $ownerType, int $ownerId): bool
     {

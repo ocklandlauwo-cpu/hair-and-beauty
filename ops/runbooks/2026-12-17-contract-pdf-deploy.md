@@ -7,9 +7,9 @@ For: the person deploying to Railway.
 | Area | Change |
 |---|---|
 | Migration `2026_12_17_110000_agreement_documents` | `fleet_documents` may belong to a rental agreement: owner type `agreement`, kind `signed_contract`. Only the two checks change; existing rows already meet them. One transaction with a 10-second `lock_timeout`. |
-| Contract PDF | **Contract PDF** button on each rent agreement: an A4 PDF with Swahili and English headings, holding the business, the driver, the driver's guarantors, the vehicle, the agreement and its current rent (rent-to-own amounts too), the business's own terms, and signature lines for owner, driver, guarantor and two witnesses. Needs `rent.view`. |
+| Contract PDF | **Contract PDF** button on each rent agreement: an A4 PDF with Swahili and English headings, holding the business, the driver, the driver's guarantors, the vehicle, the agreement and its current rent (rent-to-own amounts too), the business's own terms, and signature lines for owner, driver, guarantor and two witnesses. Needs `rent.view` **and** `fleet.view` (it shows driver IDs, addresses and guarantors). |
 | Contract terms | **Business Settings → Contract terms** (vehicle businesses, `settings.manage`): the business writes its terms in Kiswahili and English, up to 10,000 characters each. **The system writes no legal text**; without terms, the PDF says none were written. |
-| Signed copy | **Signed contract** panel on the agreement: upload the scanned or photographed signed contract (PDF, JPG, PNG, WebP, up to 5 MB) into the private fleet documents. Upload and delete need `rent.manage`; viewing needs `fleet.view`. |
+| Signed copy | **Signed contract** panel on the agreement: upload the scanned or photographed signed contract (PDF, JPG, PNG, WebP, up to 5 MB) into the private fleet documents. Upload and delete need `rent.manage`; viewing needs `fleet.view` **and** `rent.view`. |
 | Permissions and Railway variables | None new. |
 
 ## Steps
@@ -49,5 +49,5 @@ Have the contract terms checked by a lawyer. The SRS notes that legal templates 
 
 ## Test results (local, dev DB)
 
-- **Backend:** `RentContractTest` passed 6 of 6: the PDF downloads; it holds the driver, guarantor, vehicle, monthly rent and both terms; rent-to-own amounts; a note when no terms exist; terms are escaped; `rent.view`, `settings.manage` and vehicle-only checks; the 10,000-character cap; signed copy upload with `rent.manage` only.
+- **Backend:** `RentContractTest` passed 8 of 8: the PDF downloads; it holds the driver, guarantor, vehicle, monthly rent and both terms; rent-to-own amounts; a note when no terms exist; terms are escaped; `rent.view`, `settings.manage` and vehicle-only checks; the 10,000-character cap; signed copy upload with `rent.manage` only; the PDF needs `fleet.view` too; reading a signed copy needs `rent.view` too.
 - **Frontend:** `npx vitest run` passed 100 files and 464 tests, and `npm run build` is clean.
