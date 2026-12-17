@@ -4,7 +4,7 @@ import type { ApiResponse, PaginatedResponse } from '@/types'
 /** Vehicle V2 rent: agreements, terms, corrections and payments. Money comes back as numbers (shillings). */
 
 export type RentFrequency = 'daily' | 'weekly' | 'monthly'
-export type AgreementStatus = 'active' | 'ended' | 'completed'
+export type AgreementStatus = 'active' | 'ended' | 'completed' | 'cancelled'
 export type AgreementKind = 'rent' | 'rent_to_own'
 
 /** Rent-to-own progress (null on plain rent). */
@@ -73,7 +73,7 @@ export interface RentListResponse {
 }
 
 export interface RentListParams {
-  status?: 'active' | 'ended' | 'completed' | 'all'
+  status?: 'active' | 'ended' | 'completed' | 'cancelled' | 'all'
   behind?: 1
   search?: string
   driver_id?: number
@@ -250,6 +250,8 @@ export interface RentAgreementDetail extends RentRow {
   notes: string | null
   /** Absent from an older backend; null when no contract version was issued. */
   contract_version?: ContractVersionSummary | null
+  /** Set when the agreement was cancelled as entered by mistake (absent from an older backend). */
+  cancellation?: { cancelled_at: string | null; reason: string | null; by: string | null } | null
   /** SRS decision 8: how the security deposit was settled; null until settled (absent from an older backend). */
   deposit_settlement?: DepositSettlement | null
   assignment: { id: number; starts_on: string; ends_on: string | null } | null
@@ -338,6 +340,9 @@ export const rentApi = {
   contractPdf: (id: number) => api.get<Blob>(`/rental-agreements/${id}/contract`, { responseType: 'blob' }),
   /** Issued contract versions, newest first. */
   listContracts: (agreementId: number) => api.get<ApiResponse<ContractVersion[]>>(`/rental-agreements/${agreementId}/contracts`),
+  /** Cancels an agreement entered by mistake: its payments must be voided or rejected first. */
+  cancelAgreement: (agreementId: number, reason: string) =>
+    api.post<ApiResponse<RentAgreementDetail>>(`/rental-agreements/${agreementId}/cancel`, { reason }),
   settleDeposit: (agreementId: number, data: { refunded: number; reason?: string | null; settled_on: string }) =>
     api.post<ApiResponse<RentAgreementDetail>>(`/rental-agreements/${agreementId}/deposit-settlement`, data),
   issueContract: (agreementId: number) => api.post<ApiResponse<ContractVersion>>(`/rental-agreements/${agreementId}/contracts`),

@@ -100,7 +100,7 @@ class RentalAgreementController extends Controller
 
     public function show(int $agreement): JsonResponse
     {
-        $a = RentalAgreement::with(['driver:id,full_name,phone', 'vehicle:id,plate_number', 'assignment:id,starts_on,ends_on', 'terms', 'corrections.correctedBy:id,name'])
+        $a = RentalAgreement::anyStatus()->with(['driver:id,full_name,phone', 'vehicle:id,plate_number', 'assignment:id,starts_on,ends_on', 'terms', 'corrections.correctedBy:id,name'])
             ->findOrFail($agreement);
         $today = Carbon::now(VehicleStatusService::TIMEZONE)->toDateString();
         $ledger = RentLedger::for($a, $today);
@@ -111,6 +111,12 @@ class RentalAgreementController extends Controller
             'notes' => $a->notes,
             // The latest issued contract version (FR-06), or null.
             'contract_version' => RentContract::summary($a),
+            // Set when the agreement was cancelled as entered by mistake.
+            'cancellation' => $a->status === 'cancelled' ? [
+                'cancelled_at' => $a->cancelled_at?->toIso8601String(),
+                'reason' => $a->cancel_reason,
+                'by' => $a->cancelled_by ? User::whereKey($a->cancelled_by)->value('name') : null,
+            ] : null,
             // SRS decision 8: how the security deposit was settled, or null.
             'deposit_settlement' => RentDepositSettlement::present($a),
             'transfer' => $a->status === 'completed' ? [
@@ -166,7 +172,7 @@ class RentalAgreementController extends Controller
     /** Business-scoped: another business's agreement is simply not found. */
     private function find(int $id): RentalAgreement
     {
-        return RentalAgreement::findOrFail($id);
+        return RentalAgreement::anyStatus()->findOrFail($id);
     }
 
     public function update(Request $request, int $agreement): JsonResponse
@@ -177,7 +183,7 @@ class RentalAgreementController extends Controller
         ]);
         $a = DB::transaction(function () use ($agreement, $v) {
             // Locked like the settlement, so an edit cannot slip in after a settlement commits.
-            $a = RentalAgreement::whereKey($this->find($agreement)->id)->lockForUpdate()->firstOrFail();
+            $a = RentalAgreement::anyStatus()->whereKey($this->find($agreement)->id)->lockForUpdate()->firstOrFail();
             if (array_key_exists('deposit_amount', $v) && $a->deposit_settled_on !== null && (float) $v['deposit_amount'] !== (float) $a->deposit_amount) {
                 throw ValidationException::withMessages(['deposit_amount' => 'The deposit was already settled and can no longer change.']);
             }
@@ -187,6 +193,15 @@ class RentalAgreementController extends Controller
         });
 
         return response()->json(['data' => self::row($a->fresh())]);
+    }
+
+    /** Cancels an agreement entered by mistake (rent.manage): it then counts nowhere. */
+    public function cancel(Request $request, RentalAgreements $service, int $agreement): JsonResponse
+    {
+        $v = $request->validate(['reason' => ['required', 'string', 'max:500']]);
+        $service->cancel($this->find($agreement), $v['reason'], $request->user());
+
+        return $this->show($agreement);
     }
 
     /** SRS decision 8: settle the security deposit of an ended agreement (refund, deduct or forfeit). */

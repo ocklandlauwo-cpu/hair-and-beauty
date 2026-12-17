@@ -5,6 +5,7 @@ namespace App\Services\Rent;
 use App\Models\RentalAgreement;
 use App\Models\RentalCorrection;
 use App\Models\RentalTerm;
+use App\Models\RentPayment;
 use App\Models\User;
 use App\Models\VehicleAssignment;
 use App\Services\Fleet\VehicleStatusService;
@@ -284,5 +285,28 @@ class RentalAgreements
     {
         RentalAgreement::where('vehicle_assignment_id', $a->id)->where('status', 'active')->lockForUpdate()->first()
             ?->update(['ends_on' => $a->ends_on->toDateString(), 'status' => 'ended', 'ended_by' => $by->id]);
+    }
+
+    /**
+     * Cancels an agreement entered by mistake: it then counts nowhere. Its payments must be voided or
+     * rejected first (it keeps no money), and a transferred agreement cannot be cancelled.
+     */
+    public function cancel(RentalAgreement $a, string $reason, User $by): RentalAgreement
+    {
+        return DB::transaction(function () use ($a, $reason, $by) {
+            $locked = RentalAgreement::anyStatus()->whereKey($a->id)->lockForUpdate()->firstOrFail();
+            $error = match (true) {
+                $locked->status === 'cancelled' => 'This agreement is already cancelled.',
+                $locked->status === 'completed' => 'A transferred agreement cannot be cancelled.',
+                RentPayment::where('rental_agreement_id', $locked->id)->whereNull('voided_at')->whereIn('status', ['approved', 'pending'])->exists() => 'Void or reject its payments first: a cancelled agreement keeps no money.',
+                default => null,
+            };
+            if ($error !== null) {
+                throw ValidationException::withMessages(['agreement' => $error]);
+            }
+            $locked->forceFill(['status' => 'cancelled', 'cancelled_at' => now(), 'cancelled_by' => $by->id, 'cancel_reason' => trim($reason)])->save();
+
+            return $locked->fresh() ?? $locked;
+        });
     }
 }

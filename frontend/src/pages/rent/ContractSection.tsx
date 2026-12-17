@@ -23,7 +23,7 @@ export default function ContractSection({ agreement }: { agreement: RentAgreemen
   const qc = useQueryClient()
   const { can } = usePermissions()
   const canSee = can('fleet.view')
-  const canIssue = can('rent.manage') && canSee && agreement.status !== 'completed'
+  const canIssue = can('rent.manage') && canSee && agreement.status !== 'completed' && agreement.status !== 'cancelled'
   const canApprove = can('contracts.approve')
   const [confirmIssue, setConfirmIssue] = useState(false)
 

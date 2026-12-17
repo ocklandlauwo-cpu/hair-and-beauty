@@ -12,7 +12,7 @@ vi.mock('@/api/rent', async (orig) => ({
   rentApi: {
     getAgreement: vi.fn(), previewTerms: vi.fn(), changeRent: vi.fn(), correctAgreement: vi.fn(),
     voidPayment: vi.fn(), deleteTerm: vi.fn(), updateAgreement: vi.fn(), recordPayment: vi.fn(), listAgreements: vi.fn(),
-    approvePayment: vi.fn(), rejectPayment: vi.fn(), resendPaymentSms: vi.fn(), receiptPdf: vi.fn(), contractPdf: vi.fn(), listContracts: vi.fn(() => Promise.resolve({ data: { data: [] } })), issueContract: vi.fn(), contractVersionPdf: vi.fn(), approveContract: vi.fn(),
+    approvePayment: vi.fn(), rejectPayment: vi.fn(), resendPaymentSms: vi.fn(), receiptPdf: vi.fn(), contractPdf: vi.fn(), listContracts: vi.fn(() => Promise.resolve({ data: { data: [] } })), issueContract: vi.fn(), contractVersionPdf: vi.fn(), approveContract: vi.fn(), cancelAgreement: vi.fn(),
     createSuspension: vi.fn(), approveSuspension: vi.fn(), rejectSuspension: vi.fn(), cancelSuspension: vi.fn(), replaceVehicle: vi.fn(),
   },
 }))
@@ -232,5 +232,28 @@ describe('AgreementDetailPage', () => {
     expect(screen.getByRole('heading', { name: 'Contract' })).toBeInTheDocument()
     expect(screen.getAllByText('Contract not issued').length).toBeGreaterThan(0)
     expect(screen.getByRole('heading', { name: 'Other agreement documents' })).toBeInTheDocument()
+  })
+
+  it('cancels an agreement entered by mistake, with a reason', async () => {
+    vi.mocked(rentApi.cancelAgreement).mockResolvedValue({ data: { data: detail({ status: 'cancelled' }) } } as never)
+    render()
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel agreement' }))
+    expect(screen.getByText(/entered by mistake/)).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Why is it being cancelled?'), 'Entered twice')
+    const buttons = screen.getAllByRole('button', { name: 'Cancel agreement' })
+    await userEvent.click(buttons[buttons.length - 1])
+    await waitFor(() => expect(rentApi.cancelAgreement).toHaveBeenCalledWith(4, 'Entered twice'))
+  })
+
+  it('shows a cancelled agreement as cancelled, without actions', async () => {
+    vi.mocked(rentApi.getAgreement).mockResolvedValue({ data: { data: detail({
+      status: 'cancelled', ends_on: null, cancellation: { cancelled_at: '2026-12-18T09:00:00+03:00', reason: 'Entered twice', by: 'Eli' },
+    }) } } as never)
+    render()
+    expect(await screen.findByText(/Reason: Entered twice/)).toBeInTheDocument()
+    expect(screen.getAllByText('Cancelled').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cancel agreement' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Correct' })).toBeNull()
   })
 })

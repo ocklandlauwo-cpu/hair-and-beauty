@@ -26,7 +26,7 @@ export default function RentPage() {
   const canRecord = can('payments.record')
   const canApprove = can('payments.approve')
   const canApproveSuspension = can('suspensions.approve')
-  const [status, setStatus] = useState<'all' | 'active' | 'ended' | 'completed'>('all')
+  const [status, setStatus] = useState<'all' | 'active' | 'ended' | 'completed' | 'cancelled'>('all')
   const [behind, setBehind] = useState(false)
   const [search, setSearch] = useState('')
   const [adding, setAdding] = useState<AssignmentWithoutAgreement | null>(null)
@@ -80,7 +80,7 @@ export default function RentPage() {
     { key: 'ahead', header: 'Ahead', className: 'text-right', render: (r: RentRow) => fmtMoney(r.ahead) },
     { key: 'remaining', header: 'Remaining to own', className: 'text-right', render: (r: RentRow) => (r.contract ? fmtMoney(r.contract.remaining) : '—') },
     { key: 'overdue', header: 'Days overdue', className: 'text-right', render: (r: RentRow) => (r.days_overdue > 0 ? r.days_overdue : '—') },
-    { key: 'status', header: 'Status', render: (r: RentRow) => (r.status === 'ended' ? <Badge>Ended</Badge> : r.status === 'completed' ? <Badge variant="info">Transferred</Badge> : <Badge variant="success">Active</Badge>) },
+    { key: 'status', header: 'Status', render: (r: RentRow) => (r.status === 'cancelled' ? <Badge variant="danger">Cancelled</Badge> : r.status === 'ended' ? <Badge>Ended</Badge> : r.status === 'completed' ? <Badge variant="info">Transferred</Badge> : <Badge variant="success">Active</Badge>) },
     ...(canRecord
       ? [{ key: 'actions', header: '', render: (r: RentRow) => <button type="button" onClick={() => setPaying({ agreementId: r.id })} className={secondaryButton}>Record payment</button> }]
       : []),
@@ -146,6 +146,7 @@ export default function RentPage() {
             <option value="active">Active</option>
             <option value="ended">Ended</option>
             <option value="completed">Transferred</option>
+            <option value="cancelled">Cancelled (entered by mistake)</option>
           </select>
         </label>
         <label className="flex h-10 items-center gap-2 text-sm text-gray-700">

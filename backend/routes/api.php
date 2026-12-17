@@ -355,6 +355,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('/rental-agreements/{agreement}/contract', [RentalAgreementController::class, 'contract'])->whereNumber('agreement')->middleware(['permission:rent.view', 'permission:fleet.view'])->name('rental-agreements.contract');
             // Contract versions (FR-06): the PDFs show driver IDs and guarantors, so issue and read need fleet.view too.
             Route::get('/rental-agreements/{agreement}/contracts', [RentalContractController::class, 'index'])->whereNumber('agreement')->middleware('permission:rent.view')->name('rental-contracts.index');
+            Route::post('/rental-agreements/{agreement}/cancel', [RentalAgreementController::class, 'cancel'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.cancel');
             Route::post('/rental-agreements/{agreement}/deposit-settlement', [RentalAgreementController::class, 'settleDeposit'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.deposit-settlement');
             Route::post('/rental-agreements/{agreement}/contracts', [RentalContractController::class, 'store'])->whereNumber('agreement')->middleware(['permission:rent.manage', 'permission:fleet.view'])->name('rental-contracts.store');
             Route::get('/rental-contracts/{contract}/pdf', [RentalContractController::class, 'pdf'])->whereNumber('contract')->middleware(['permission:rent.view', 'permission:fleet.view'])->name('rental-contracts.pdf');

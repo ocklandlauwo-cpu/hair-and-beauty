@@ -51,6 +51,20 @@ class AssignmentService
                 if ($d->status !== 'active') {
                     throw ValidationException::withMessages(['driver_id' => 'This driver is not active.']);
                 }
+                // No two assignments on the same days: rent would be counted twice. Assignments whose
+                // agreement was cancelled as entered by mistake do not count.
+                $start = $startsOn->toDateString();
+                foreach (['vehicle_id' => [$v->id, 'vehicle'], 'driver_id' => [$d->id, 'driver']] as $column => [$id, $who]) {
+                    $endedAfter = VehicleAssignment::where($column, $id)->whereNotNull('ends_on')->where('ends_on', '>', $start)
+                        ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('rental_agreements')
+                            ->whereColumn('rental_agreements.vehicle_assignment_id', 'vehicle_assignments.id')
+                            ->where('rental_agreements.status', 'cancelled'))
+                        ->max('ends_on');
+                    if ($endedAfter !== null) {
+                        $day = Carbon::parse($endedAfter)->toDateString();
+                        throw ValidationException::withMessages(['starts_on' => "This {$who}'s previous assignment ended on {$day}: a new one cannot start before that."]);
+                    }
+                }
 
                 $assignment = VehicleAssignment::create([
                     'vehicle_id' => $v->id, 'driver_id' => $d->id,

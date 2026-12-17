@@ -74,7 +74,7 @@ export default function AgreementDetailPage() {
   const canApprove = can('payments.approve')
   const canApproveSuspension = can('suspensions.approve')
   const canReplace = can('rent.manage') && can('assignments.manage')
-  const [dialog, setDialog] = useState<'change' | 'correct' | 'pay' | 'pause' | 'replace' | 'transfer' | null>(null)
+  const [dialog, setDialog] = useState<'change' | 'correct' | 'pay' | 'pause' | 'replace' | 'transfer' | 'cancel' | null>(null)
   const [deciding, setDeciding] = useState<{ kind: 'reject' | 'cancel'; suspension: RentSuspensionRow } | null>(null)
   const [voiding, setVoiding] = useState<RentPaymentRow | null>(null)
   const [rejecting, setRejecting] = useState<RentPaymentRow | null>(null)
@@ -125,6 +125,7 @@ export default function AgreementDetailPage() {
   if (!a) return <div className="py-12 text-center text-sm text-gray-400">Agreement not found.</div>
 
   const active = a.status === 'active'
+  const cancelled = a.status === 'cancelled'
 
   const termColumns = [
     { key: 'from', header: 'From', render: (t: RentTermRow) => t.effective_from },
@@ -245,7 +246,7 @@ export default function AgreementDetailPage() {
             {a.vehicle ? <Link to={`/fleet/${a.vehicle.id}`} className="hover:underline">{a.vehicle.plate_number}</Link> : '—'}
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
-            {active ? <Badge variant="success">Active</Badge> : a.status === 'completed' ? <Badge variant="info">Transferred</Badge> : <Badge>Ended</Badge>}
+            {active ? <Badge variant="success">Active</Badge> : a.status === 'completed' ? <Badge variant="info">Transferred</Badge> : a.status === 'cancelled' ? <Badge variant="danger">Cancelled</Badge> : <Badge>Ended</Badge>}
             {a.kind === 'rent_to_own' && <Badge variant="primary">Rent-to-own</Badge>}
             {(() => { const cs = contractStatus(a.contract_version); return <Badge variant={cs.variant}>{cs.label}</Badge> })()}
             <span>{fmtRent(a.current_term)}</span>
@@ -256,10 +257,22 @@ export default function AgreementDetailPage() {
           {canManage && active && <button type="button" onClick={() => setDialog('change')} className={secondaryButton}>Change rent</button>}
           {canManage && active && <button type="button" onClick={() => setDialog('pause')} className={secondaryButton}>Pause rent</button>}
           {canReplace && active && a.assignment && !a.assignment.ends_on && <button type="button" onClick={() => setDialog('replace')} className={secondaryButton}>Replace vehicle</button>}
-          {canManage && a.status !== 'completed' && <button type="button" onClick={() => setDialog('correct')} className={secondaryButton}>Correct</button>}
-          {canRecord && <button type="button" onClick={() => setDialog('pay')} className={primaryButton}>Record payment</button>}
+          {canManage && !cancelled && a.status !== 'completed' && <button type="button" onClick={() => setDialog('correct')} className={secondaryButton}>Correct</button>}
+          {canManage && !cancelled && a.status !== 'completed' && (
+            <button type="button" onClick={() => setDialog('cancel')} className="rounded-xl border border-red-200 bg-white px-4 h-10 text-sm font-semibold text-red-700 hover:bg-red-50">
+              Cancel agreement
+            </button>
+          )}
+          {canRecord && !cancelled && <button type="button" onClick={() => setDialog('pay')} className={primaryButton}>Record payment</button>}
         </div>
       </div>
+
+      {cancelled && (
+        <p role="note" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">
+          Cancelled as entered by mistake{a.cancellation?.cancelled_at ? ` on ${a.cancellation.cancelled_at.slice(0, 10)}` : ''}
+          {a.cancellation?.by ? ` by ${a.cancellation.by}` : ''}. Reason: {a.cancellation?.reason ?? '—'}. It counts nowhere: not in arrears, the dashboard or reports.
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Card label="Due to date" value={fmtMoney(a.due_to_date)} />
@@ -351,6 +364,19 @@ export default function AgreementDetailPage() {
         </section>
       )}
 
+      {dialog === 'cancel' && (
+        <ReasonDialog
+          title="Cancel agreement"
+          description={<>Use this only for an agreement <strong>entered by mistake</strong>. It will owe nothing and disappear from the Rent list, the dashboard, reports and the driver portal (you can still find it under the Cancelled filter). Void or reject its payments first. This cannot be undone.</>}
+          label="Why is it being cancelled?"
+          confirmLabel="Cancel agreement"
+          emptyError="Say why the agreement is cancelled."
+          successMessage="Agreement cancelled."
+          danger
+          submit={reason => rentApi.cancelAgreement(a.id, reason)}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog === 'change' && <ChangeRentDialog agreement={a} onClose={() => setDialog(null)} />}
       {dialog === 'correct' && <CorrectAgreementDialog agreement={a} onClose={() => setDialog(null)} />}
       {dialog === 'pay' && <RecordPaymentDialog agreementId={a.id} onClose={() => setDialog(null)} />}

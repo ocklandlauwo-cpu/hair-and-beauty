@@ -34,7 +34,9 @@ class RentOverview
         $search = trim((string) ($filters['search'] ?? ''));
         $status = $filters['status'] ?? 'all';
 
-        $agreements = RentalAgreement::with(['driver:id,full_name,phone', 'vehicle:id,plate_number', 'terms'])
+        // Cancelled agreements show only when asked for (they count nowhere else).
+        $agreements = ($status === 'cancelled' ? RentalAgreement::anyStatus()->where('status', 'cancelled') : RentalAgreement::query())
+            ->with(['driver:id,full_name,phone', 'vehicle:id,plate_number', 'terms'])
             ->when(in_array($status, ['active', 'ended', 'completed'], true), fn ($q) => $q->where('status', $status))
             ->when($filters['driver_id'] ?? null, fn ($q, $v) => $q->where('driver_id', (int) $v))
             ->when($filters['vehicle_id'] ?? null, fn ($q, $v) => $q->where('vehicle_id', (int) $v))

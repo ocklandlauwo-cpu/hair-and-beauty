@@ -36,7 +36,7 @@ export default function DepositSettlementCard({ agreement, canManage }: { agreem
     },
   })
 
-  if (!(deposit > 0)) return null
+  if (!(deposit > 0) || agreement.status === 'cancelled') return null
 
   const kept = Math.max(0, deposit - (Number(refunded) || 0))
 

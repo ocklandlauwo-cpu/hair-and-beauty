@@ -19,10 +19,11 @@ class RentDepositSettlement
     public static function settle(RentalAgreement $a, float $refunded, ?string $reason, string $settledOn, User $by): RentalAgreement
     {
         return DB::transaction(function () use ($a, $refunded, $reason, $settledOn, $by) {
-            $locked = RentalAgreement::whereKey($a->id)->lockForUpdate()->firstOrFail();
+            $locked = RentalAgreement::anyStatus()->whereKey($a->id)->lockForUpdate()->firstOrFail();
             $deposit = round((float) $locked->deposit_amount, 2);
             $error = match (true) {
                 $locked->deposit_settled_on !== null => ['deposit', 'The deposit was already settled.'],
+                $locked->status === 'cancelled' => ['deposit', 'A cancelled agreement has no deposit to settle.'],
                 $deposit <= 0 => ['deposit', 'This agreement has no deposit to settle.'],
                 $locked->status === 'active' => ['deposit', 'Settle the deposit after the agreement has ended.'],
                 $refunded > $deposit => ['refunded', 'The refund cannot be more than the deposit ('.number_format($deposit, 0).').'],
