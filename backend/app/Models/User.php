@@ -32,6 +32,9 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'two_factor_last_step',
     ];
 
     protected function casts(): array
@@ -43,6 +46,11 @@ class User extends Authenticatable
             'location_id' => 'integer',
             'business_id' => 'integer',
             'role_id' => 'integer',
+            // Two-step login: the secret and the recovery-code hashes are encrypted at rest.
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
+            'two_factor_last_step' => 'integer',
         ];
     }
 

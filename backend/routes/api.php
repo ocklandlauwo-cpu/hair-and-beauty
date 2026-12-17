@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\Fleet\VehicleStatusController;
 use App\Http\Controllers\Api\V1\Fleet\VehicleTypeController;
 use App\Http\Controllers\Api\V1\Auth\EndImpersonationController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
+use App\Http\Controllers\Api\V1\Auth\TwoFactorController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\BankController;
@@ -78,9 +79,19 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::post('/login', LoginController::class)
             ->middleware('throttle:5,1')
             ->name('login');
+        // Two-step login, second step: the challenge from /login plus an app or recovery code.
+        Route::post('/two-factor/challenge', [TwoFactorController::class, 'challenge'])
+            ->middleware('throttle:5,1')
+            ->name('two-factor.challenge');
         Route::middleware('auth:sanctum')->group(function () {
             Route::post('/logout', LogoutController::class)->name('logout');
             Route::get('/me', MeController::class)->name('me');
+            // Two-step login settings of the signed-in user (any business state, and super admins).
+            Route::get('/two-factor', [TwoFactorController::class, 'status'])->name('two-factor.status');
+            Route::post('/two-factor/setup', [TwoFactorController::class, 'setup'])->middleware('throttle:10,1')->name('two-factor.setup');
+            Route::post('/two-factor/confirm', [TwoFactorController::class, 'confirm'])->middleware('throttle:10,1')->name('two-factor.confirm');
+            Route::post('/two-factor/recovery-codes', [TwoFactorController::class, 'recoveryCodes'])->middleware('throttle:10,1')->name('two-factor.recovery-codes');
+            Route::delete('/two-factor', [TwoFactorController::class, 'disable'])->middleware('throttle:10,1')->name('two-factor.disable');
             // Outside business-access so an impersonation can always be ended, even on a read-only or inactive business.
             Route::post('/impersonation/end', EndImpersonationController::class)->name('impersonation.end');
         });

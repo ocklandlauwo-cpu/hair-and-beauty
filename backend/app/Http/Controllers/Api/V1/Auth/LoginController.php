@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Auth;
 use App\Http\Controllers\Api\V1\PublicBusinessController;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Auth\TwoFactor;
 use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -59,6 +60,22 @@ class LoginController extends Controller
             ]);
         }
 
+        self::assertCanSignIn($user);
+
+        // Two-step login: no token yet; the app asks for a code (POST /auth/two-factor/challenge).
+        if (TwoFactor::enabled($user)) {
+            return response()->json(['data' => [
+                'two_factor_required' => true,
+                'challenge' => TwoFactor::startChallenge($user),
+            ]]);
+        }
+
+        return response()->json(['data' => self::issue($user)]);
+    }
+
+    /** An inactive user or business cannot sign in (checked again at the two-step answer). */
+    public static function assertCanSignIn(User $user): void
+    {
         if (! $user->is_active) {
             throw ValidationException::withMessages([
                 'login' => ['Your account has been deactivated.'],
@@ -70,14 +87,14 @@ class LoginController extends Controller
                 'login' => ['This business account is not active.'],
             ]);
         }
+    }
 
-        $token = $user->createToken('api')->plainTextToken;
-
-        return response()->json([
-            'data' => [
-                'token' => $token,
-                'user' => MeController::payload($user),
-            ],
-        ]);
+    /** @return array{token: string, user: array} */
+    public static function issue(User $user): array
+    {
+        return [
+            'token' => $user->createToken('api')->plainTextToken,
+            'user' => MeController::payload($user),
+        ];
     }
 }

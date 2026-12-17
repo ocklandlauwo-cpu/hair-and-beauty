@@ -39,7 +39,7 @@ use Laravel\Sanctum\Sanctum;
  * the table does not depend on its subscription dates or settings; a 403 from a plan or module
  * gate would show in the response code and is asserted absent.
  *
- * Skipped (not business routes): GET ping, POST auth/login, POST auth/logout, GET auth/me,
+ * Skipped (not business routes): GET ping, POST auth/login, POST auth/logout, GET auth/me, the auth/two-factor routes,
  * POST auth/impersonation/end, GET public/businesses/{slug} (branded login, no auth), every
  * platform/* (super admin) route, and every driver-portal/* route (V7: its own driver session,
  * covered by DriverPortalTest).
@@ -360,7 +360,11 @@ it('covers every business route, and only business routes', function () {
     expect($frozen)->toBe($routes);
 
     $skipped = array_values(array_filter(matrixSkippedRoutes(), fn ($r) => ! str_contains($r, ' platform/') && ! str_contains($r, ' driver-portal/')));
-    expect($skipped)->toBe(['GET auth/me', 'GET ping', 'GET public/businesses/{slug}', 'POST auth/impersonation/end', 'POST auth/login', 'POST auth/logout']);
+    expect($skipped)->toBe([
+        'DELETE auth/two-factor', 'GET auth/me', 'GET auth/two-factor', 'GET ping', 'GET public/businesses/{slug}',
+        'POST auth/impersonation/end', 'POST auth/login', 'POST auth/logout',
+        'POST auth/two-factor/challenge', 'POST auth/two-factor/confirm', 'POST auth/two-factor/recovery-codes', 'POST auth/two-factor/setup',
+    ]);
 });
 
 it('refuses and allows each base role exactly as today', function () {
