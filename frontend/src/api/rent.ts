@@ -303,6 +303,8 @@ export const rentApi = {
   resendPaymentSms: (id: number) => api.post<PaymentActionResponse>(`/rent-payments/${id}/sms`),
   /** The receipt PDF (approved payments only), fetched with the session so it can open in a new tab. */
   receiptPdf: (id: number) => api.get<Blob>(`/rent-payments/${id}/receipt`, { responseType: 'blob' }),
+  /** The printable contract (A4 PDF): the agreement's facts and the business's own terms. */
+  contractPdf: (id: number) => api.get<Blob>(`/rental-agreements/${id}/contract`, { responseType: 'blob' }),
   smsUsage: () => api.get<ApiResponse<{ left: number; enabled: boolean }>>('/sms/usage'),
   // V4
   createSuspension: (agreementId: number, body: { reason: SuspensionReason; starts_on: string; ends_on: string; notes?: string | null }) =>

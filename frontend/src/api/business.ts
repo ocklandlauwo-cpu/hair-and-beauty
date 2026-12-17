@@ -49,6 +49,9 @@ export interface BusinessSettingsUpdate {
   sms_summary_recipients?: number[]
   /** Vehicle businesses only: text the driver when a rent payment is approved. */
   rent_payment_sms?: boolean
+  /** Vehicle businesses only: the terms printed on contract PDFs (up to 10,000 characters each). */
+  contract_terms_sw?: string | null
+  contract_terms_en?: string | null
 }
 
 export type SmsSummaryFrequency = 'off' | 'daily' | 'weekly' | 'monthly'

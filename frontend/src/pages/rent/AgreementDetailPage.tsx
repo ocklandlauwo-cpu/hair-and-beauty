@@ -16,7 +16,8 @@ import CorrectAgreementDialog from './CorrectAgreementDialog'
 import RecordPaymentDialog from './RecordPaymentDialog'
 import VoidPaymentDialog from './VoidPaymentDialog'
 import RejectPaymentDialog from './RejectPaymentDialog'
-import { PaymentStatusChip, ReceiptLink, smsLabel } from './paymentUi'
+import { PaymentStatusChip, ReceiptLink, openPdf, smsLabel } from './paymentUi'
+import DocumentsPanel from '@/components/fleet/DocumentsPanel'
 import PauseRentDialog from './PauseRentDialog'
 import { ContractCard, TransferDialog } from './RentToOwn'
 import ReplaceVehicleDialog from './ReplaceVehicleDialog'
@@ -249,6 +250,7 @@ export default function AgreementDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void openPdf(() => rentApi.contractPdf(a.id), 'Could not open the contract.')} className={secondaryButton}>Contract PDF</button>
           {canManage && active && <button type="button" onClick={() => setDialog('change')} className={secondaryButton}>Change rent</button>}
           {canManage && active && <button type="button" onClick={() => setDialog('pause')} className={secondaryButton}>Pause rent</button>}
           {canReplace && active && a.assignment && !a.assignment.ends_on && <button type="button" onClick={() => setDialog('replace')} className={secondaryButton}>Replace vehicle</button>}
@@ -266,6 +268,15 @@ export default function AgreementDetailPage() {
       </div>
 
       <ContractCard a={a} canTransfer={canManage && can('fleet.manage')} onTransfer={() => setDialog('transfer')} />
+
+      {/* The signed contract (scanned or photographed): private fleet documents, written with rent.manage. */}
+      {can('fleet.view') && (
+        <div className="space-y-1">
+          <h2 className="text-sm font-semibold text-gray-900">Signed contract</h2>
+          <p className="text-xs text-gray-500">Print the Contract PDF, have it signed, then upload the signed copy here.</p>
+          <DocumentsPanel ownerType="agreement" ownerId={a.id} canEdit={canManage} />
+        </div>
+      )}
 
       <section className="rounded-2xl border border-warm-200 bg-white p-4">
         {editing ? (

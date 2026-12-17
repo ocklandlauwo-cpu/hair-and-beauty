@@ -14,20 +14,25 @@ export function PaymentStatusChip({ payment }: { payment: RentPaymentRow }) {
   return <Badge variant="success">Approved</Badge>
 }
 
-/** Opens the receipt PDF in a new tab (fetched with the session; a plain link would not be signed in). */
-export async function openReceipt(payment: RentPaymentRow): Promise<void> {
+/** Opens a PDF from the API in a new tab (fetched with the session; a plain link would not be signed in). */
+export async function openPdf(fetchPdf: () => Promise<{ data: Blob }>, failure: string): Promise<void> {
   // Opened before the request so the browser does not block it as a pop-up.
   const tab = window.open('', '_blank')
   try {
-    const res = await rentApi.receiptPdf(payment.id)
+    const res = await fetchPdf()
     const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
     if (tab) tab.location.href = url
     else window.location.assign(url)
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
   } catch (err) {
     tab?.close()
-    toast.error(apiErrorMessage(err, 'Could not open the receipt.'))
+    toast.error(apiErrorMessage(err, failure))
   }
+}
+
+/** Opens the receipt PDF in a new tab. */
+export function openReceipt(payment: RentPaymentRow): Promise<void> {
+  return openPdf(() => rentApi.receiptPdf(payment.id), 'Could not open the receipt.')
 }
 
 export function ReceiptLink({ payment }: { payment: RentPaymentRow }) {

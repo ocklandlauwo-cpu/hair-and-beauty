@@ -70,6 +70,8 @@ export interface User {
     sms_summary?: { frequency: 'off' | 'daily' | 'weekly' | 'monthly'; recipients: number[] }
     /** Vehicle V3: drivers are texted when a rent payment is approved (true when never set). */
     rent_payment_sms?: boolean
+    /** Vehicle businesses: the terms the business wrote for its contract PDFs. */
+    contract_terms?: { sw: string | null; en: string | null } | null
     access?: BusinessAccess
     entitlements?: BusinessEntitlements
   } | null

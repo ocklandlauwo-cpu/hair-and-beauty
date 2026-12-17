@@ -9,6 +9,7 @@ import BrandingCard from './settings/BrandingCard'
 import PaymentMethodsCard from './settings/PaymentMethodsCard'
 import SmsCard from './settings/SmsCard'
 import PaymentSmsCard from './settings/PaymentSmsCard'
+import ContractTermsCard from './settings/ContractTermsCard'
 
 const ROLES: { value: DirectPurchaseRole; label: string }[] = [
   { value: 'admin', label: 'Admin' },
@@ -57,6 +58,7 @@ export default function BusinessSettingsPage() {
         <h1 className="text-xl font-semibold text-gray-900">Business Settings</h1>
         <BrandingCard />
         <PaymentSmsCard />
+        <ContractTermsCard />
       </div>
     )
   }

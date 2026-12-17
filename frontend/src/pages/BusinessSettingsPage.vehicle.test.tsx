@@ -50,4 +50,18 @@ describe('BusinessSettingsPage for a vehicle business', () => {
     await userEvent.click(screen.getByLabelText('Send payment SMS to drivers'))
     await waitFor(() => expect(businessApi.updateSettings).toHaveBeenCalledWith({ rent_payment_sms: false }))
   })
+
+  it('saves the contract terms written by the business', async () => {
+    signInVehicle()
+    renderPage()
+    const sw = screen.getByLabelText('Masharti (Kiswahili)')
+    const en = screen.getByLabelText('Terms (English)')
+    expect(screen.getByRole('button', { name: 'Save terms' })).toBeDisabled()
+    await userEvent.type(sw, 'Dereva atatunza chombo.')
+    await userEvent.type(en, 'The driver keeps the vehicle in good order.')
+    await userEvent.click(screen.getByRole('button', { name: 'Save terms' }))
+    await waitFor(() => expect(businessApi.updateSettings).toHaveBeenCalledWith({
+      contract_terms_sw: 'Dereva atatunza chombo.', contract_terms_en: 'The driver keeps the vehicle in good order.',
+    }))
+  })
 })

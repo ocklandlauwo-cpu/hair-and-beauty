@@ -12,13 +12,13 @@ vi.mock('@/api/rent', async (orig) => ({
   rentApi: {
     getAgreement: vi.fn(), previewTerms: vi.fn(), changeRent: vi.fn(), correctAgreement: vi.fn(),
     voidPayment: vi.fn(), deleteTerm: vi.fn(), updateAgreement: vi.fn(), recordPayment: vi.fn(), listAgreements: vi.fn(),
-    approvePayment: vi.fn(), rejectPayment: vi.fn(), resendPaymentSms: vi.fn(), receiptPdf: vi.fn(),
+    approvePayment: vi.fn(), rejectPayment: vi.fn(), resendPaymentSms: vi.fn(), receiptPdf: vi.fn(), contractPdf: vi.fn(),
     createSuspension: vi.fn(), approveSuspension: vi.fn(), rejectSuspension: vi.fn(), cancelSuspension: vi.fn(), replaceVehicle: vi.fn(),
   },
 }))
 vi.mock('@/api/fleet', async (orig) => ({
   ...(await orig<typeof import('@/api/fleet')>()),
-  fleetApi: { listVehicles: vi.fn(() => Promise.resolve({ data: { data: [{ id: 8, plate_number: 'MC999', type: null, make: null, model: null, status: 'available', current_driver: null }], meta: { current_page: 1, last_page: 1, per_page: 50, total: 1 } } })) },
+  fleetApi: { listDocuments: vi.fn(() => Promise.resolve({ data: { data: [] } })), uploadDocument: vi.fn(), deleteDocument: vi.fn(), listVehicles: vi.fn(() => Promise.resolve({ data: { data: [{ id: 8, plate_number: 'MC999', type: null, make: null, model: null, status: 'available', current_driver: null }], meta: { current_page: 1, last_page: 1, per_page: 50, total: 1 } } })) },
 }))
 vi.mock('@/api/paymentMethods', async (orig) => ({ ...(await orig<typeof import('@/api/paymentMethods')>()), paymentMethodsApi: { list: vi.fn() } }))
 
@@ -217,5 +217,18 @@ describe('AgreementDetailPage', () => {
     for (const name of ['Change rent', 'Correct', 'Record payment', 'Void', 'Edit deposit and notes', 'Approve', 'Reject', 'Send SMS', 'Pause rent', 'Replace vehicle']) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
+  })
+
+  it('opens the contract PDF and shows the signed contract panel', async () => {
+    vi.mocked(rentApi.contractPdf).mockResolvedValue({ data: new Blob(['%PDF']) } as never)
+    const tab = { location: { href: '' }, close: vi.fn() }
+    vi.spyOn(window, 'open').mockReturnValue(tab as never)
+    URL.createObjectURL = vi.fn(() => 'blob:contract')
+    render()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Contract PDF' }))
+    await waitFor(() => expect(rentApi.contractPdf).toHaveBeenCalledWith(4))
+    await waitFor(() => expect(tab.location.href).toBe('blob:contract'))
+    expect(screen.getByRole('heading', { name: 'Signed contract' })).toBeInTheDocument()
   })
 })
