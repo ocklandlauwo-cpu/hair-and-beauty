@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AskedProductController;
 use App\Http\Controllers\Api\V1\ChartController;
 use App\Http\Controllers\Api\V1\Fleet\AssignmentController;
 use App\Http\Controllers\Api\V1\Rent\RentalAgreementController;
+use App\Http\Controllers\Api\V1\Rent\RentalContractController;
 use App\Http\Controllers\Api\V1\Rent\RentPaymentController;
 use App\Http\Controllers\Api\V1\Rent\RentReconciliationController;
 use App\Http\Controllers\Api\V1\Rent\RentSuspensionController;
@@ -351,6 +352,11 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('/rental-agreements', [RentalAgreementController::class, 'index'])->middleware('permission:rent.view')->name('rental-agreements.index');
             Route::get('/rental-agreements/{agreement}', [RentalAgreementController::class, 'show'])->whereNumber('agreement')->middleware('permission:rent.view')->name('rental-agreements.show');
             Route::get('/rental-agreements/{agreement}/contract', [RentalAgreementController::class, 'contract'])->whereNumber('agreement')->middleware(['permission:rent.view', 'permission:fleet.view'])->name('rental-agreements.contract');
+            // Contract versions (FR-06): the PDFs show driver IDs and guarantors, so issue and read need fleet.view too.
+            Route::get('/rental-agreements/{agreement}/contracts', [RentalContractController::class, 'index'])->whereNumber('agreement')->middleware('permission:rent.view')->name('rental-contracts.index');
+            Route::post('/rental-agreements/{agreement}/contracts', [RentalContractController::class, 'store'])->whereNumber('agreement')->middleware(['permission:rent.manage', 'permission:fleet.view'])->name('rental-contracts.store');
+            Route::get('/rental-contracts/{contract}/pdf', [RentalContractController::class, 'pdf'])->whereNumber('contract')->middleware(['permission:rent.view', 'permission:fleet.view'])->name('rental-contracts.pdf');
+            Route::post('/rental-contracts/{contract}/approve', [RentalContractController::class, 'approve'])->whereNumber('contract')->middleware('permission:contracts.approve')->name('rental-contracts.approve');
             Route::patch('/rental-agreements/{agreement}', [RentalAgreementController::class, 'update'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.update');
             Route::get('/rental-agreements/{agreement}/terms/preview', [RentalAgreementController::class, 'previewTerm'])->whereNumber('agreement')->middleware('permission:rent.manage')->name('rental-agreements.terms.preview');
             Route::delete('/rental-agreements/{agreement}/terms/{term}', [RentalAgreementController::class, 'destroyTerm'])->whereNumber(['agreement', 'term'])->middleware('permission:rent.manage')->name('rental-agreements.terms.destroy');

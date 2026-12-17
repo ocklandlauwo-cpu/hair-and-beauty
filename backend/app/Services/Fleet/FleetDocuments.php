@@ -6,6 +6,7 @@ use App\Models\Driver;
 use App\Models\FleetDocument;
 use App\Models\Guarantor;
 use App\Models\RentalAgreement;
+use App\Models\RentalContract;
 use App\Models\Vehicle;
 use App\Support\BusinessContext;
 use Illuminate\Database\Eloquent\Model;
@@ -41,6 +42,7 @@ class FleetDocuments
         'driver' => Driver::class,
         'guarantor' => Guarantor::class,
         'agreement' => RentalAgreement::class,
+        'contract' => RentalContract::class,
     ];
 
     /** The permission that writes (uploads, deletes) documents of $ownerType. */
@@ -48,7 +50,7 @@ class FleetDocuments
     {
         return match ($ownerType) {
             'vehicle' => 'fleet.manage',
-            'agreement' => 'rent.manage',
+            'agreement', 'contract' => 'rent.manage',
             default => 'drivers.manage',
         };
     }
@@ -59,7 +61,7 @@ class FleetDocuments
      */
     public static function readPermission(string $ownerType): ?string
     {
-        return $ownerType === 'agreement' ? 'rent.view' : null;
+        return in_array($ownerType, ['agreement', 'contract'], true) ? 'rent.view' : null;
     }
 
     /** Whether the owner exists in the current business (scope + RLS). */

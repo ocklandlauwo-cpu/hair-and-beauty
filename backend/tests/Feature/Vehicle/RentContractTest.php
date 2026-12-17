@@ -40,7 +40,7 @@ function rcAgreement(Business $b, string $plate, array $rent): RentalAgreement
 
 function rcHtml(Business $b, RentalAgreement $a): string
 {
-    return BusinessContext::run($b, fn () => view('rent.contract', RentContract::data(RentalAgreement::findOrFail($a->id)))->render());
+    return BusinessContext::run($b, fn () => view('rent.contract', RentContract::view(RentContract::snapshot(RentalAgreement::findOrFail($a->id))))->render());
 }
 
 it('downloads a contract PDF holding the parties, vehicle, rent and the business terms', function () {
@@ -144,4 +144,99 @@ it('lets only rent viewers read an agreement\'s signed copy', function () {
     fltActAs($b, ['fleet.view', 'rent.view']);
     $this->getJson("/api/v1/fleet-documents?owner_type=agreement&owner_id={$a->id}")->assertOk()->assertJsonCount(1, 'data');
     $this->get("/api/v1/fleet-documents/{$id}/file")->assertOk();
+});
+
+// --- Contract versions and owner approval (FR-06) ---------------------------
+
+function rcSignedPdf(): UploadedFile
+{
+    $path = tempnam(sys_get_temp_dir(), 'rc');
+    file_put_contents($path, "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+
+    return new UploadedFile($path, 'signed.pdf', 'application/pdf', null, true);
+}
+
+function rcUploadSigned(int $contractId): void
+{
+    test()->post('/api/v1/fleet-documents', ['owner_type' => 'contract', 'owner_id' => $contractId, 'kind' => 'signed_contract', 'file' => rcSignedPdf()], ['Accept' => 'application/json'])
+        ->assertCreated();
+}
+
+it('issues numbered versions that freeze the contract, superseding earlier ones', function () {
+    $b = fltBusiness();
+    $a = rcAgreement($b, 'RCV1', ['frequency' => 'daily', 'amount' => 10000]);
+    $this->putJson('/api/v1/business/settings', ['contract_terms_en' => 'Old terms.'])->assertOk();
+
+    $v1 = $this->postJson("/api/v1/rental-agreements/{$a->id}/contracts")->assertCreated()
+        ->assertJsonPath('data.version', 1)->assertJsonPath('data.status', 'issued')->assertJsonPath('data.signed', false)->json('data.id');
+
+    // Terms and rent change after issue: v1 keeps what was issued.
+    $this->putJson('/api/v1/business/settings', ['contract_terms_en' => 'New terms.'])->assertOk();
+    BusinessContext::run($b, fn () => RentalAgreement::find($a->id)->terms()->first()->update(['amount' => 12345]));
+    $v1Html = BusinessContext::run($b, function () use ($v1) {
+        $c = \App\Models\RentalContract::findOrFail($v1);
+
+        return view('rent.contract', RentContract::view($c->snapshot, $c))->render();
+    });
+    expect($v1Html)->toContain('Old terms.')->not->toContain('New terms.')->toContain('10,000')->toContain('Version 1')->not->toContain('RASIMU');
+    $this->get("/api/v1/rental-contracts/{$v1}/pdf")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+    $this->postJson("/api/v1/rental-agreements/{$a->id}/contracts")->assertCreated()->assertJsonPath('data.version', 2);
+    $list = $this->getJson("/api/v1/rental-agreements/{$a->id}/contracts")->assertOk()->json('data');
+    expect(array_column($list, 'version'))->toBe([2, 1])
+        ->and(array_column($list, 'status'))->toBe(['issued', 'superseded']);
+
+    // The live preview is marked as a draft.
+    expect(rcHtml($b, $a))->toContain('RASIMU / DRAFT')->toContain('New terms.');
+});
+
+it('approves only the latest issued version, once, after its signed copy is uploaded', function () {
+    $b = fltBusiness();
+    $a = rcAgreement($b, 'RCV2', ['frequency' => 'daily', 'amount' => 10000]);
+    $v1 = $this->postJson("/api/v1/rental-agreements/{$a->id}/contracts")->json('data.id');
+
+    $this->postJson("/api/v1/rental-contracts/{$v1}/approve")->assertUnprocessable()
+        ->assertJsonPath('errors.contract.0', 'Upload the signed copy of this version first.');
+    $this->getJson("/api/v1/rental-agreements/{$a->id}")->assertJsonPath('data.contract_version.status', 'issued')->assertJsonPath('data.contract_version.signed', false);
+
+    rcUploadSigned($v1);
+    $this->postJson("/api/v1/rental-contracts/{$v1}/approve")->assertOk()
+        ->assertJsonPath('data.status', 'approved')->assertJsonPath('data.signed', true)->assertJsonPath('data.approved_by', fn ($n) => $n !== null);
+    $this->postJson("/api/v1/rental-contracts/{$v1}/approve")->assertUnprocessable()->assertJsonPath('errors.contract.0', 'This version is already approved.');
+    $this->getJson("/api/v1/rental-agreements/{$a->id}")->assertJsonPath('data.contract_version.version', 1)->assertJsonPath('data.contract_version.status', 'approved');
+
+    // A new version supersedes the approved one; the old one can no longer be approved.
+    $v2 = $this->postJson("/api/v1/rental-agreements/{$a->id}/contracts")->json('data.id');
+    $this->postJson("/api/v1/rental-contracts/{$v1}/approve")->assertUnprocessable()->assertJsonPath('errors.contract.0', 'A newer version exists. Approve the latest version.');
+    $this->getJson("/api/v1/rental-agreements/{$a->id}")->assertJsonPath('data.contract_version.version', 2)->assertJsonPath('data.contract_version.status', 'issued');
+    expect($v2)->toBeInt();
+});
+
+it('needs the right permissions to issue, read and approve versions', function () {
+    $b = fltBusiness();
+    $a = rcAgreement($b, 'RCV3', ['frequency' => 'daily', 'amount' => 10000]);
+    $v1 = $this->postJson("/api/v1/rental-agreements/{$a->id}/contracts")->json('data.id');
+    rcUploadSigned($v1);
+
+    fltActAs($b, ['rent.manage', 'rent.view']);
+    $this->postJson("/api/v1/rental-agreements/{$a->id}/contracts")->assertForbidden();   // no fleet.view
+    $this->get("/api/v1/rental-contracts/{$v1}/pdf")->assertForbidden();
+    $this->postJson("/api/v1/rental-contracts/{$v1}/approve")->assertForbidden();          // no contracts.approve
+    $this->getJson("/api/v1/rental-agreements/{$a->id}/contracts")->assertOk();
+
+    fltActAs($b, ['fleet.view']);
+    $this->getJson("/api/v1/fleet-documents?owner_type=contract&owner_id={$v1}")->assertForbidden(); // no rent.view
+
+    fltActAs($b, ['rent.view', 'contracts.approve']);
+    $this->postJson("/api/v1/rental-contracts/{$v1}/approve")->assertOk();
+});
+
+it('refuses a new version once ownership is transferred', function () {
+    $b = fltBusiness();
+    $a = rcAgreement($b, 'RCV4', ['frequency' => 'daily', 'amount' => 10000, 'kind' => 'rent_to_own', 'contract_total' => 30000]);
+    $this->postJson('/api/v1/rent-payments', ['rental_agreement_id' => $a->id, 'amount' => 30000, 'paid_on' => rcDate(0), 'payment_method' => 'cash'])->assertCreated();
+    $this->postJson("/api/v1/rental-agreements/{$a->id}/transfer", ['transferred_on' => rcDate(0), 'reference' => 'Sale 1'])->assertOk();
+
+    $this->postJson("/api/v1/rental-agreements/{$a->id}/contracts")->assertUnprocessable()
+        ->assertJsonPath('errors.agreement.0', 'A transferred agreement gets no new contract version.');
 });

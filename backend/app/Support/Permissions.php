@@ -120,6 +120,7 @@ final class Permissions
         'payments.void' => ['label' => 'Void rent payments', 'group' => 'Rent', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
         'suspensions.approve' => ['label' => 'Approve or reject rent suspensions', 'group' => 'Rent', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
         'rent.reconcile' => ['label' => 'Close and reopen rent reconciliations', 'group' => 'Rent', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
+        'contracts.approve' => ['label' => 'Approve signed rental contracts', 'group' => 'Rent', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
     ];
 
     /** @var array<string, list<string>> base role → keys it holds today (catalogue order) */
@@ -136,6 +137,7 @@ final class Permissions
             'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage',
             'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'fleet.expenses', 'fleet.incidents',
             'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile',
+            'contracts.approve',
         ],
         'store_keeper' => [
             'sales.view_all',

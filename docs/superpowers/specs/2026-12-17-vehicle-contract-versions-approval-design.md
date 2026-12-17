@@ -38,7 +38,7 @@ A contract that was signed must stay exactly as signed, even when the rent, the 
 
 Signed copies: `POST /fleet-documents` with `owner_type=contract` (write: rent.manage; read: rent.view besides fleet.view, as for agreements).
 
-The agreement detail gains `contract`: `{ version, status, signed, approved_at, approved_by }` of the latest version, or null.
+The agreement detail gains `contract_version` (`contract` already holds the rent-to-own amounts): `{ version, status, signed, approved_at, approved_by }` of the latest version, or null.
 
 **Screens.** On the agreement page, a **Contract** section: status badge, **Preview PDF**, **Issue contract**, and the versions table. Each version has its PDF, a signed-copy upload, and **Approve**. The earlier "Signed contract" panel becomes "Other agreement documents".
 

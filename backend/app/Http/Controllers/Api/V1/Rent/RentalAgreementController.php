@@ -21,7 +21,6 @@ use App\Services\Rent\RentLedger;
 use App\Services\Rent\RentOverview;
 use App\Services\Rent\RentOwnershipTransfer;
 use App\Services\Rent\RentVehicleReplacement;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -85,25 +84,14 @@ class RentalAgreementController extends Controller
         ]));
     }
 
-    /** The printable contract (A4 PDF): the agreement's facts and the business's own terms. */
+    /** A draft preview of the contract (A4 PDF, marked RASIMU / DRAFT): today's facts and terms, not issued. */
     public function contract(int $agreement): Response
     {
         $a = RentalAgreement::findOrFail($agreement);
-        $data = RentContract::data($a);
-        $render = fn (array $d) => Pdf::loadView('rent.contract', $d)->setPaper('a4', 'portrait')->output();
-        try {
-            $bytes = $render($data);
-        } catch (\Throwable $e) {
-            if (empty($data['brandLogo'])) {
-                throw $e;
-            }
-            report($e);
-            $bytes = $render(['brandLogo' => null] + $data);
-        }
 
-        return response($bytes, 200, [
+        return response(RentContract::pdf(RentContract::view(RentContract::snapshot($a))), 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="contract-'.$a->id.'.pdf"',
+            'Content-Disposition' => 'inline; filename="contract-'.$a->id.'-draft.pdf"',
         ]);
     }
 
@@ -118,6 +106,8 @@ class RentalAgreementController extends Controller
         return response()->json(['data' => RentOverview::row($a, $ledger, $today, RentOverview::pending([$a->id])[$a->id] ?? null) + [
             'deposit_amount' => (float) $a->deposit_amount,
             'notes' => $a->notes,
+            // The latest issued contract version (FR-06), or null.
+            'contract_version' => RentContract::summary($a),
             'transfer' => $a->status === 'completed' ? [
                 'transferred_on' => $a->transferred_on?->toDateString(),
                 'reference' => $a->transfer_reference,

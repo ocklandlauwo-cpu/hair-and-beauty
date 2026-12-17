@@ -20,7 +20,7 @@ use Laravel\Sanctum\Sanctum;
 
 const BTG_MISMATCH = ['code' => 'business_type_mismatch', 'message' => "This feature isn't available for this type of business."];
 
-const BTG_VEHICLE_KEYS = ['users.manage', 'roles.manage', 'settings.manage', 'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'fleet.expenses', 'fleet.incidents', 'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile'];
+const BTG_VEHICLE_KEYS = ['users.manage', 'roles.manage', 'settings.manage', 'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'fleet.expenses', 'fleet.incidents', 'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile', 'contracts.approve'];
 
 function btgBusiness(string $type): Business
 {
@@ -166,7 +166,7 @@ it('tags every permission key with its business types', function () {
     foreach (Permissions::ALL as $key => $def) {
         $expected = match (true) {
             in_array($key, ['users.manage', 'roles.manage', 'settings.manage'], true) => ['retail', 'vehicle'],
-            str_starts_with($key, 'fleet.') || str_starts_with($key, 'rent.') || in_array($key, ['drivers.manage', 'assignments.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve'], true) => ['vehicle'],
+            str_starts_with($key, 'fleet.') || str_starts_with($key, 'rent.') || in_array($key, ['drivers.manage', 'assignments.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'contracts.approve'], true) => ['vehicle'],
             default => ['retail'],
         };
         expect($def['types'])->toBe($expected, $key);
