@@ -50,6 +50,7 @@ class RentalAgreementController extends Controller
                 'frequency' => $t->frequency,
                 'amount' => (float) $t->amount,
                 'due_weekday' => $t->due_weekday,
+                'due_day' => $t->due_day,
                 'grace_days' => $t->grace_days,
             ])->all(),
         ];
@@ -109,6 +110,7 @@ class RentalAgreementController extends Controller
                 'frequency' => $t->frequency,
                 'amount' => (float) $t->amount,
                 'due_weekday' => $t->due_weekday,
+                'due_day' => $t->due_day,
                 'grace_days' => $t->grace_days,
                 'can_delete' => $t->id !== $firstTermId && $t->effective_from->toDateString() > $today,
             ])->all(),

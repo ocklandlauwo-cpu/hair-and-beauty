@@ -110,7 +110,7 @@ class RentOverview
             'vehicle' => $a->vehicle ? ['id' => $a->vehicle->id, 'plate_number' => $a->vehicle->plate_number] : null,
             'current_term' => $term ? [
                 'amount' => (float) $term->amount, 'frequency' => $term->frequency,
-                'due_weekday' => $term->due_weekday, 'grace_days' => $term->grace_days,
+                'due_weekday' => $term->due_weekday, 'due_day' => $term->due_day, 'grace_days' => $term->grace_days,
             ] : null,
             'due_to_date' => $t['due_to_date'],
             'paid' => $t['paid'],

@@ -184,3 +184,26 @@ it('shows remaining-to-own on the dashboard, in the report and in the driver por
         ->assertJsonPath('data.0.kind', 'rent_to_own')
         ->assertJsonPath('data.0.contract.remaining', 85000);
 });
+
+it('projects the payoff date in months for monthly rent-to-own', function () {
+    $b = fltBusiness();
+    $v = fltVehicle($b, fltType($b), 'RTOM1');
+    $d = BusinessContext::run($b, fn () => Driver::create(['full_name' => 'Driver RTOM1', 'phone' => '255799000301']));
+    fltActAs($b);
+    $dueDay = min((int) substr(rtoDate(-1), 8, 2), 28);
+    $this->postJson('/api/v1/assignments', [
+        'vehicle_id' => $v->id, 'driver_id' => $d->id, 'starts_on' => rtoDate(0),
+        'rent' => ['frequency' => 'monthly', 'due_day' => $dueDay, 'amount' => 300000, 'kind' => 'rent_to_own', 'contract_total' => 1000000],
+    ])->assertCreated();
+    $a = BusinessContext::run($b, fn () => RentalAgreement::where('vehicle_id', $v->id)->firstOrFail());
+
+    $ledger = BusinessContext::run($b, fn () => RentLedger::for(RentalAgreement::find($a->id)));
+    $periods = $ledger['periods'];
+    $scheduled = array_sum(array_column($periods, 'due'));
+    $months = (int) ceil((1000000 - $scheduled) / 300000);
+    $lastEnd = $periods[count($periods) - 1]['end'];
+
+    expect($periods)->toHaveCount(1)
+        ->and((int) substr($lastEnd, 8, 2))->toBe($dueDay)
+        ->and($ledger['totals']['expected_payoff_on'])->toBe(\App\Services\Rent\RentSchedule::addMonths($lastEnd, $months, $dueDay));
+});

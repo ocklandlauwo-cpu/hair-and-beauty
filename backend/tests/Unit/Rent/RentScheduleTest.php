@@ -162,3 +162,70 @@ it('returns no periods before the start', function () {
     expect($r['periods'])->toBe([])
         ->and($r['totals']['due_to_date_cents'])->toBe(0);
 });
+
+/* Monthly rent (17 Dec 2026). 2026 is not a leap year; 2028 is. */
+
+function rsMonthly(int $shillings, string $from, int $dueDay, int $grace = 0, int $id = 1): array
+{
+    return ['id' => $id, 'effective_from' => $from, 'frequency' => 'monthly', 'amount_cents' => $shillings * 100, 'due_weekday' => null, 'due_day' => $dueDay, 'grace_days' => $grace];
+}
+
+it('monthly_full_month_owes_the_amount', function () {
+    $r = RentSchedule::build([rsMonthly(300000, '2026-11-16', 15)], '2026-11-16', null, [], 0, '2026-12-15');
+
+    expect($r['periods'])->toHaveCount(1)
+        ->and($r['periods'][0])->toMatchArray(['start' => '2026-11-16', 'end' => '2026-12-15', 'due_on' => '2026-12-15', 'days' => 30, 'due_cents' => 30000000, 'status' => 'unpaid']);
+});
+
+it('monthly_first_partial_month_is_prorated_by_its_natural_length', function () {
+    // 1-15 Nov: 15 days of the 31-day month 16 Oct - 15 Nov: 300,000 x 15 / 31 = 145,161.29 -> 145,161.
+    $r = RentSchedule::build([rsMonthly(300000, '2026-11-01', 15)], '2026-11-01', null, [], 0, '2026-11-15');
+
+    expect($r['periods'][0])->toMatchArray(['start' => '2026-11-01', 'end' => '2026-11-15', 'days' => 15, 'due_cents' => 14516100]);
+});
+
+it('monthly_due_day_31_falls_on_the_last_day_of_short_months', function () {
+    $r = RentSchedule::build([rsMonthly(300000, '2026-01-01', 31)], '2026-01-01', null, [], 0, '2026-05-31');
+
+    expect(array_column($r['periods'], 'due_on'))->toBe(['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30', '2026-05-31'])
+        ->and(array_column($r['periods'], 'due_cents'))->toBe([30000000, 30000000, 30000000, 30000000, 30000000]);
+
+    $leap = RentSchedule::build([rsMonthly(300000, '2028-02-01', 30)], '2028-02-01', null, [], 0, '2028-03-30');
+    expect(array_column($leap['periods'], 'due_on'))->toBe(['2028-02-29', '2028-03-30'])
+        ->and($leap['periods'][0]['due_cents'])->toBe(29000000)  // 1-29 Feb: 29 of the 30 days 31 Jan - 29 Feb
+        ->and($leap['periods'][1]['days'])->toBe(30);
+});
+
+it('monthly_paused_days_reduce_the_period', function () {
+    $r = RentSchedule::build([rsMonthly(300000, '2026-11-16', 15)], '2026-11-16', null, rsPaused(['2026-11-20', '2026-11-21', '2026-11-22']), 0, '2026-12-15');
+
+    expect($r['periods'][0])->toMatchArray(['paused_days' => 3, 'due_cents' => 27000000]);
+});
+
+it('monthly_end_mid_month_is_prorated', function () {
+    $r = RentSchedule::build([rsMonthly(300000, '2026-11-16', 15)], '2026-11-16', '2026-11-30', [], 0, '2026-12-20');
+
+    expect($r['periods'])->toHaveCount(1)
+        ->and($r['periods'][0])->toMatchArray(['end' => '2026-11-30', 'due_on' => '2026-11-30', 'days' => 15, 'due_cents' => 15000000])
+        ->and($r['totals']['arrears_cents'])->toBe(15000000);
+});
+
+it('monthly_grace_and_arrears', function () {
+    $term = [rsMonthly(300000, '2026-11-16', 15, 3)];
+
+    $inGrace = RentSchedule::build($term, '2026-11-16', null, [], 0, '2026-12-18');
+    expect($inGrace['totals']['arrears_cents'])->toBe(0)
+        ->and($inGrace['totals']['due_to_date_cents'])->toBe(30000000);
+
+    $late = RentSchedule::build($term, '2026-11-16', null, [], 10000000, '2026-12-19');
+    expect($late['totals']['arrears_cents'])->toBe(20000000)
+        ->and($late['totals']['days_overdue'])->toBe(4)
+        ->and($late['periods'][0]['status'])->toBe('partial');
+});
+
+it('daily_to_monthly_term_change', function () {
+    $r = RentSchedule::build([rsDaily(10000, '2026-11-01'), rsMonthly(300000, '2026-11-11', 10, 0, 2)], '2026-11-01', null, [], 0, '2026-12-10');
+
+    expect($r['periods'])->toHaveCount(11)
+        ->and($r['periods'][10])->toMatchArray(['term_id' => 2, 'start' => '2026-11-11', 'end' => '2026-12-10', 'days' => 30, 'due_cents' => 30000000]);
+});

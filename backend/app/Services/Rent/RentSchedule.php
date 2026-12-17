@@ -13,7 +13,8 @@ use DateTimeZone;
 class RentSchedule
 {
     /**
-     * @param  list<array{id:int, effective_from:string, frequency:string, amount_cents:int, due_weekday:?int, grace_days:int}>  $terms  ascending by effective_from
+     * @param  list<array{id:int, effective_from:string, frequency:string, amount_cents:int, due_weekday:?int, due_day?:?int, grace_days:int}>  $terms  ascending by effective_from
+     *                                                    (monthly: amount_cents is one full month; due_day 1-31, the month's last day when past it)
      * @param  array<string, true>  $pausedDays
      * @param  ?int  $capCents  rent-to-own: instalments stop once their sum reaches this (contract total minus
      *                          purchase deposit); the last one carries only the remainder and no period follows.
@@ -26,10 +27,10 @@ class RentSchedule
 
         foreach ($periods as &$p) {
             $p['paused_days'] = self::countPaused($p['start'], $p['end'], $pausedDays);
-            $length = $p['frequency'] === 'weekly' ? 7 : 1;
-            $p['due_cents'] = self::roundToShilling($p['amount_cents'] * ($p['days'] - $p['paused_days']), $length);
+            // The amount is for a full period of `length` days (1, 7, or the month's 28-31): part periods are pro-rated.
+            $p['due_cents'] = self::roundToShilling($p['amount_cents'] * ($p['days'] - $p['paused_days']), $p['length']);
             $p['paid_cents'] = 0;
-            unset($p['frequency'], $p['amount_cents']);
+            unset($p['frequency'], $p['amount_cents'], $p['length']);
         }
         unset($p);
 
@@ -107,14 +108,18 @@ class RentSchedule
 
             $start = $segStart;
             while (($segEnd === null || $start <= $segEnd) && $start <= $today) {
-                $end = $term['frequency'] === 'weekly' ? self::nextWeekday($start, (int) $term['due_weekday']) : $start;
+                [$end, $length] = match ($term['frequency']) {
+                    'weekly' => [self::nextWeekday($start, (int) $term['due_weekday']), 7],
+                    'monthly' => self::monthlyPeriod($start, (int) $term['due_day']),
+                    default => [$start, 1],
+                };
                 if ($segEnd !== null && $end > $segEnd) {
                     $end = $segEnd;
                 }
                 $periods[] = [
                     'term_id' => $term['id'], 'start' => $start, 'end' => $end, 'due_on' => $end,
                     'days' => self::daysBetween($start, $end) + 1, 'grace_days' => (int) $term['grace_days'],
-                    'frequency' => $term['frequency'], 'amount_cents' => (int) $term['amount_cents'],
+                    'frequency' => $term['frequency'], 'amount_cents' => (int) $term['amount_cents'], 'length' => $length,
                 ];
                 $start = self::addDays($end, 1);
             }
@@ -182,6 +187,42 @@ class RentSchedule
         }
 
         return $n;
+    }
+
+    /**
+     * A monthly period from $start: its due date (the first due date on or after $start) and its natural
+     * length, the days from the previous due date (not counted) to this one.
+     *
+     * @return array{0: string, 1: int}
+     */
+    private static function monthlyPeriod(string $start, int $dueDay): array
+    {
+        $d = self::date($start);
+        $due = self::dueInMonth((int) $d->format('Y'), (int) $d->format('n'), $dueDay);
+        if ($due < $start) {
+            $next = $d->modify('first day of next month');
+            $due = self::dueInMonth((int) $next->format('Y'), (int) $next->format('n'), $dueDay);
+        }
+        $prev = self::date($due)->modify('first day of previous month');
+        $prevDue = self::dueInMonth((int) $prev->format('Y'), (int) $prev->format('n'), $dueDay);
+
+        return [$due, self::daysBetween($prevDue, $due)];
+    }
+
+    /** Day $dueDay of a month, or the month's last day when the month is shorter. */
+    public static function dueInMonth(int $year, int $month, int $dueDay): string
+    {
+        $last = (int) self::date(sprintf('%04d-%02d-01', $year, $month))->format('t');
+
+        return sprintf('%04d-%02d-%02d', $year, $month, min($dueDay, $last));
+    }
+
+    /** The due date $months months after the monthly due date $due (same due day, clamped). */
+    public static function addMonths(string $due, int $months, int $dueDay): string
+    {
+        $m = self::date($due)->modify('first day of this month')->modify("+{$months} months");
+
+        return self::dueInMonth((int) $m->format('Y'), (int) $m->format('n'), $dueDay);
     }
 
     /** First date on or after $from whose ISO weekday is $weekday. */

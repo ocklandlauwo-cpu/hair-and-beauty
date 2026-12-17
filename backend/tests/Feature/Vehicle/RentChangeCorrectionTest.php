@@ -246,3 +246,58 @@ it('hides another business agreement (404)', function () {
 
     $this->patchJson("/api/v1/rental-agreements/{$ag->id}", ['notes' => 'x'])->assertNotFound();
 });
+
+// --- Monthly rent (17 Dec 2026) ---------------------------------------------
+
+/** An offset of 10 days or more whose day of the month is 28 or less, so no month-end clamp is in play. */
+function rccMonthlyDueOffset(): int
+{
+    for ($k = 10; $k < 20; $k++) {
+        if ((int) substr(rccDate($k), 8, 2) <= 28) {
+            return $k;
+        }
+    }
+
+    return 10;
+}
+
+it('snaps a monthly change to the day after the due date', function () {
+    $k = rccMonthlyDueOffset();
+    $dueDay = (int) substr(rccDate($k), 8, 2);
+    [$b, $ag] = rccAgreement('RCM1', ['frequency' => 'monthly', 'due_day' => $dueDay, 'amount' => 300000]);
+    fltActAs($b);
+
+    $snap = fn (string $d) => $this->getJson("/api/v1/rental-agreements/{$ag->id}/terms/preview?effective_from={$d}")->assertOk()->json('data.effective_from');
+
+    expect($snap(rccDate($k)))->toBe(rccDate($k + 1))
+        ->and($snap(rccDate($k + 1)))->toBe(rccDate($k + 1))
+        ->and($snap(rccDate($k - 3)))->toBe(rccDate($k + 1));
+});
+
+it('changes daily rent to monthly from a future date', function () {
+    [$b, $ag] = rccAgreement('RCM2');
+    fltActAs($b);
+
+    $this->postJson("/api/v1/rental-agreements/{$ag->id}/terms", ['effective_from' => rccDate(3), 'frequency' => 'monthly', 'amount' => 300000, 'due_day' => 15])
+        ->assertCreated()
+        ->assertJsonPath('data.terms.1.frequency', 'monthly')
+        ->assertJsonPath('data.terms.1.due_day', 15);
+    $this->postJson("/api/v1/rental-agreements/{$ag->id}/terms", ['effective_from' => rccDate(40), 'frequency' => 'monthly', 'amount' => 300000])
+        ->assertStatus(422)->assertJsonValidationErrors('due_day');
+});
+
+it('corrects daily to monthly with an audit row per field, and back to daily clears the due day', function () {
+    [$b, $ag] = rccAgreement('RCM3');
+    fltActAs($b);
+    $term = rccTerms($b, $ag)[0];
+
+    $this->postJson("/api/v1/rental-agreements/{$ag->id}/corrections", ['reason' => 'Is monthly', 'terms' => [['id' => $term->id, 'frequency' => 'monthly']]])
+        ->assertStatus(422)->assertJsonValidationErrors('terms.0.due_day');
+
+    $this->postJson("/api/v1/rental-agreements/{$ag->id}/corrections", ['reason' => 'Is monthly', 'terms' => [['id' => $term->id, 'frequency' => 'monthly', 'due_day' => 20, 'amount' => 300000]]])
+        ->assertOk()->assertJsonPath('data.terms.0.frequency', 'monthly')->assertJsonPath('data.terms.0.due_day', 20);
+    expect(array_column(rccCorrections($b, $ag), 'field'))->toEqualCanonicalizing(['frequency', 'due_day', 'amount']);
+
+    $this->postJson("/api/v1/rental-agreements/{$ag->id}/corrections", ['reason' => 'Daily again', 'terms' => [['id' => $term->id, 'frequency' => 'daily', 'amount' => 10000]]])
+        ->assertOk()->assertJsonPath('data.terms.0.frequency', 'daily')->assertJsonPath('data.terms.0.due_day', null);
+});

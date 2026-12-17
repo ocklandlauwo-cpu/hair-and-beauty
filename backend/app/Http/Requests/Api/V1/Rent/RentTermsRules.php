@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Api\V1\Rent;
 
-/** Validation rules for rent terms (frequency, amount, due weekday, grace), optionally under a prefix such as `rent.`. */
+/** Validation rules for rent terms (frequency, amount, due weekday or day of month, grace), optionally under a prefix such as `rent.`. */
 class RentTermsRules
 {
     /** @return array<string, array<int, mixed>> */
@@ -11,9 +11,11 @@ class RentTermsRules
         $p = $prefix;
 
         return [
-            "{$p}frequency" => ['required', 'string', 'in:daily,weekly'],
+            "{$p}frequency" => ['required', 'string', 'in:daily,weekly,monthly'],
             "{$p}amount" => ['required', 'numeric', 'gt:0', 'max:9999999999999999', 'decimal:0,2'],
-            "{$p}due_weekday" => ["required_if:{$p}frequency,weekly", "prohibited_if:{$p}frequency,daily", 'nullable', 'integer', 'between:1,7'],
+            "{$p}due_weekday" => ["required_if:{$p}frequency,weekly", "prohibited_unless:{$p}frequency,weekly", 'nullable', 'integer', 'between:1,7'],
+            // Monthly: the day of the month rent is due (1-31; the month's last day when past it).
+            "{$p}due_day" => ["required_if:{$p}frequency,monthly", "prohibited_unless:{$p}frequency,monthly", 'nullable', 'integer', 'between:1,31'],
             "{$p}grace_days" => ['nullable', 'integer', 'between:0,30'],
         ];
     }

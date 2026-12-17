@@ -120,6 +120,14 @@ it('enforces term frequency, due weekday, grace and amount rules', function () {
         rentFails(fn () => rentTerm($ag, ['effective_from' => '2026-03-01', 'frequency' => 'monthly']));
         rentFails(fn () => rentTerm($ag, ['effective_from' => '2026-01-01']));
         rentTerm($ag, ['effective_from' => '2026-03-01', 'grace_days' => 30]);
+
+        // Monthly (17 Dec 2026): due_day 1-31 only, and only for monthly.
+        rentFails(fn () => rentTerm($ag, ['effective_from' => '2026-04-01', 'frequency' => 'monthly', 'due_weekday' => null]));
+        rentFails(fn () => rentTerm($ag, ['effective_from' => '2026-04-01', 'frequency' => 'monthly', 'due_weekday' => null, 'due_day' => 0]));
+        rentFails(fn () => rentTerm($ag, ['effective_from' => '2026-04-01', 'frequency' => 'monthly', 'due_weekday' => null, 'due_day' => 32]));
+        rentFails(fn () => rentTerm($ag, ['effective_from' => '2026-04-01', 'due_day' => 15]));
+        rentFails(fn () => rentTerm($ag, ['effective_from' => '2026-04-01', 'frequency' => 'daily', 'due_weekday' => null, 'due_day' => 15]));
+        rentTerm($ag, ['effective_from' => '2026-04-01', 'frequency' => 'monthly', 'due_weekday' => null, 'due_day' => 31]);
     });
 });
 

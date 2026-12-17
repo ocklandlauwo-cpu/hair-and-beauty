@@ -209,7 +209,7 @@ class DriverPortalController extends Controller
                 'starts_on' => $a->starts_on->toDateString(),
                 'ends_on' => $a->ends_on?->toDateString(),
                 'vehicle' => $a->vehicle ? ['plate_number' => $a->vehicle->plate_number] : null,
-                'rent' => $term ? ['amount' => (float) $term->amount, 'frequency' => $term->frequency, 'due_weekday' => $term->due_weekday] : null,
+                'rent' => $term ? ['amount' => (float) $term->amount, 'frequency' => $term->frequency, 'due_weekday' => $term->due_weekday, 'due_day' => $term->due_day] : null,
                 'totals' => $l['totals'],
                 'next_due' => $nextDue,
                 'pending' => $pending[$a->id] ?? ['amount' => 0.0, 'count' => 0],

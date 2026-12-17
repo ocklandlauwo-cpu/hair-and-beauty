@@ -128,7 +128,12 @@ it('validates the terms', function (array $over, string $field) {
     'zero amount' => [['amount' => 0], 'amount'],
     'three decimals' => [['amount' => 10.123], 'amount'],
     'grace 31' => [['grace_days' => 31], 'grace_days'],
-    'bad frequency' => [['frequency' => 'monthly'], 'frequency'],
+    'bad frequency' => [['frequency' => 'yearly'], 'frequency'],
+    'monthly without due day' => [['frequency' => 'monthly'], 'due_day'],
+    'monthly due day 32' => [['frequency' => 'monthly', 'due_day' => 32], 'due_day'],
+    'monthly with weekday' => [['frequency' => 'monthly', 'due_day' => 5, 'due_weekday' => 3], 'due_weekday'],
+    'daily with due day' => [['due_day' => 5], 'due_day'],
+    'weekly with due day' => [['frequency' => 'weekly', 'due_weekday' => 6, 'due_day' => 5], 'due_day'],
     'negative deposit' => [['deposit_amount' => -1], 'deposit_amount'],
 ]);
 
@@ -139,6 +144,19 @@ it('accepts a weekly agreement with weekday and grace', function () {
 
     $this->postJson('/api/v1/rental-agreements', ['vehicle_assignment_id' => $a->id, 'starts_on' => ragDaysAgo(5)] + ragRent(['frequency' => 'weekly', 'due_weekday' => 6, 'grace_days' => 2]))
         ->assertCreated();
+});
+
+it('accepts a monthly agreement with its due day', function () {
+    [$b, $v, $d] = ragSetup('RG6M', '255700000216');
+    $a = ragOpenAssignment($b, $v, $d);
+    fltActAs($b);
+
+    $id = $this->postJson('/api/v1/rental-agreements', ['vehicle_assignment_id' => $a->id, 'starts_on' => ragDaysAgo(5)] + ragRent(['frequency' => 'monthly', 'amount' => 300000, 'due_day' => 31]))
+        ->assertCreated()->json('data.id');
+    $this->getJson("/api/v1/rental-agreements/{$id}")->assertOk()
+        ->assertJsonPath('data.terms.0.frequency', 'monthly')
+        ->assertJsonPath('data.terms.0.due_day', 31)
+        ->assertJsonPath('data.terms.0.due_weekday', null);
 });
 
 it('needs rent.manage and a vehicle business', function () {

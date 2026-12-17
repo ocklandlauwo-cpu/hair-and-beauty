@@ -23,7 +23,7 @@ class RentalAgreements
     public const NOTHING_TO_CORRECT = 'Nothing to correct.';
 
     /**
-     * @param  array{frequency: string, amount: numeric, due_weekday?: ?int, grace_days?: ?int}  $terms
+     * @param  array{frequency: string, amount: numeric, due_weekday?: ?int, due_day?: ?int, grace_days?: ?int}  $terms
      * @param  array{kind?: string, contract_total?: numeric, purchase_deposit?: numeric, cash_value?: ?numeric}  $contract  rent-to-own amounts (RentTermsRules::contract)
      */
     public function create(VehicleAssignment $a, array $terms, string $startsOn, float $deposit, ?string $notes, User $by, array $contract = []): RentalAgreement
@@ -52,7 +52,7 @@ class RentalAgreements
                 ] + ($contract === [] ? ['kind' => 'rent'] : $contract));
                 $agreement->terms()->create([
                     'effective_from' => $startsOn, 'frequency' => $terms['frequency'], 'amount' => $terms['amount'],
-                    'due_weekday' => $terms['frequency'] === 'weekly' ? ($terms['due_weekday'] ?? null) : null,
+                    ...RentalTerm::scheduleFields($terms),
                     'grace_days' => (int) ($terms['grace_days'] ?? 0), 'created_by' => $by->id,
                 ]);
 
@@ -69,12 +69,29 @@ class RentalAgreements
     }
 
     /**
-     * When a change chosen for $date can start under the latest term: daily on $date; weekly on the
-     * day after a due day, so a period is never split (a date that is already the day after a due day stays).
+     * When a change chosen for $date can start under the latest term: daily on $date; weekly and monthly
+     * on the day after a due date, so a period is never split (a date that is already the day after a due
+     * date stays).
      */
     public function snapEffectiveFrom(RentalAgreement $a, string $date): string
     {
         $latest = $a->terms()->get()->last();
+        if ($latest !== null && $latest->frequency === 'monthly') {
+            $d = Carbon::createFromFormat('!Y-m-d', $date);
+            $dueDay = (int) $latest->due_day;
+            // The previous day is a due date: keep $date. Otherwise start after the next due date.
+            $prev = $d->copy()->subDay();
+            if (RentSchedule::dueInMonth($prev->year, $prev->month, $dueDay) === $prev->toDateString()) {
+                return $date;
+            }
+            $due = RentSchedule::dueInMonth($d->year, $d->month, $dueDay);
+            if ($due < $date) {
+                $next = $d->copy()->startOfMonth()->addMonthNoOverflow();
+                $due = RentSchedule::dueInMonth($next->year, $next->month, $dueDay);
+            }
+
+            return Carbon::createFromFormat('!Y-m-d', $due)->addDay()->toDateString();
+        }
         if ($latest === null || $latest->frequency !== 'weekly') {
             return $date;
         }
@@ -87,7 +104,7 @@ class RentalAgreements
         return $d->addDays(($due - $d->dayOfWeekIso + 7) % 7 + 1)->toDateString();
     }
 
-    /** @param  array{effective_from: string, frequency: string, amount: numeric, due_weekday?: ?int, grace_days?: ?int}  $v */
+    /** @param  array{effective_from: string, frequency: string, amount: numeric, due_weekday?: ?int, due_day?: ?int, grace_days?: ?int}  $v */
     public function addTerm(RentalAgreement $a, array $v, User $by): RentalAgreement
     {
         return DB::transaction(function () use ($a, $v, $by) {
@@ -106,7 +123,7 @@ class RentalAgreements
 
             $locked->terms()->create([
                 'effective_from' => $from, 'frequency' => $v['frequency'], 'amount' => $v['amount'],
-                'due_weekday' => $v['frequency'] === 'weekly' ? ($v['due_weekday'] ?? null) : null,
+                ...RentalTerm::scheduleFields($v),
                 'grace_days' => (int) ($v['grace_days'] ?? 0), 'created_by' => $by->id,
             ]);
 
@@ -173,6 +190,7 @@ class RentalAgreements
                     'amount' => number_format((float) $t->amount, 2, '.', ''),
                     'frequency' => $t->frequency,
                     'due_weekday' => $t->due_weekday,
+                    'due_day' => $t->due_day,
                     'grace_days' => $t->grace_days,
                 ];
                 $new = $old;
@@ -182,10 +200,13 @@ class RentalAgreements
                 if (array_key_exists('frequency', $in)) {
                     $new['frequency'] = $in['frequency'];
                 }
-                if (array_key_exists('due_weekday', $in)) {
-                    $new['due_weekday'] = $in['due_weekday'] === null ? null : (int) $in['due_weekday'];
-                } elseif ($new['frequency'] === 'daily') {
-                    $new['due_weekday'] = null;
+                // A present key (even null) sets the field; otherwise a frequency without it clears it.
+                foreach (['due_weekday' => 'weekly', 'due_day' => 'monthly'] as $field => $frequency) {
+                    if (array_key_exists($field, $in)) {
+                        $new[$field] = $in[$field] === null ? null : (int) $in[$field];
+                    } elseif ($new['frequency'] !== $frequency) {
+                        $new[$field] = null;
+                    }
                 }
                 if (array_key_exists('grace_days', $in)) {
                     $new['grace_days'] = (int) $in['grace_days'];
@@ -193,8 +214,14 @@ class RentalAgreements
                 if ($new['frequency'] === 'weekly' && $new['due_weekday'] === null) {
                     throw ValidationException::withMessages(["terms.{$i}.due_weekday" => 'Weekly rent needs a due weekday.']);
                 }
-                if ($new['frequency'] === 'daily' && $new['due_weekday'] !== null) {
-                    throw ValidationException::withMessages(["terms.{$i}.due_weekday" => 'Daily rent has no due weekday.']);
+                if ($new['frequency'] !== 'weekly' && $new['due_weekday'] !== null) {
+                    throw ValidationException::withMessages(["terms.{$i}.due_weekday" => 'Only weekly rent has a due weekday.']);
+                }
+                if ($new['frequency'] === 'monthly' && $new['due_day'] === null) {
+                    throw ValidationException::withMessages(["terms.{$i}.due_day" => 'Monthly rent needs a due day of the month.']);
+                }
+                if ($new['frequency'] !== 'monthly' && $new['due_day'] !== null) {
+                    throw ValidationException::withMessages(["terms.{$i}.due_day" => 'Only monthly rent has a due day of the month.']);
                 }
 
                 foreach ($new as $field => $value) {

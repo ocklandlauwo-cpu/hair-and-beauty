@@ -59,6 +59,7 @@ class RentLedger
                 'frequency' => $t->frequency,
                 'amount_cents' => self::cents($t->amount),
                 'due_weekday' => $t->due_weekday,
+                'due_day' => $t->due_day,
                 'grace_days' => $t->grace_days,
             ])->values()->all();
             $cap = $a->kind === 'rent_to_own'
@@ -190,11 +191,13 @@ class RentLedger
                 $expected = $t['last_period_end'];
             } elseif ($termRows !== []) {
                 $term = $termRows[count($termRows) - 1];
-                $length = $term['frequency'] === 'weekly' ? 7 : 1;
                 $left = $t['cap_cents'] - $t['scheduled_cents'];
                 $periods = (int) ceil($left / max(1, $term['amount_cents']));
                 $base = $t['last_period_end'] ?? (new \DateTimeImmutable($a->starts_on->toDateString()))->modify('-1 day')->format('Y-m-d');
-                $expected = (new \DateTimeImmutable($base))->modify('+'.($periods * $length).' days')->format('Y-m-d');
+                $expected = $term['frequency'] === 'monthly'
+                    // Whole months after the last due date, on the same due day.
+                    ? RentSchedule::addMonths($base, $periods, (int) $term['due_day'])
+                    : (new \DateTimeImmutable($base))->modify('+'.($periods * ($term['frequency'] === 'weekly' ? 7 : 1)).' days')->format('Y-m-d');
             }
         }
 
