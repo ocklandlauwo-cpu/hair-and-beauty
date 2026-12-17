@@ -33,6 +33,9 @@ class AssignmentRequest extends FormRequest
             'vehicle_id' => ['required', 'integer'],
             'driver_id' => ['required', 'integer'],
             'starts_on' => ['required', 'date_format:Y-m-d'],
+            // FR-05 handover, optional: odometer reading and condition when the driver takes the vehicle.
+            'start_mileage' => ['nullable', 'integer', 'min:0', 'max:9999999'],
+            'start_condition' => ['nullable', 'string', 'max:1000'],
         ];
 
         if ($this->canManageRent()) {

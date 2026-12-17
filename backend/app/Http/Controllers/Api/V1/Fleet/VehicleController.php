@@ -66,6 +66,10 @@ class VehicleController extends Controller
                 'starts_on' => $a->starts_on?->toDateString(),
                 'ends_on' => $a->ends_on?->toDateString(),
                 'end_reason' => $a->end_reason,
+                'start_mileage' => $a->start_mileage,
+                'start_condition' => $a->start_condition,
+                'end_mileage' => $a->end_mileage,
+                'end_condition' => $a->end_condition,
             ])->all(),
         ];
     }

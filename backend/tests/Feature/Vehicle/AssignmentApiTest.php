@@ -211,3 +211,51 @@ it('refuses an end reason longer than the column allows', function () {
         ->assertStatus(422)->assertJsonValidationErrors('reason');
     $this->postJson("/api/v1/assignments/{$a->id}/end", ['ends_on' => asgToday(), 'reason' => str_repeat('a', 255)])->assertOk();
 });
+
+// --- Handover condition and mileage (FR-05, 17 Dec 2026) --------------------
+
+it('records mileage and condition at handover and at return', function () {
+    $b = fltBusiness();
+    $v = fltVehicle($b, fltType($b), 'ASH1');
+    $d = asgDriver($b, '255700000301');
+    fltActAs($b, ['fleet.view', 'assignments.manage']);
+
+    $id = $this->postJson('/api/v1/assignments', [
+        'vehicle_id' => $v->id, 'driver_id' => $d->id, 'starts_on' => asgToday(),
+        'start_mileage' => 12500, 'start_condition' => 'Good. Small scratch on the left mirror.',
+    ])->assertCreated()
+        ->assertJsonPath('data.start_mileage', 12500)
+        ->assertJsonPath('data.start_condition', 'Good. Small scratch on the left mirror.')
+        ->assertJsonPath('data.end_mileage', null)
+        ->json('data.id');
+
+    $this->postJson("/api/v1/assignments/{$id}/end", ['ends_on' => asgToday(), 'reason' => 'Returned', 'end_mileage' => 12499])
+        ->assertUnprocessable()->assertJsonValidationErrors('end_mileage');
+
+    $this->postJson("/api/v1/assignments/{$id}/end", ['ends_on' => asgToday(), 'reason' => 'Returned', 'end_mileage' => 13800, 'end_condition' => 'Front tyre worn.'])
+        ->assertOk()
+        ->assertJsonPath('data.end_mileage', 13800)
+        ->assertJsonPath('data.end_condition', 'Front tyre worn.')
+        ->assertJsonPath('data.start_mileage', 12500);
+
+    $this->getJson("/api/v1/assignments?vehicle_id={$v->id}")->assertOk()
+        ->assertJsonPath('data.0.start_mileage', 12500)->assertJsonPath('data.0.end_mileage', 13800);
+});
+
+it('keeps handover details optional and validates them', function () {
+    $b = fltBusiness();
+    $v = fltVehicle($b, fltType($b), 'ASH2');
+    $d = asgDriver($b, '255700000302');
+    fltActAs($b, ['fleet.view', 'assignments.manage']);
+
+    $this->postJson('/api/v1/assignments', ['vehicle_id' => $v->id, 'driver_id' => $d->id, 'starts_on' => asgToday(), 'start_mileage' => -1])
+        ->assertUnprocessable()->assertJsonValidationErrors('start_mileage');
+    $this->postJson('/api/v1/assignments', ['vehicle_id' => $v->id, 'driver_id' => $d->id, 'starts_on' => asgToday(), 'start_condition' => str_repeat('x', 1001)])
+        ->assertUnprocessable()->assertJsonValidationErrors('start_condition');
+
+    $id = $this->postJson('/api/v1/assignments', ['vehicle_id' => $v->id, 'driver_id' => $d->id, 'starts_on' => asgToday()])
+        ->assertCreated()->assertJsonPath('data.start_mileage', null)->json('data.id');
+    // Without a handover reading, any return reading is accepted.
+    $this->postJson("/api/v1/assignments/{$id}/end", ['ends_on' => asgToday(), 'reason' => 'Returned', 'end_mileage' => 5])
+        ->assertOk()->assertJsonPath('data.end_mileage', 5);
+});

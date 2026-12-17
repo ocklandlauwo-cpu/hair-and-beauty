@@ -89,6 +89,15 @@
         <tr><td class="label">Namba ya injini <span class="en">/ Engine</span></td><td>{{ $v['engine_number'] ?? '—' }}</td></tr>
     </table>
 
+    @if (!empty($c['handover']))
+        <h2>Makabidhiano <span class="en">/ Handover</span></h2>
+        <table>
+            <tr><td class="label">Tarehe <span class="en">/ Date</span></td><td>{{ $d($c['handover']['date']) }}</td></tr>
+            <tr><td class="label">Kilomita <span class="en">/ Mileage</span></td><td>{{ $c['handover']['mileage'] !== null ? number_format((int) $c['handover']['mileage'], 0, '.', ',').' km' : '—' }}</td></tr>
+            <tr><td class="label">Hali ya chombo <span class="en">/ Condition</span></td><td class="terms">{{ $c['handover']['condition'] ?? '—' }}</td></tr>
+        </table>
+    @endif
+
     <h2>Malipo <span class="en">/ Payments</span></h2>
     <table>
         <tr><td class="label">Aina ya mkataba <span class="en">/ Agreement type</span></td><td>{{ $rto ? 'Kodi hadi umiliki / Rent-to-own' : 'Kodi / Rent' }}</td></tr>

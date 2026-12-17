@@ -259,3 +259,18 @@ it('freezes a version\'s documents once it is approved or superseded', function 
         ->assertUnprocessable()->assertJsonPath('errors.file.0', 'This contract version is superseded: its documents can no longer change.');
     rcUploadSigned($v2); // the issued version still takes its signed copy
 });
+
+it('prints the handover mileage and condition on the contract', function () {
+    $b = fltBusiness();
+    $v = fltVehicle($b, fltType($b), 'RCH1');
+    $d = BusinessContext::run($b, fn () => Driver::create(['full_name' => 'Driver RCH1', 'phone' => '255799000777']));
+    fltActAs($b);
+    $this->postJson('/api/v1/assignments', [
+        'vehicle_id' => $v->id, 'driver_id' => $d->id, 'starts_on' => rcDate(-1),
+        'start_mileage' => 45210, 'start_condition' => 'Seat cover torn.',
+        'rent' => ['frequency' => 'daily', 'amount' => 10000],
+    ])->assertCreated();
+    $a = BusinessContext::run($b, fn () => RentalAgreement::where('vehicle_id', $v->id)->firstOrFail());
+
+    expect(rcHtml($b, $a))->toContain('Makabidhiano')->toContain('Handover')->toContain('45,210')->toContain('Seat cover torn.');
+});

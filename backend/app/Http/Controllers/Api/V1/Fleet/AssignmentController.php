@@ -28,7 +28,26 @@ class AssignmentController extends Controller
             'starts_on' => $a->starts_on?->toDateString(),
             'ends_on' => $a->ends_on?->toDateString(),
             'end_reason' => $a->end_reason,
+            'start_mileage' => $a->start_mileage,
+            'start_condition' => $a->start_condition,
+            'end_mileage' => $a->end_mileage,
+            'end_condition' => $a->end_condition,
         ];
+    }
+
+    /** The handover (start) or return (end) fields that were sent: mileage and a trimmed condition. */
+    private static function handover(mixed $mileage, mixed $condition, string $when): array
+    {
+        $out = [];
+        if ($mileage !== null) {
+            $out["{$when}_mileage"] = (int) $mileage;
+        }
+        $text = trim((string) $condition);
+        if ($text !== '') {
+            $out["{$when}_condition"] = $text;
+        }
+
+        return $out;
     }
 
     public function index(Request $request): JsonResponse
@@ -76,6 +95,10 @@ class AssignmentController extends Controller
         $agreement = null;
         $a = DB::transaction(function () use ($service, $rentals, $vehicle, $driver, $startsOn, $rent, $request, &$agreement) {
             $a = $service->assign($vehicle, $driver, $startsOn, $request->user());
+            $handover = self::handover($request->validated('start_mileage'), $request->validated('start_condition'), 'start');
+            if ($handover !== []) {
+                $a->update($handover);
+            }
             if ($rent !== null) {
                 try {
                     $agreement = $rentals->create(
@@ -100,7 +123,19 @@ class AssignmentController extends Controller
     public function end(EndAssignmentRequest $request, AssignmentService $service, int $id): JsonResponse
     {
         $assignment = VehicleAssignment::findOrFail($id);
-        $a = $service->end($assignment, Carbon::createFromFormat('Y-m-d', $request->validated('ends_on')), trim($request->validated('reason')), $request->user());
+        $endMileage = $request->validated('end_mileage');
+        if ($endMileage !== null && $assignment->start_mileage !== null && (int) $endMileage < $assignment->start_mileage) {
+            throw ValidationException::withMessages(['end_mileage' => "The return mileage cannot be below the handover mileage ({$assignment->start_mileage})."]);
+        }
+        $a = DB::transaction(function () use ($service, $assignment, $request, $endMileage) {
+            $a = $service->end($assignment, Carbon::createFromFormat('Y-m-d', $request->validated('ends_on')), trim($request->validated('reason')), $request->user());
+            $return = self::handover($endMileage, $request->validated('end_condition'), 'end');
+            if ($return !== []) {
+                $a->update($return);
+            }
+
+            return $a;
+        });
 
         return response()->json(['data' => $this->row($a->load(['vehicle:id,plate_number', 'driver:id,full_name']))]);
     }

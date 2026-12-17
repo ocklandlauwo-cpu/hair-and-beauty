@@ -16,6 +16,9 @@ class EndAssignmentRequest extends FormRequest
         return [
             'ends_on' => ['required', 'date_format:Y-m-d'],
             'reason' => ['required', 'string', 'max:255'],
+            // FR-05 return, optional: odometer reading and condition when the vehicle comes back.
+            'end_mileage' => ['nullable', 'integer', 'min:0', 'max:9999999'],
+            'end_condition' => ['nullable', 'string', 'max:1000'],
         ];
     }
 }

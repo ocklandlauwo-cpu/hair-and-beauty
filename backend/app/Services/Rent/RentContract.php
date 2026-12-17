@@ -37,7 +37,7 @@ class RentContract
     /** Plain values (no models) of everything the contract shows, as of now. */
     public static function snapshot(RentalAgreement $a): array
     {
-        $a->loadMissing(['driver.guarantors', 'vehicle.type', 'terms']);
+        $a->loadMissing(['driver.guarantors', 'vehicle.type', 'terms', 'assignment']);
         $business = Business::findOrFail(BusinessContext::id());
         $today = Carbon::now(VehicleStatusService::TIMEZONE)->toDateString();
         $term = RentOverview::currentTerm($a, $today);
@@ -69,6 +69,10 @@ class RentContract
                 'contract_total' => $money($a->contract_total), 'purchase_deposit' => $money($a->purchase_deposit ?? ($a->kind === 'rent_to_own' ? 0 : null)),
                 'cash_value' => $money($a->cash_value),
             ],
+            // FR-05: the vehicle's mileage and condition when the driver took it (null when not recorded).
+            'handover' => $a->assignment && ($a->assignment->start_mileage !== null || $a->assignment->start_condition !== null) ? [
+                'date' => $date($a->assignment->starts_on), 'mileage' => $a->assignment->start_mileage, 'condition' => $a->assignment->start_condition,
+            ] : null,
             'rent' => $term ? [
                 'amount' => $money($term->amount), 'frequency' => $term->frequency, 'due_weekday' => $term->due_weekday,
                 'due_day' => $term->due_day, 'grace_days' => $term->grace_days,
