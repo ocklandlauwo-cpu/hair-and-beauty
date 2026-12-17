@@ -1,11 +1,13 @@
 import { Field, inputClass } from '@/components/platform/platformUi'
-import { WEEKDAYS, fmtMoney, type AgreementKind, type RentFrequency, type RentTermsInput } from '@/api/rent'
+import { MONTH_DAYS, WEEKDAYS, fmtMoney, type AgreementKind, type RentFrequency, type RentTermsInput } from '@/api/rent'
 
 /** Form state of rent terms: strings, as the inputs hold them. */
 export interface RentTermsValue {
   frequency: RentFrequency
   amount: string
   due_weekday: string
+  /** Monthly: day of the month (1-31). */
+  due_day: string
   grace_days: string
   deposit_amount: string
   /** Rent-to-own (only where an agreement is created): the contract amounts. */
@@ -16,7 +18,7 @@ export interface RentTermsValue {
 }
 
 export const EMPTY_RENT_TERMS: RentTermsValue = {
-  frequency: 'weekly', amount: '', due_weekday: '6', grace_days: '0', deposit_amount: '',
+  frequency: 'weekly', amount: '', due_weekday: '6', due_day: '1', grace_days: '0', deposit_amount: '',
   kind: 'rent', contract_total: '', purchase_deposit: '', cash_value: '',
 }
 
@@ -26,6 +28,7 @@ export function validateRentTerms(v: RentTermsValue, withDeposit = true): Record
   const amount = Number(v.amount)
   if (v.amount.trim() === '' || !Number.isFinite(amount) || amount <= 0) e.amount = 'Enter a rent amount above 0.'
   if (v.frequency === 'weekly' && !v.due_weekday) e.due_weekday = 'Choose the day rent is due.'
+  if (v.frequency === 'monthly' && !v.due_day) e.due_day = 'Choose the day of the month rent is due.'
   const grace = Number(v.grace_days || 0)
   if (!Number.isInteger(grace) || grace < 0 || grace > 30) e.grace_days = 'Grace days must be between 0 and 30.'
   if (withDeposit && v.deposit_amount.trim() !== '' && (!Number.isFinite(Number(v.deposit_amount)) || Number(v.deposit_amount) < 0)) {
@@ -47,6 +50,7 @@ export function toRentTermsInput(v: RentTermsValue): RentTermsInput {
     frequency: v.frequency,
     amount: Number(v.amount),
     ...(v.frequency === 'weekly' ? { due_weekday: Number(v.due_weekday) } : {}),
+    ...(v.frequency === 'monthly' ? { due_day: Number(v.due_day) } : {}),
     grace_days: Number(v.grace_days || 0),
     ...(v.kind === 'rent_to_own' ? {
       kind: 'rent_to_own' as const,
@@ -65,9 +69,10 @@ export function rentToOwnPlan(v: RentTermsValue): string | null {
   if (!(total > 0) || !(amount > 0) || !(down >= 0) || down >= total) return null
   const instalments = total - down
   const n = Math.ceil(instalments / amount)
-  const unit = v.frequency === 'weekly' ? (n === 1 ? 'week' : 'weeks') : (n === 1 ? 'day' : 'days')
+  const per = v.frequency === 'monthly' ? 'month' : v.frequency === 'weekly' ? 'week' : 'day'
+  const unit = n === 1 ? per : `${per}s`
   const head = down > 0 ? `${fmtMoney(total)} − ${fmtMoney(down)} = ${fmtMoney(instalments)}` : fmtMoney(instalments)
-  return `Instalments: ${head} at ${fmtMoney(amount)} / ${v.frequency === 'weekly' ? 'week' : 'day'} ≈ ${n} ${unit} (without pauses).`
+  return `Instalments: ${head} at ${fmtMoney(amount)} / ${per} ≈ ${n} ${unit} (without pauses).`
 }
 
 export function depositOf(v: RentTermsValue): number {
@@ -84,7 +89,7 @@ interface Props {
   showKind?: boolean
 }
 
-/** Frequency, amount, due weekday (weekly only), grace days and optionally the deposit. */
+/** Frequency, amount, due weekday (weekly) or day of the month (monthly), grace days and optionally the deposit. */
 export default function RentTermsFields({ idPrefix, value, onChange, errors = {}, showDeposit = true, showKind = false }: Props) {
   const set = (patch: Partial<RentTermsValue>) => onChange({ ...value, ...patch })
   const id = (f: string) => `${idPrefix}-${f}`
@@ -118,9 +123,10 @@ export default function RentTermsFields({ idPrefix, value, onChange, errors = {}
         <select id={id('frequency')} value={value.frequency} onChange={e => set({ frequency: e.target.value as RentFrequency })} className={inputClass}>
           <option value="weekly">Weekly</option>
           <option value="daily">Daily</option>
+          <option value="monthly">Monthly</option>
         </select>
       </Field>
-      <Field id={id('amount')} label="Rent amount (TZS)" error={errors.amount}>
+      <Field id={id('amount')} label={value.frequency === 'monthly' ? 'Rent amount per month (TZS)' : 'Rent amount (TZS)'} error={errors.amount}>
         <input id={id('amount')} type="number" min="0" step="1" inputMode="numeric" value={value.amount} onChange={e => set({ amount: e.target.value })} className={inputClass} />
       </Field>
       {value.frequency === 'weekly' && (
@@ -128,6 +134,14 @@ export default function RentTermsFields({ idPrefix, value, onChange, errors = {}
           <select id={id('due_weekday')} value={value.due_weekday} onChange={e => set({ due_weekday: e.target.value })} className={inputClass}>
             <option value="">Select…</option>
             {WEEKDAYS.map(w => <option key={w.value} value={w.value}>{w.long}</option>)}
+          </select>
+        </Field>
+      )}
+      {value.frequency === 'monthly' && (
+        <Field id={id('due_day')} label="Due day of month" error={errors.due_day}>
+          <select id={id('due_day')} value={value.due_day} onChange={e => set({ due_day: e.target.value })} className={inputClass}>
+            <option value="">Select…</option>
+            {MONTH_DAYS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
           </select>
         </Field>
       )}

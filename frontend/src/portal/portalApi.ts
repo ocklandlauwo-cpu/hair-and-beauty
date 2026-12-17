@@ -65,7 +65,7 @@ export interface PortalAgreement {
   starts_on: string
   ends_on: string | null
   vehicle: { plate_number: string } | null
-  rent: { amount: number; frequency: 'daily' | 'weekly'; due_weekday: number | null } | null
+  rent: { amount: number; frequency: 'daily' | 'weekly' | 'monthly'; due_weekday: number | null; due_day?: number | null } | null
   totals: Totals
   next_due: { due_on: string; amount: number; paid: number } | null
   pending: { amount: number; count: number }

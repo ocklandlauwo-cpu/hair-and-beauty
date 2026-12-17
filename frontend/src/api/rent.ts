@@ -3,7 +3,7 @@ import type { ApiResponse, PaginatedResponse } from '@/types'
 
 /** Vehicle V2 rent: agreements, terms, corrections and payments. Money comes back as numbers (shillings). */
 
-export type RentFrequency = 'daily' | 'weekly'
+export type RentFrequency = 'daily' | 'weekly' | 'monthly'
 export type AgreementStatus = 'active' | 'ended' | 'completed'
 export type AgreementKind = 'rent' | 'rent_to_own'
 
@@ -23,6 +23,8 @@ export interface RentTerm {
   amount: number
   frequency: RentFrequency
   due_weekday: number | null
+  /** Monthly rent: the day of the month it is due (the month's last day when past it). Absent from an older backend. */
+  due_day?: number | null
   grace_days: number
 }
 
@@ -230,7 +232,7 @@ export interface RentAgreementDetail extends RentRow {
   transfer: { transferred_on: string; reference: string; notes: string | null; by: { id: number; name: string | null } | null } | null
 }
 
-/** The rent terms a form collects; `due_weekday` only for weekly rent. */
+/** The rent terms a form collects; `due_weekday` only for weekly rent, `due_day` only for monthly. */
 export interface RentTermsInput {
   frequency: RentFrequency
   amount: number
@@ -239,6 +241,7 @@ export interface RentTermsInput {
   purchase_deposit?: number
   cash_value?: number | null
   due_weekday?: number | null
+  due_day?: number | null
   grace_days?: number | null
 }
 
@@ -252,7 +255,7 @@ export interface CreateAgreementInput extends RentTermsInput {
 export interface CorrectionInput {
   reason: string
   starts_on?: string
-  terms?: ({ id: number } & Partial<{ amount: number; frequency: RentFrequency; due_weekday: number | null; grace_days: number }>)[]
+  terms?: ({ id: number } & Partial<{ amount: number; frequency: RentFrequency; due_weekday: number | null; due_day: number | null; grace_days: number }>)[]
   contract_total?: number
   purchase_deposit?: number
   cash_value?: number | null
@@ -328,6 +331,12 @@ export const WEEKDAYS: { value: number; short: string; long: string }[] = [
   { value: 7, short: 'Sun', long: 'Sunday' },
 ]
 
+/** Days of the month for monthly rent; 29-31 fall on the last day of shorter months. */
+export const MONTH_DAYS: { value: number; label: string }[] = Array.from({ length: 31 }, (_, i) => ({
+  value: i + 1,
+  label: i + 1 > 28 ? `${i + 1} (or the last day)` : String(i + 1),
+}))
+
 /** Today's date in the business time zone (Dar es Salaam), as the backend compares dates. */
 export function darToday(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Dar_es_Salaam', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -338,10 +347,11 @@ export function fmtMoney(value: number | null | undefined): string {
   return Math.round(value).toLocaleString('en-US')
 }
 
-/** "70,000 / week (Sat)" or "15,000 / day". */
-export function fmtRent(term: Pick<RentTerm, 'amount' | 'frequency' | 'due_weekday'> | null): string {
+/** "70,000 / week (Sat)", "15,000 / day" or "300,000 / month (day 15)". */
+export function fmtRent(term: Pick<RentTerm, 'amount' | 'frequency' | 'due_weekday' | 'due_day'> | null): string {
   if (!term) return '—'
   if (term.frequency === 'daily') return `${fmtMoney(term.amount)} / day`
+  if (term.frequency === 'monthly') return `${fmtMoney(term.amount)} / month${term.due_day ? ` (day ${term.due_day})` : ''}`
   const day = WEEKDAYS.find(w => w.value === term.due_weekday)?.short
   return `${fmtMoney(term.amount)} / week${day ? ` (${day})` : ''}`
 }

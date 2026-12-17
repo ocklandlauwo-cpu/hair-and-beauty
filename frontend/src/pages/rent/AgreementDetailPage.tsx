@@ -42,7 +42,7 @@ type PeriodRow = RentPeriod & { id: number }
 type CorrectionRow = RentCorrectionRow & { id: number }
 
 const FIELD_LABEL: Record<string, string> = {
-  starts_on: 'Start date', amount: 'Amount', frequency: 'Frequency', due_weekday: 'Due day', grace_days: 'Grace days',
+  starts_on: 'Start date', amount: 'Amount', frequency: 'Frequency', due_weekday: 'Due day', due_day: 'Due day of month', grace_days: 'Grace days',
 }
 
 function correctionValue(field: string, v: string | null): string {

@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Field, Modal, apiErrorMessage, inputClass, primaryButton, secondaryButton } from '@/components/platform/platformUi'
-import { WEEKDAYS, darToday, fieldErrorsOf, rentApi, type CorrectionInput, type RentAgreementDetail, type RentFrequency } from '@/api/rent'
+import { MONTH_DAYS, WEEKDAYS, darToday, fieldErrorsOf, rentApi, type CorrectionInput, type RentAgreementDetail, type RentFrequency } from '@/api/rent'
 
-interface TermDraft { id: number; effective_from: string; amount: string; frequency: RentFrequency; due_weekday: string; grace_days: string }
+interface TermDraft { id: number; effective_from: string; amount: string; frequency: RentFrequency; due_weekday: string; due_day: string; grace_days: string }
 
 /** Fixes past rent: start date and each term's values. Only changed fields are sent; a reason is required and audited. */
 export default function CorrectAgreementDialog({ agreement, onClose }: { agreement: RentAgreementDetail; onClose: () => void }) {
@@ -12,7 +12,7 @@ export default function CorrectAgreementDialog({ agreement, onClose }: { agreeme
   const today = darToday()
   const original: TermDraft[] = agreement.terms.map(t => ({
     id: t.id, effective_from: t.effective_from, amount: String(t.amount), frequency: t.frequency,
-    due_weekday: t.due_weekday ? String(t.due_weekday) : '', grace_days: String(t.grace_days),
+    due_weekday: t.due_weekday ? String(t.due_weekday) : '', due_day: t.due_day ? String(t.due_day) : '', grace_days: String(t.grace_days),
   }))
   const [startsOn, setStartsOn] = useState(agreement.starts_on)
   const [drafts, setDrafts] = useState<TermDraft[]>(original)
@@ -31,6 +31,8 @@ export default function CorrectAgreementDialog({ agreement, onClose }: { agreeme
       if (d.frequency !== o.frequency) t.frequency = d.frequency
       const wd = d.frequency === 'weekly' ? d.due_weekday : ''
       if (wd !== o.due_weekday) t.due_weekday = wd ? Number(wd) : null
+      const md = d.frequency === 'monthly' ? d.due_day : ''
+      if (md !== o.due_day) t.due_day = md ? Number(md) : null
       if (Number(d.grace_days) !== Number(o.grace_days)) t.grace_days = Number(d.grace_days)
       if (Object.keys(t).length > 1) terms.push(t)
     })
@@ -62,6 +64,7 @@ export default function CorrectAgreementDialog({ agreement, onClose }: { agreeme
     drafts.forEach((d, i) => {
       if (!(Number(d.amount) > 0)) errs[`terms.${i}.amount`] = 'Enter a rent amount above 0.'
       if (d.frequency === 'weekly' && !d.due_weekday) errs[`terms.${i}.due_weekday`] = 'Choose the day rent is due.'
+      if (d.frequency === 'monthly' && !d.due_day) errs[`terms.${i}.due_day`] = 'Choose the day of the month rent is due.'
     })
     setErrors(errs)
     if (Object.keys(errs).length === 0) save.mutate()
@@ -84,6 +87,7 @@ export default function CorrectAgreementDialog({ agreement, onClose }: { agreeme
                 <select id={`co-${i}-frequency`} value={d.frequency} onChange={e => setDraft(i, { frequency: e.target.value as RentFrequency })} className={inputClass}>
                   <option value="weekly">Weekly</option>
                   <option value="daily">Daily</option>
+                  <option value="monthly">Monthly</option>
                 </select>
               </Field>
               {d.frequency === 'weekly' && (
@@ -91,6 +95,14 @@ export default function CorrectAgreementDialog({ agreement, onClose }: { agreeme
                   <select id={`co-${i}-weekday`} value={d.due_weekday} onChange={e => setDraft(i, { due_weekday: e.target.value })} className={inputClass}>
                     <option value="">Select…</option>
                     {WEEKDAYS.map(w => <option key={w.value} value={w.value}>{w.long}</option>)}
+                  </select>
+                </Field>
+              )}
+              {d.frequency === 'monthly' && (
+                <Field id={`co-${i}-monthday`} label="Due day of month" error={errors[`terms.${i}.due_day`]}>
+                  <select id={`co-${i}-monthday`} value={d.due_day} onChange={e => setDraft(i, { due_day: e.target.value })} className={inputClass}>
+                    <option value="">Select…</option>
+                    {MONTH_DAYS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
                   </select>
                 </Field>
               )}

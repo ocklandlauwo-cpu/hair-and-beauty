@@ -142,7 +142,7 @@ function AgreementCard({ a }: { a: PortalAgreement }) {
         <p className="text-base font-semibold text-gray-900">{a.vehicle?.plate_number ?? '—'}</p>
         {a.status === 'ended' && <span className="text-xs text-gray-500">{t('ended')}</span>}
       </div>
-      {a.rent && <p className="text-sm text-gray-600">{t('rent')}: {money(a.rent.amount)} {a.rent.frequency === 'daily' ? t('perDay') : t('perWeek')}</p>}
+      {a.rent && <p className="text-sm text-gray-600">{t('rent')}: {money(a.rent.amount)} {a.rent.frequency === 'daily' ? t('perDay') : a.rent.frequency === 'monthly' ? t('perMonth') : t('perWeek')}</p>}
       <div className={`rounded-xl p-3 ${owe > 0 ? 'bg-red-50' : 'bg-green-50'}`}>
         {owe > 0 ? (
           <>

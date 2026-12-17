@@ -5,7 +5,7 @@ import { Field, Modal, apiErrorMessage, inputClass, primaryButton, secondaryButt
 import { darToday, fieldErrorsOf, rentApi, type RentAgreementDetail } from '@/api/rent'
 import RentTermsFields, { EMPTY_RENT_TERMS, toRentTermsInput, validateRentTerms, type RentTermsValue } from './RentTermsFields'
 
-/** A rent change from a date onwards. The server snaps weekly changes to the day after a due day; we show that date first. */
+/** A rent change from a date onwards. The server snaps weekly and monthly changes to the day after a due date; we show that date first. */
 export default function ChangeRentDialog({ agreement, onClose }: { agreement: RentAgreementDetail; onClose: () => void }) {
   const qc = useQueryClient()
   const today = darToday()
@@ -17,6 +17,7 @@ export default function ChangeRentDialog({ agreement, onClose }: { agreement: Re
     frequency: current?.frequency ?? 'weekly',
     amount: current ? String(current.amount) : '',
     due_weekday: current?.due_weekday ? String(current.due_weekday) : '6',
+    due_day: current?.due_day ? String(current.due_day) : '1',
     grace_days: String(current?.grace_days ?? 0),
     deposit_amount: '',
   })
