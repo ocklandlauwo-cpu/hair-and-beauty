@@ -56,6 +56,8 @@ export type MovementType =
   | 'purchase_correction'
   | 'distribution_revert'
   | 'distribution_cancel'
+  | 'service_use'
+  | 'service_use_revert'
 
 export interface StockMovement {
   id: number
@@ -98,6 +100,8 @@ export const MOVEMENT_META: Record<MovementType, { label: string; increase: bool
   purchase_correction: { label: 'Purchase Correction', increase: null },
   distribution_revert: { label: 'Distribution Revert', increase: null },
   distribution_cancel: { label: 'Distribution Cancel', increase: null },
+  service_use:      { label: 'Used by a service', increase: false },
+  service_use_revert: { label: 'Service Revert',  increase: true  },
 }
 
 // Safe lookup: an unknown type (a newer backend) shows its raw name, coloured by sign.

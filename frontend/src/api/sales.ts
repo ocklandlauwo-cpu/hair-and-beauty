@@ -38,8 +38,20 @@ export interface SaleDetailItem {
   price_tier: string
 }
 
+export interface SaleDetailService {
+  id: number
+  service_id: number
+  service_name: string
+  charge_unit: string | null
+  quantity: Qty
+  duplex: boolean
+  unit_price: string
+}
+
 export interface SaleDetail extends Sale {
   items: SaleDetailItem[]
+  /** Stationery service lines (absent on older responses). */
+  services?: SaleDetailService[]
 }
 
 export interface SalesAnalysisRow {
@@ -58,6 +70,15 @@ export interface CreateSalePayload {
   client_id?: number
   discount_amount?: number
   items: SaleItem[]
+  /** Stationery service lines: whole charged units at the service's fixed price. */
+  services?: SaleServiceLine[]
+}
+
+export interface SaleServiceLine {
+  service_id: number
+  quantity: number
+  /** Two sides per sheet of per-sheet paper; still charged per side. */
+  duplex?: boolean
 }
 
 export const salesApi = {

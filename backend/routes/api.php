@@ -66,6 +66,7 @@ use App\Http\Controllers\Api\V1\RevertSaleController;
 use App\Http\Controllers\Api\V1\SaleController;
 use App\Http\Controllers\Api\V1\SaloonSaleController;
 use App\Http\Controllers\Api\V1\SaloonServiceController;
+use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\SaloonToolController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\StockController;
@@ -288,6 +289,15 @@ Route::prefix('v1')->name('v1.')->group(function () {
 
             // Dashboard (the "All shops" view needs consolidated_dashboard: checked in the controller)
             Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        });
+
+        // Stationery only: services, their material recipes and the activities switched on.
+        Route::middleware('business-type:stationery')->group(function () {
+            Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
+            Route::post('/services', [ServiceController::class, 'store'])->name('services.store');
+            Route::get('/services/activities', [ServiceController::class, 'activities'])->name('services.activities');
+            Route::put('/services/activities', [ServiceController::class, 'updateActivities'])->name('services.activities.update');
+            Route::put('/services/{service}', [ServiceController::class, 'update'])->whereNumber('service')->name('services.update');
         });
 
         // Vehicle (fleet) only: filled by the fleet routes (Vehicle V1 Tasks 6-9).

@@ -28,6 +28,12 @@ class Sale extends Model
         ];
     }
 
+    /** @return HasMany<SaleService, $this> stationery service lines */
+    public function serviceLines(): HasMany
+    {
+        return $this->hasMany(SaleService::class);
+    }
+
     /** @return HasMany<SaleItem, $this> */
     public function items(): HasMany
     {

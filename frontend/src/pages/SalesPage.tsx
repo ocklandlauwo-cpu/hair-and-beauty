@@ -19,7 +19,8 @@ function SaleItems({ id }: { id: number }) {
   })
 
   if (isLoading) return <p className="px-4 py-3 text-sm text-gray-400">Loading…</p>
-  if (!data?.items?.length) return <p className="px-4 py-3 text-sm text-gray-400">No items.</p>
+  const services = data?.services ?? []
+  if (!data?.items?.length && services.length === 0) return <p className="px-4 py-3 text-sm text-gray-400">No items.</p>
 
   return (
     <table className="w-full text-sm">
@@ -47,6 +48,17 @@ function SaleItems({ id }: { id: number }) {
               <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500 capitalize">
                 {item.price_tier}
               </span>
+            </td>
+          </tr>
+        ))}
+        {services.map(line => (
+          <tr key={`s${line.id}`}>
+            <td className="px-4 py-2 text-gray-800">{line.service_name}{line.duplex && <span className="ml-1 text-xs text-gray-400">(duplex)</span>}</td>
+            <td className="px-4 py-2 text-center text-gray-600">{formatQty(line.quantity, 'piece')} {line.charge_unit}</td>
+            <td className="px-4 py-2 text-right text-gray-600">{Number(line.unit_price).toLocaleString('en-US')}</td>
+            <td className="px-4 py-2 text-right font-medium text-gray-800">{lineTotal(line.unit_price, line.quantity).toLocaleString('en-US')}</td>
+            <td className="px-4 py-2">
+              <span className="rounded-full bg-primary-50 px-2 py-0.5 text-xs text-primary-700">service</span>
             </td>
           </tr>
         ))}

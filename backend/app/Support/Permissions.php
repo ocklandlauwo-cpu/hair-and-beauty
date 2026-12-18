@@ -49,6 +49,8 @@ final class Permissions
 
     private const VEHICLE = ['vehicle'];
 
+    private const STATIONERY = ['stationery'];
+
     private const ALL_TYPES = ['retail', 'vehicle', 'stationery'];
 
     /**
@@ -106,6 +108,7 @@ final class Permissions
         'news.manage' => ['label' => 'Publish news', 'group' => 'Business', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
         'saloon.record' => ['label' => 'Record saloon sales', 'group' => 'Business', 'allowed_bases' => self::ADMIN_SELLER, 'types' => self::RETAIL],
         'saloon.manage' => ['label' => 'Manage saloon services and tools', 'group' => 'Business', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
+        'services.manage' => ['label' => 'Manage services, their prices and materials', 'group' => 'Products', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::STATIONERY],
 
         'fleet.view' => ['label' => 'View vehicles, drivers and assignments', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
         'fleet.manage' => ['label' => 'Add and edit vehicles and vehicle types', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
@@ -135,7 +138,7 @@ final class Permissions
             'expenses.record', 'expenses.view_all', 'reconciliations.submit', 'reconciliations.verify', 'bank.manage',
             'reports.pnl', 'reports.sales', 'reports.download', 'reports.insights', 'dashboard.business',
             'users.manage', 'roles.manage', 'attendance.clock', 'attendance.view_all',
-            'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage',
+            'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage', 'services.manage',
             'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'fleet.expenses', 'fleet.incidents',
             'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile',
             'contracts.approve',

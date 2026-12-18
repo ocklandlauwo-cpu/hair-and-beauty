@@ -1,11 +1,7 @@
 <?php
 
 use App\Models\Business;
-use App\Models\Location;
 use App\Models\Plan;
-use App\Models\User;
-use App\Support\BusinessContext;
-use Illuminate\Support\Facades\Auth;
 
 /* Stationery business type, stage 1 (spec 2026-12-18-stationery-business-design.md). */
 

@@ -51,6 +51,17 @@ class PnlController extends Controller
             (float) $salesQuery->sum(DB::raw('si.unit_cost * si.quantity')), 2, '.', ''
         );
 
+        // Stationery service lines: their price is revenue, their materials are cost of sales.
+        $services = DB::table('sale_services as ss')
+            ->join('sales as s', 's.id', '=', 'ss.sale_id')
+            ->whereBetween('s.sale_date', [$from, $to])
+            ->where('s.is_reverted', false)
+            ->when($locationId, fn ($q) => $q->where('s.location_id', $locationId))
+            ->selectRaw('COALESCE(SUM(ss.unit_price * ss.quantity), 0) AS revenue, COALESCE(SUM(ss.material_cost), 0) AS cost')
+            ->first();
+        $revenue = number_format((float) $revenue + (float) $services->revenue, 2, '.', '');
+        $cogs = number_format((float) $cogs + (float) $services->cost, 2, '.', '');
+
         // Operating expenses
         $expenseQuery = DB::table('expenses')
             ->where('business_line', 'shop')

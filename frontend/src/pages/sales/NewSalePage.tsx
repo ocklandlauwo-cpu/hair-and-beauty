@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { salesApi, type CreateSalePayload } from '@/api/sales'
+import { servicesApi, type Service } from '@/api/services'
 import { productsApi, type Product } from '@/api/products'
 import { clientsApi } from '@/api/clients'
 import { locationsApi } from '@/api/locations'
@@ -32,6 +33,17 @@ interface LineItem {
   sellUnit: 'base' | 'pack'
 }
 
+/** A stationery service line: whole charged units at the service's fixed price. */
+interface ServiceLine {
+  service: Service
+  /** As typed; a whole number of charged units. */
+  qtyText: string
+  duplex: boolean
+}
+
+const serviceUnits = (l: ServiceLine) => (/^\d+$/.test(l.qtyText.trim()) ? Number(l.qtyText) : NaN)
+const serviceTotal = (l: ServiceLine) => (serviceUnits(l) > 0 ? lineTotal(Number(l.service.price), serviceUnits(l)) : 0)
+
 /** A pack line is counted in whole packs, whatever the product's measure. */
 const lineMeasure = (i: LineItem) => (i.sellUnit === 'pack' ? 'piece' : i.product.measure)
 
@@ -53,6 +65,7 @@ export default function NewSalePage() {
   const access = useEntitlements()
   const hasCustomers = access.hasModule('customers')
   const wholesaleTier = access.hasModule('wholesale_tier')
+  const stationery = access.businessType === 'stationery'
 
   const { can } = usePermissions()
   const canDiscount = can('sales.discount')
@@ -71,6 +84,7 @@ export default function NewSalePage() {
   const [clientId, setClientId] = useState<number | ''>('')
   const [locationId, setLocationId] = useState<number | ''>('')
   const [items, setItems] = useState<LineItem[]>([])
+  const [serviceLines, setServiceLines] = useState<ServiceLine[]>([])
   const [productSearch, setProductSearch] = useState('')
   const [error, setError] = useState<string | null>(null)
   // The stock prompt: a measured line whose committed quantity is more than the location holds.
@@ -81,6 +95,19 @@ export default function NewSalePage() {
     queryFn: () => productsApi.list({ search: productSearch, per_page: 500 }).then(r => r.data.data),
     enabled: productSearch.length >= 1,
   })
+  // Stationery: the services on sale now (active, activity on).
+  const { data: servicesForSale } = useQuery({
+    queryKey: ['services', 'for-sale'],
+    queryFn: () => servicesApi.list(true).then(r => r.data.data),
+    enabled: stationery,
+  })
+  const addService = (id: number) => {
+    const service = servicesForSale?.find(sv => sv.id === id)
+    if (service) setServiceLines(prev => [...prev, { service, qtyText: '1', duplex: false }])
+  }
+  const setServiceLine = (idx: number, patch: Partial<ServiceLine>) => setServiceLines(prev => prev.map((l, j) => j === idx ? { ...l, ...patch } : l))
+  const hasInvalidServiceQty = serviceLines.some(l => !(serviceUnits(l) >= 1))
+
   // Effective location: admin picks one, seller uses their own
   const effectiveLocationId = isAdmin
     ? (locationId || undefined)
@@ -125,7 +152,11 @@ export default function NewSalePage() {
     onError: (err: unknown) => setError(err instanceof Error ? err.message : 'Failed to record sale. Please try again.'),
   })
 
-  const subtotal = useMemo(() => items.reduce((sum, i) => sum + i.lineTotal, 0), [items])
+  const subtotal = useMemo(
+    () => Math.round((items.reduce((sum, i) => sum + i.lineTotal, 0) + serviceLines.reduce((sum, l) => sum + serviceTotal(l), 0)) * 100) / 100,
+    [items, serviceLines],
+  )
+  const noLines = items.length === 0 && serviceLines.length === 0
   const total = Math.max(0, subtotal - discount)
 
   const filtered = (products ?? []).filter(p => {
@@ -193,8 +224,8 @@ export default function NewSalePage() {
 
   const handleSubmit = (e: React.SyntheticEvent) => {
     e.preventDefault()
-    if (items.length === 0) { setError('Add at least one product.'); return }
-    if (hasInvalidQty) { setError('Enter a valid quantity for every line.'); return }
+    if (noLines) { setError(stationery ? 'Add at least one product or service.' : 'Add at least one product.'); return }
+    if (hasInvalidQty || hasInvalidServiceQty) { setError('Enter a valid quantity for every line.'); return }
     // Enter in a quantity field submits without a blur, so check the over-stock lines here too.
     const pendingIdx = items.findIndex(i => overStock(i) !== null)
     if (pendingIdx >= 0) { commitQty(pendingIdx); return }
@@ -207,6 +238,9 @@ export default function NewSalePage() {
       client_id: hasCustomers ? (clientId || undefined) : undefined,
       discount_amount: canDiscount ? (discount || undefined) : undefined,
       items: items.map(i => ({ product_id: i.product.id, quantity: i.quantity, unit_price: i.priceOverridden ? i.unitPrice : undefined, unit: i.sellUnit === 'pack' ? 'pack' as const : undefined })),
+      services: serviceLines.length > 0
+        ? serviceLines.map(l => ({ service_id: l.service.id, quantity: serviceUnits(l), duplex: l.service.has_per_sheet ? l.duplex : undefined }))
+        : undefined,
     })
   }
 
@@ -361,6 +395,69 @@ export default function NewSalePage() {
         )}
       </div>
 
+      {/* Services (stationery): materials leave the shop's stock when the sale is recorded */}
+      {stationery && (
+        <div>
+          <label htmlFor="sale-add-service" className="block text-sm font-medium text-gray-700 mb-2">Services</label>
+          <select
+            id="sale-add-service"
+            value=""
+            onChange={e => { if (e.target.value) addService(Number(e.target.value)) }}
+            disabled={isAdmin && !locationId}
+            className="block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600 disabled:bg-gray-50"
+          >
+            <option value="">{(servicesForSale ?? []).length === 0 ? 'No services on sale' : 'Add a service…'}</option>
+            {(servicesForSale ?? []).filter(sv => !serviceLines.some(l => l.service.id === sv.id)).map(sv => (
+              <option key={sv.id} value={sv.id}>{sv.name} — {Number(sv.price).toLocaleString('en-US')} / {sv.charge_unit}</option>
+            ))}
+          </select>
+          {serviceLines.length > 0 && (
+            <div className="mt-3 overflow-x-auto rounded-lg border border-gray-200">
+              <table className="min-w-full text-sm">
+                <thead className="bg-gray-50 text-xs text-gray-500">
+                  <tr>
+                    <th className="px-4 py-2 text-left">Service</th>
+                    <th className="px-4 py-2 text-center">Qty</th>
+                    <th className="px-4 py-2 text-right">Price</th>
+                    <th className="px-4 py-2 text-right">Total</th>
+                    <th className="w-8" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {serviceLines.map((l, idx) => (
+                    <tr key={l.service.id}>
+                      <td className="px-4 py-2">
+                        {l.service.name}
+                        {l.service.has_per_sheet && (
+                          <label className="mt-1 flex items-center gap-1 text-xs text-gray-600">
+                            <input type="checkbox" checked={l.duplex} onChange={e => setServiceLine(idx, { duplex: e.target.checked })}
+                              aria-label={`Duplex for ${l.service.name}`} className="h-3.5 w-3.5 rounded border-gray-300 text-primary-600" />
+                            Duplex (two sides per sheet)
+                          </label>
+                        )}
+                      </td>
+                      <td className="px-4 py-2 text-center">
+                        <input type="number" min={1} step={1} value={l.qtyText} onChange={e => setServiceLine(idx, { qtyText: e.target.value })}
+                          aria-label={`Quantity for ${l.service.name}`} aria-invalid={!(serviceUnits(l) >= 1)}
+                          className="w-16 rounded border border-gray-300 h-8 px-2 text-center text-sm focus:outline-none focus:ring-1 focus:ring-primary-600 aria-[invalid=true]:border-red-500" />
+                        <span className="ml-1 text-xs text-gray-500">{l.service.charge_unit}</span>
+                      </td>
+                      <td className="px-4 py-2 text-right">{Number(l.service.price).toLocaleString('en-US')}</td>
+                      <td className="px-4 py-2 text-right font-medium">{serviceTotal(l).toLocaleString('en-US')}</td>
+                      <td className="px-2">
+                        <button type="button" onClick={() => setServiceLines(p => p.filter((_, j) => j !== idx))} className="text-gray-300 hover:text-red-500" aria-label={`Remove ${l.service.name}`}>
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Client (optional; customers module) */}
       {hasCustomers && <div>
         <label htmlFor="sale-client" className="block text-sm font-medium text-gray-700">
@@ -413,7 +510,7 @@ export default function NewSalePage() {
 
       <div className="flex gap-3">
         <button type="button" onClick={() => navigate('/sales')} className="rounded-md border border-gray-200 px-4 h-10 text-sm hover:bg-gray-50">Cancel</button>
-        <button type="submit" disabled={mutation.isPending || items.length === 0 || hasInvalidQty}
+        <button type="submit" disabled={mutation.isPending || noLines || hasInvalidQty || hasInvalidServiceQty}
           className="flex-1 rounded-md bg-primary-600 h-10 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50">
           {mutation.isPending ? 'Recording…' : `Record Sale — ${total.toLocaleString('en-US')} TZS`}
         </button>

@@ -173,6 +173,7 @@ it('tags every permission key with its business types', function () {
     foreach (Permissions::ALL as $key => $def) {
         $expected = match (true) {
             in_array($key, ['users.manage', 'roles.manage', 'settings.manage'], true) => ['retail', 'vehicle', 'stationery'],
+            $key === 'services.manage' => ['stationery'],
             str_starts_with($key, 'fleet.') || str_starts_with($key, 'rent.') || in_array($key, ['drivers.manage', 'assignments.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'contracts.approve'], true) => ['vehicle'],
             default => ['retail', 'stationery'],
         };

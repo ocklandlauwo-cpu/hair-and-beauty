@@ -6,9 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\RevertSaleRequest;
 use App\Models\Sale;
 use App\Models\StockMovement;
+use App\Support\StockLock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
-use App\Support\StockLock;
 
 class RevertSaleController extends Controller
 {
@@ -19,7 +19,12 @@ class RevertSaleController extends Controller
         $user = $request->user();
 
         DB::transaction(function () use ($sale, $user, $request) {
-            StockLock::shared($sale->items()->pluck('product_id'));
+            // Stationery: the materials the sale's service lines took.
+            $materialsUsed = StockMovement::where('reference_type', 'sale_service')
+                ->whereIn('reference_id', $sale->serviceLines()->select('id'))
+                ->where('movement_type', 'service_use')
+                ->get();
+            StockLock::shared([...$sale->items()->pluck('product_id')->all(), ...$materialsUsed->pluck('product_id')->all()]);
             $sale->update([
                 'is_reverted' => true,
                 'reverted_by' => $user->id,
@@ -41,6 +46,18 @@ class RevertSaleController extends Controller
                     'reference_id' => $sale->id,
                     'batch_id' => $saleItem->batch_id,
                     'unit_cost' => $saleItem->unit_cost,
+                    'performed_by' => $user->id,
+                ]);
+            }
+            foreach ($materialsUsed as $used) {
+                StockMovement::create([
+                    'product_id' => $used->product_id,
+                    'location_id' => $used->location_id,
+                    'movement_type' => 'service_use_revert',
+                    'quantity' => bcmul((string) $used->quantity, '-1', 3),
+                    'reference_type' => 'sale_service',
+                    'reference_id' => $used->reference_id,
+                    'unit_cost' => $used->unit_cost,
                     'performed_by' => $user->id,
                 ]);
             }

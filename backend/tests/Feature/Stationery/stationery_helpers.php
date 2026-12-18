@@ -5,7 +5,9 @@ use App\Models\Location;
 use App\Models\Plan;
 use App\Models\User;
 use App\Support\BusinessContext;
+use App\Support\Permissions;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Sanctum\Sanctum;
 
 /* Shared helpers of the stationery tests. */
 
@@ -13,8 +15,8 @@ use Illuminate\Support\Facades\Auth;
 function stHeaders(User $user): array
 {
     Auth::forgetGuards();
-    \App\Support\Permissions::forget();
-    \Laravel\Sanctum\Sanctum::actingAs($user);
+    Permissions::forget();
+    Sanctum::actingAs($user);
 
     return [];
 }

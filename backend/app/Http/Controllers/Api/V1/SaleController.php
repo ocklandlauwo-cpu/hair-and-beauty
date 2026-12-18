@@ -4,10 +4,14 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreSaleRequest;
+use App\Models\Business;
 use App\Models\Location;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Models\SaleService;
+use App\Models\Service;
+use App\Models\ServiceMaterial;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Rules\Quantity;
@@ -104,7 +108,7 @@ class SaleController extends Controller
     {
         $this->authorize('viewAny', Sale::class);
 
-        $sale->load('items.product');
+        $sale->load(['items.product', 'serviceLines.service']);
 
         return response()->json(['data' => array_merge(
             $sale->only(self::FIELDS),
@@ -118,6 +122,16 @@ class SaleController extends Controller
                 'quantity' => $item->quantity,
                 'unit_price' => $item->unit_price,
                 'price_tier' => $item->price_tier,
+            ])],
+            // Stationery service lines (no cost: sellers see sales, not costs).
+            ['services' => $sale->serviceLines->map(fn (SaleService $line) => [
+                'id' => $line->id,
+                'service_id' => $line->service_id,
+                'service_name' => $line->service?->name ?? '—',
+                'charge_unit' => $line->service?->charge_unit,
+                'quantity' => $line->quantity,
+                'duplex' => $line->duplex,
+                'unit_price' => $line->unit_price,
             ])],
         )]);
     }
@@ -137,7 +151,7 @@ class SaleController extends Controller
             return null;
         }
 
-        foreach ($validated['items'] as $item) {
+        foreach ($validated['items'] ?? [] as $item) {
             if (! isset($item['unit_price'])) {
                 continue;
             }
@@ -169,7 +183,12 @@ class SaleController extends Controller
             return Permissions::deniedResponse($missing);
         }
         $sale = DB::transaction(function () use ($validated, $user, $wholesale) {
-            StockLock::shared(array_column($validated['items'], 'product_id'));
+            // Products sold, and the materials the services sold will use.
+            $serviceIds = array_column($validated['services'] ?? [], 'service_id');
+            StockLock::shared([
+                ...array_column($validated['items'] ?? [], 'product_id'),
+                ...($serviceIds === [] ? [] : ServiceMaterial::whereIn('service_id', $serviceIds)->pluck('product_id')->all()),
+            ]);
 
             // Admin can target any location; sellers are bound to their own location.
             $locationId = ($user->role === 'admin' && ! empty($validated['location_id']))
@@ -181,7 +200,7 @@ class SaleController extends Controller
             // Stationery costs a sale at the weighted average; retail keeps the latest purchase cost.
             $stationery = Permissions::businessType((int) $user->business_id) === 'stationery';
 
-            foreach ($validated['items'] as $item) {
+            foreach ($validated['items'] ?? [] as $item) {
                 $product = Product::findOrFail($item['product_id']);
                 $quantity = Quantity::normalize($item['quantity']);
                 $unitCost = $stationery ? $product->stationeryCost() : $product->latest_cost;
@@ -217,6 +236,18 @@ class SaleController extends Controller
                 ];
             }
 
+            $serviceLines = [];
+            if ($serviceIds !== []) {
+                if (! $stationery) {
+                    throw ValidationException::withMessages(['services' => 'Services are sold by stationery businesses only.']);
+                }
+                $off = Service::activitiesOff(Business::findOrFail($user->business_id));
+                foreach ($validated['services'] as $i => $line) {
+                    $serviceLines[] = $this->priceServiceLine($line, $i, $off);
+                    $totalAmount = bcadd($totalAmount, end($serviceLines)['line_total'], 2);
+                }
+            }
+
             $discount = $validated['discount_amount'] ?? 0;
 
             $sale = Sale::create([
@@ -245,12 +276,68 @@ class SaleController extends Controller
                 ]);
             }
 
+            // Service lines: the recipe's materials leave the shop's stock once, linked to the line.
+            foreach ($serviceLines as $line) {
+                $saleService = $sale->serviceLines()->create($line['row']);
+                foreach ($line['materials'] as $m) {
+                    StockMovement::create([
+                        'product_id' => $m['product_id'],
+                        'location_id' => $locationId,
+                        'movement_type' => 'service_use',
+                        'quantity' => bcmul($m['quantity'], '-1', 3),
+                        'reference_type' => 'sale_service',
+                        'reference_id' => $saleService->id,
+                        'unit_cost' => $m['unit_cost'],
+                        'performed_by' => $user->id,
+                    ]);
+                }
+            }
+
             return $sale;
         });
 
         return response()->json(['data' => $sale->only(self::FIELDS) + [
             'payment_method_name' => $this->methodNames()[$sale->payment_method] ?? $sale->payment_method,
         ]], 201);
+    }
+
+    /**
+     * A service line priced at the service's fixed price, with the materials its recipe uses and
+     * their cost at the weighted average.
+     *
+     * @param  list<string>  $off  activities switched off
+     * @return array{row: array<string, mixed>, line_total: string, materials: list<array{product_id: int, quantity: string, unit_cost: string}>}
+     */
+    private function priceServiceLine(array $line, int $i, array $off): array
+    {
+        $service = Service::with('materials.product')->findOrFail($line['service_id']);
+        if (! $service->is_active || in_array($service->activity, $off, true)) {
+            throw ValidationException::withMessages(["services.{$i}.service_id" => "{$service->name} is not on sale."]);
+        }
+        $units = (string) (int) $line['quantity'];
+        // Duplex only matters when the recipe has per-sheet paper.
+        $duplex = (bool) ($line['duplex'] ?? false) && $service->materials->contains(fn ($m) => $m->per_sheet);
+
+        $materials = [];
+        $materialCost = '0';
+        foreach ($service->materials as $m) {
+            $quantity = $m->usedFor($units, $duplex);
+            $unitCost = $m->product->stationeryCost();
+            $materialCost = bcadd($materialCost, bcmul($quantity, $unitCost, 4), 4);
+            $materials[] = ['product_id' => $m->product_id, 'quantity' => $quantity, 'unit_cost' => $unitCost];
+        }
+
+        return [
+            'row' => [
+                'service_id' => $service->id,
+                'quantity' => $units,
+                'duplex' => $duplex,
+                'unit_price' => $service->price,
+                'material_cost' => bcadd($materialCost, '0.005', 2),
+            ],
+            'line_total' => Money::lineTotal((string) $service->price, $units),
+            'materials' => $materials,
+        ];
     }
 
     /** @return array<string, string> code => the method's CURRENT name (a renamed method shows its new name on old sales) */
