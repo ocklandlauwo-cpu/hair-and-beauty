@@ -24,7 +24,7 @@ class DashboardController extends Controller
 
         if ($user->role === 'admin') {
             [$locationId, $shops] = $this->adminShop($request, $user);
-            $data = $this->adminData($locationId) + ['location_id' => $locationId, 'shops' => $shops];
+            $data = $this->adminData($locationId, $user) + ['location_id' => $locationId, 'shops' => $shops];
         } elseif ($user->role === 'store_keeper') {
             $data = $this->storeKeeperData();
         } else {
@@ -75,7 +75,7 @@ class DashboardController extends Controller
     }
 
     /** $locationId null = every shop (the consolidated view); otherwise that shop only. */
-    private function adminData(?int $locationId = null): array
+    private function adminData(?int $locationId = null, ?User $user = null): array
     {
         $year = now()->year;
         $month = now()->month;
@@ -314,14 +314,14 @@ class DashboardController extends Controller
                 'low_stock_alerts' => (int) $lowStockAlerts,
             ],
             'users' => ['active' => $this->activeUsersInBusiness()],
-        ] + (Permissions::businessType(BusinessContext::id()) === 'stationery' ? ['stationery' => $this->stationeryData($locationId)] : []);
+        ] + (Permissions::businessType(BusinessContext::id()) === 'stationery' ? ['stationery' => $this->stationeryData($locationId, $user?->hasPermission('equipment.manage') ?? false)] : []);
     }
 
     /**
      * Stationery: sales split into products and services (line totals, before sale discounts),
      * and this month's services by activity.
      */
-    private function stationeryData(?int $locationId): array
+    private function stationeryData(?int $locationId, bool $seesEquipment): array
     {
         $year = now()->year;
         $month = now()->month;
@@ -351,7 +351,8 @@ class DashboardController extends Controller
             ])->values();
 
         // Equipment (P2-1): book value of assets in use, and maintenance due within 7 days or past.
-        $assets = Asset::query()
+        // Only for equipment.manage (a custom admin-based role may not have it).
+        $assets = ! $seesEquipment ? collect() : Asset::query()
             ->where('status', '!=', 'retired')
             ->when($locationId, fn ($q) => $q->where('location_id', $locationId))
             ->addSelect(['assets.*', 'next_due_on' => AssetController::latestNextDue()])
@@ -361,11 +362,10 @@ class DashboardController extends Controller
             ->map(fn ($a) => ['asset_id' => $a->id, 'code' => $a->code, 'name' => $a->name, 'next_due_on' => $a->next_due_on, 'overdue' => $a->next_due_on < today()->toDateString()])
             ->values();
 
-        return [
-            'equipment' => [
-                'asset_value' => $fmt((float) $assets->sum(fn ($a) => (float) $a->bookValue())),
-                'maintenance_due' => $due,
-            ],
+        return ($seesEquipment ? ['equipment' => [
+            'asset_value' => $fmt((float) $assets->sum(fn ($a) => (float) $a->bookValue())),
+            'maintenance_due' => $due,
+        ]] : []) + [
             'today' => ['products' => $fmt($products($today)), 'services' => $fmt($services($today))],
             'this_month' => ['products' => $fmt($products($thisMonth)), 'services' => $fmt($services($thisMonth))],
             'services_by_activity_month' => $byActivity,

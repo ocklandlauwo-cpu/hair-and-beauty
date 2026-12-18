@@ -84,6 +84,10 @@ class AssetController extends Controller
             'next_due_on' => ['nullable', 'date', 'after:maintenance_date'],
         ]);
         $user = $request->user();
+        // A cost also records an expense, so it needs the expense permission too.
+        if ((float) ($data['cost'] ?? 0) > 0 && ! $user->hasPermission('expenses.record')) {
+            return Permissions::deniedResponse('expenses.record');
+        }
 
         $entry = DB::transaction(function () use ($asset, $data, $user) {
             $cost = (float) ($data['cost'] ?? 0);

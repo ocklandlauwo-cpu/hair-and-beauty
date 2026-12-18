@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Role;
 use App\Models\User;
 use App\Support\BusinessContext;
 use Illuminate\Support\Facades\DB;
@@ -112,4 +113,27 @@ it('keeps the equipment register to equipment.manage and to stationery', functio
 
     $retailAdmin = User::factory()->admin()->create(['business_id' => 1]);
     $this->getJson('/api/v1/assets', stHeaders($retailAdmin))->assertForbidden();
+});
+
+it('needs equipment.manage for the dashboard figures, and expenses.record for a maintenance cost', function () {
+    [$b, $admin, $shop] = svBusiness();
+    stHeaders($admin);
+    $id = eqAsset($shop);
+    $role = fn (array $permissions) => BusinessContext::run($b, fn () => Role::create([
+        'name' => 'Custom '.uniqid(), 'base_role' => 'admin', 'permissions' => $permissions, 'is_builtin' => false,
+    ]));
+
+    // An admin-based role without equipment.manage: no equipment block on the dashboard.
+    $manager = User::factory()->admin()->create(['business_id' => $b->id, 'role_id' => $role(['dashboard.business', 'expenses.record'])->id]);
+    $data = $this->getJson("/api/v1/dashboard?location_id={$shop}", stHeaders($manager))->assertOk()->json('data.stationery');
+    expect($data)->not->toHaveKey('equipment')->toHaveKey('today');
+
+    // equipment.manage without expenses.record: maintenance without a cost only.
+    $tech = User::factory()->admin()->create(['business_id' => $b->id, 'role_id' => $role(['equipment.manage'])->id]);
+    stHeaders($tech);
+    $this->postJson("/api/v1/assets/{$id}/maintenance", ['maintenance_date' => today()->toDateString(), 'kind' => 'repair', 'description' => 'Fixed', 'cost' => 5000])
+        ->assertForbidden()->assertJsonPath('permission', 'expenses.record');
+    $this->postJson("/api/v1/assets/{$id}/maintenance", ['maintenance_date' => today()->toDateString(), 'kind' => 'repair', 'description' => 'Checked'])
+        ->assertCreated();
+    expect(BusinessContext::run($b, fn () => DB::table('expenses')->count()))->toBe(0);
 });
