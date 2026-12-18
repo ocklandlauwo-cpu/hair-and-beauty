@@ -39,12 +39,15 @@ Redeploying the previous version is safe: it ignores the new columns, and the tr
 
 ## Test results (local, dev DB)
 
-- **Backend:** `StationeryPacksTest` passed 5 of 5, and the stationery tests together passed 12 of 12. They cover:
+- **Backend:** `StationeryPacksTest` passed 6 of 6, and the stationery tests together passed 13 of 13. They cover:
   - the pack fields and the exact-price rule;
   - stationery fields refused for retail;
   - buying in packs, with the weighted average going from 25 to 27;
   - selling a mix of packs and singles;
-  - a pack sale refused for a product without a pack.
+  - a pack sale refused for a product without a pack;
+  - a pack changed or removed only as a whole (name, size and price together).
+
+  All pack fields count as price fields, so changing them needs `products.set_prices`.
 
   Full suite: 1312 passed, and the failures were only the 9 known dev-database ones.
 - **Frontend:** `StationeryPacks.test.tsx` passed 6 of 6 (product form, purchase by pack, sale by pack). `npx vitest run` passed 104 files and 495 tests, and `npm run build` is clean.

@@ -1,12 +1,16 @@
 <?php
 
+use App\Models\BankDeposit;
 use App\Models\Business;
 use App\Models\Plan;
+use App\Models\Product;
+use App\Models\Purchase;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\BusinessContext;
 use App\Support\Permissions;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Laravel\Sanctum\Sanctum;
 
 /*
@@ -148,7 +152,8 @@ it('refuses price fields on a product update without products.set_prices', funct
     $product = permChkProduct();
     Sanctum::actingAs(permChkCatalogueEditor());
 
-    foreach (['retail_price' => 999, 'wholesale_price' => 1, 'wholesale_threshold' => 3] as $field => $value) {
+    // The pack fields too: the pack size alone changes the price per unit.
+    foreach (['retail_price' => 999, 'wholesale_price' => 1, 'wholesale_threshold' => 3, 'pack_size' => 5000, 'pack_name' => null, 'pack_price' => 1] as $field => $value) {
         $this->patchJson("/api/v1/products/{$product}", [$field => $value])
             ->assertForbidden()
             ->assertJsonPath('code', 'permission_denied')
@@ -202,29 +207,29 @@ function permChkBuiltins(): array
 
 it('keeps BankPolicy delete for the admin only', function () {
     $users = permChkBuiltins();
-    $deposit = new \App\Models\BankDeposit;
+    $deposit = new BankDeposit;
 
-    expect(\Illuminate\Support\Facades\Gate::forUser($users['admin'])->allows('delete', $deposit))->toBeTrue()
-        ->and(\Illuminate\Support\Facades\Gate::forUser($users['store_keeper'])->allows('delete', $deposit))->toBeFalse()
-        ->and(\Illuminate\Support\Facades\Gate::forUser($users['seller'])->allows('delete', $deposit))->toBeFalse();
+    expect(Gate::forUser($users['admin'])->allows('delete', $deposit))->toBeTrue()
+        ->and(Gate::forUser($users['store_keeper'])->allows('delete', $deposit))->toBeFalse()
+        ->and(Gate::forUser($users['seller'])->allows('delete', $deposit))->toBeFalse();
 });
 
 it('keeps PurchasePolicy view for the admin and store keeper, not the seller', function () {
     $users = permChkBuiltins();
-    $purchase = new \App\Models\Purchase;
+    $purchase = new Purchase;
 
-    expect(\Illuminate\Support\Facades\Gate::forUser($users['admin'])->allows('view', $purchase))->toBeTrue()
-        ->and(\Illuminate\Support\Facades\Gate::forUser($users['store_keeper'])->allows('view', $purchase))->toBeTrue()
-        ->and(\Illuminate\Support\Facades\Gate::forUser($users['seller'])->allows('view', $purchase))->toBeFalse();
+    expect(Gate::forUser($users['admin'])->allows('view', $purchase))->toBeTrue()
+        ->and(Gate::forUser($users['store_keeper'])->allows('view', $purchase))->toBeTrue()
+        ->and(Gate::forUser($users['seller'])->allows('view', $purchase))->toBeFalse();
 });
 
 it('keeps ProductPolicy delete for the admin only, and lets the admin reach DELETE products', function () {
     $users = permChkBuiltins();
-    $product = new \App\Models\Product;
+    $product = new Product;
 
-    expect(\Illuminate\Support\Facades\Gate::forUser($users['admin'])->allows('delete', $product))->toBeTrue()
-        ->and(\Illuminate\Support\Facades\Gate::forUser($users['store_keeper'])->allows('delete', $product))->toBeFalse()
-        ->and(\Illuminate\Support\Facades\Gate::forUser($users['seller'])->allows('delete', $product))->toBeFalse();
+    expect(Gate::forUser($users['admin'])->allows('delete', $product))->toBeTrue()
+        ->and(Gate::forUser($users['store_keeper'])->allows('delete', $product))->toBeFalse()
+        ->and(Gate::forUser($users['seller'])->allows('delete', $product))->toBeFalse();
 
     $id = permChkProduct();
     Sanctum::actingAs($users['admin']);

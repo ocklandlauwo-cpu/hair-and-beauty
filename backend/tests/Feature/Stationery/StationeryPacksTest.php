@@ -1,10 +1,8 @@
 <?php
 
 use App\Models\Business;
-use App\Models\Plan;
 use App\Models\User;
 use App\Support\BusinessContext;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /* Stationery stage 2: packs and weighted-average cost (spec 2026-12-18-stationery-business-design.md). */
@@ -60,6 +58,20 @@ it('keeps a pack on a product, with a pack price that divides exactly into a uni
     // A pack needs all three fields.
     $this->postJson('/api/v1/products', ['category_id' => spCategory($h), 'name' => 'Half', 'wholesale_price' => 1, 'retail_price' => 1,
         'pack_name' => 'box'], $h)->assertUnprocessable()->assertJsonValidationErrors(['pack_size', 'pack_price']);
+});
+
+it('changes or removes a pack only as a whole', function () {
+    [, $h] = spBusiness();
+    $id = spProduct($h);
+    // One field alone would skip the exact-price check (7 into 12,000 is not exact) or break the pack.
+    $this->patchJson("/api/v1/products/{$id}", ['pack_size' => 7], $h)
+        ->assertUnprocessable()->assertJsonValidationErrors('pack_name');
+    $this->patchJson("/api/v1/products/{$id}", ['pack_name' => null], $h)
+        ->assertUnprocessable()->assertJsonValidationErrors('pack_name');
+    $this->patchJson("/api/v1/products/{$id}", ['pack_name' => 'box', 'pack_size' => 400, 'pack_price' => 12000], $h)
+        ->assertOk()->assertJsonPath('data.pack_size', 400);
+    $this->patchJson("/api/v1/products/{$id}", ['pack_name' => null, 'pack_size' => null, 'pack_price' => null], $h)
+        ->assertOk()->assertJsonPath('data.pack_size', null);
 });
 
 it('refuses stationery product fields on a retail business', function () {

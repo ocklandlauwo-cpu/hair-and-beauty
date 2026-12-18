@@ -31,6 +31,13 @@ trait ValidatesStationeryProduct
 
     protected function validateStationeryProduct(Validator $validator): void
     {
+        // A pack is set, changed or removed as a whole, so its price is always checked against its size.
+        $packSent = array_filter(['pack_name', 'pack_size', 'pack_price'], fn (string $f) => $this->has($f));
+        if ($packSent !== [] && count($packSent) < 3) {
+            $validator->errors()->add('pack_name', 'Send the pack name, size and price together.');
+
+            return;
+        }
         $sent = array_filter(self::STATIONERY_FIELDS, fn (string $f) => $this->filled($f));
         if ($sent === []) {
             return;
