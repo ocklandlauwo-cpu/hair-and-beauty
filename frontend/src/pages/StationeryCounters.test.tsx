@@ -12,12 +12,12 @@ import Sidebar from '@/components/layout/Sidebar'
 
 vi.mock('@/api/machineReadings', async (orig) => ({
   ...(await orig<typeof import('@/api/machineReadings')>()),
-  machineReadingsApi: { sheet: vi.fn(), save: vi.fn(), review: vi.fn(), setTolerance: vi.fn(), report: vi.fn() },
+  machineReadingsApi: { sheet: vi.fn(), save: vi.fn(), review: vi.fn(), setTolerance: vi.fn(), report: vi.fn(), edits: vi.fn() },
 }))
 
 const reviewNeeded: MachineReading = {
   id: 5, asset_id: 1, reading_date: '2026-12-18', counter: 'bw', opening: 25000, closing: 25650, internal_use: 20,
-  meter_reset: false, note: null, recorded_by_name: 'Asha', reviewed_by_name: null, reviewed_at: null, review_note: null,
+  meter_reset: false, note: null, recorded_by_name: 'Asha', reviewed_by_name: null, reviewed_at: null, review_note: null, edits: 0,
   figures: { actual: 650, paid: 600, wastage: 0, internal_use: 20, accounted: 620, unaccounted: 30, page_price: '200.00', value: '6000.00', status: 'needs_review' },
 }
 
@@ -51,12 +51,16 @@ describe('Machine counters page', () => {
     const machine = await screen.findByRole('region', { name: 'PC-01 Canon' })
     expect(within(machine).getByLabelText('Opening')).toHaveValue(25000)
     expect(screen.queryByRole('tab', { name: 'Report' })).toBeNull()
+    expect(screen.getByLabelText('Day')).toBeDisabled()
     await user.type(within(machine).getByLabelText('Closing'), '25650')
     await user.clear(within(machine).getByLabelText('Internal use (pages)'))
     await user.type(within(machine).getByLabelText('Internal use (pages)'), '20')
     await user.click(within(machine).getByRole('button', { name: 'Save reading' }))
+    expect(await within(machine).findByRole('alert')).toHaveTextContent('internal-use pages')
+    await user.type(within(machine).getByLabelText(/^Note/), 'Office forms')
+    await user.click(within(machine).getByRole('button', { name: 'Save reading' }))
     await waitFor(() => expect(machineReadingsApi.save).toHaveBeenCalledWith({
-      asset_id: 1, reading_date: '2026-12-18', counter: 'bw', opening: 25000, closing: 25650, internal_use: 20, meter_reset: false, note: null,
+      asset_id: 1, reading_date: '2026-12-18', counter: 'bw', opening: 25000, closing: 25650, internal_use: 20, meter_reset: false, note: 'Office forms',
     }))
   })
 
@@ -88,6 +92,21 @@ describe('Machine counters page', () => {
     await user.click(button)
     await waitFor(() => expect(machineReadingsApi.review).toHaveBeenCalledWith(5, 'Test prints after repair'))
     expect(screen.getByRole('tab', { name: 'Report' })).toBeInTheDocument()
+  })
+})
+
+describe('Corrections', () => {
+  it('shows the owner how a reading was changed', async () => {
+    vi.mocked(machineReadingsApi.sheet).mockResolvedValue({ data: { data: sheet({ ...reviewNeeded, edits: 1 }) } } as never)
+    vi.mocked(machineReadingsApi.edits).mockResolvedValue({ data: { data: [
+      { changed_by_name: 'Asha', changed_at: '2026-12-18T17:05:00+03:00', before: { closing: 25700, internal_use: 0 }, after: { closing: 25650, internal_use: 20 } },
+    ] } } as never)
+    signIn('admin', makeEntitlements({ modules: [] }), { business_type: 'stationery' })
+    wrap(<CountersPage />)
+    const user = userEvent.setup()
+    const machine = await screen.findByRole('region', { name: 'PC-01 Canon' })
+    await user.click(within(machine).getByRole('button', { name: 'Edited 1×' }))
+    expect(await within(machine).findByRole('list', { name: 'Corrections' })).toHaveTextContent('Asha: closing 25700 → 25650; internal use 0 → 20')
   })
 })
 

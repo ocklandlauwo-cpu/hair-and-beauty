@@ -33,7 +33,7 @@ class MachineReadingController extends Controller
         $tolerance = CounterReconciliation::tolerance($this->business());
 
         $machines = $this->machines($user, $data['location_id'] ?? null);
-        $readings = MachineReading::with('recorder:id,name')->whereIn('asset_id', $machines->pluck('id'))
+        $readings = MachineReading::with('recorder:id,name')->withCount('edits')->whereIn('asset_id', $machines->pluck('id'))
             ->whereDate('reading_date', $date)->get()->keyBy(fn ($r) => "{$r->asset_id}|{$r->counter}");
 
         return response()->json(['data' => [
@@ -68,6 +68,10 @@ class MachineReadingController extends Controller
             'note' => ['nullable', 'string', 'max:255'],
         ], ['closing.gte' => 'The closing reading cannot be below the opening.']);
 
+        // The people whose pages are checked record today only; past days are corrected by a reviewer.
+        if (! $user->hasPermission('counters.review') && $data['reading_date'] !== today()->toDateString()) {
+            abort(response()->json(['message' => "Only today's readings can be recorded. Ask the owner to correct a past day."], 403));
+        }
         $asset = Asset::with('location:id,name')->findOrFail($data['asset_id']);
         if ($user->role !== 'admin' && (int) $asset->location_id !== (int) $user->location_id) {
             abort(response()->json(['message' => 'You can record readings only for the machines of your shop.'], 403));
@@ -79,6 +83,9 @@ class MachineReadingController extends Controller
         $last = CounterReconciliation::lastClosing($asset, $data['counter'], $data['reading_date']);
         if ($last !== null && (int) $data['opening'] !== $last && $note === null) {
             throw ValidationException::withMessages(['note' => "The opening differs from the last closing ({$last}). Add a note saying why."]);
+        }
+        if ((int) ($data['internal_use'] ?? 0) > 0 && $note === null) {
+            throw ValidationException::withMessages(['note' => 'Say what the internal-use pages were for.']);
         }
         if (($data['meter_reset'] ?? false) && $note === null) {
             throw ValidationException::withMessages(['note' => 'Say why the meter was reset or replaced.']);
@@ -97,7 +104,13 @@ class MachineReadingController extends Controller
             if ($reading === null) {
                 return MachineReading::create($values + ['asset_id' => $asset->id, 'reading_date' => $data['reading_date'], 'counter' => $data['counter']]);
             }
-            $reading->update($values);
+            // Every correction is kept: who changed what, from what, to what.
+            $before = $reading->only(array_keys($values));
+            $reading->fill($values);
+            if ($reading->isDirty()) {
+                $reading->edits()->create(['changed_by' => $user->id, 'before' => $before, 'after' => $reading->only(array_keys($values))]);
+                $reading->save();
+            }
 
             return $reading;
         });
@@ -132,6 +145,19 @@ class MachineReadingController extends Controller
         return response()->json(['data' => $this->present($result[0]->fresh()->load(['recorder:id,name', 'reviewer:id,name']), $result[1], 0)]);
     }
 
+    /** A reading's corrections, newest first (reviewers). */
+    public function edits(Request $request, MachineReading $reading): JsonResponse
+    {
+        $this->requireAny($request->user(), 'counters.review');
+
+        return response()->json(['data' => $reading->edits()->with('changer:id,name')->orderByDesc('id')->get()->map(fn ($e) => [
+            'changed_by_name' => $e->changer?->name,
+            'changed_at' => $e->created_at?->toIso8601String(),
+            'before' => $e->before,
+            'after' => $e->after,
+        ])->values()]);
+    }
+
     public function updateTolerance(Request $request): JsonResponse
     {
         $this->requireAny($request->user(), 'counters.review');
@@ -156,7 +182,7 @@ class MachineReadingController extends Controller
         $to = $data['to'] ?? today()->toDateString();
         $tolerance = CounterReconciliation::tolerance($this->business());
 
-        $readings = MachineReading::with(['asset.location:id,name', 'recorder:id,name', 'reviewer:id,name'])
+        $readings = MachineReading::with(['asset.location:id,name', 'recorder:id,name', 'reviewer:id,name'])->withCount('edits')
             ->whereBetween('reading_date', [$from, $to])
             ->when($data['asset_id'] ?? null, fn ($q, $id) => $q->where('asset_id', $id))
             ->orderBy('reading_date')->orderBy('asset_id')->orderBy('counter')
@@ -210,6 +236,7 @@ class MachineReadingController extends Controller
             'reviewed_by_name' => $r->reviewer?->name,
             'reviewed_at' => $r->reviewed_at?->toIso8601String(),
             'review_note' => $r->review_note,
+            'edits' => (int) ($r->edits_count ?? $r->edits()->count()),
             'figures' => CounterReconciliation::figures($r, $asset, $tolerance),
         ];
     }

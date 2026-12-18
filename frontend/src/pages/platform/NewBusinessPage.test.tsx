@@ -143,7 +143,7 @@ describe('NewBusinessPage', () => {
       payment_reference: 'MP123',
       paid_at: '2026-11-28',
     })
-  })
+  }, 15_000) // a long form typed through userEvent: slow under a full parallel run
 
   it('defaults to Retail and lists only retail plans', async () => {
     setup()

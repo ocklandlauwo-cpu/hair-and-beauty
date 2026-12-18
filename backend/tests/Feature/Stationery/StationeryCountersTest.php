@@ -44,7 +44,8 @@ it('reconciles the counter with paid pages and internal use, and values the gap'
     // Opening in the morning: open, no gap yet.
     ctRead($copier, $yesterday, ['opening' => 25000])->assertCreated()->assertJsonPath('data.figures.status', 'open');
     // Closing in the evening, with 20 internal pages: 650 − (600 + 20) = 30 unaccounted × 200.
-    ctRead($copier, $yesterday, ['opening' => 25000, 'closing' => 25650, 'internal_use' => 20])->assertCreated()
+    ctRead($copier, $yesterday, ['opening' => 25000, 'closing' => 25650, 'internal_use' => 20])->assertUnprocessable()->assertJsonValidationErrors('note');
+    ctRead($copier, $yesterday, ['opening' => 25000, 'closing' => 25650, 'internal_use' => 20, 'note' => 'Office forms'])->assertCreated()
         ->assertJsonPath('data.figures.actual', 650)->assertJsonPath('data.figures.paid', 600)
         ->assertJsonPath('data.figures.accounted', 620)->assertJsonPath('data.figures.unaccounted', 30)
         ->assertJsonPath('data.figures.page_price', '200.00')->assertJsonPath('data.figures.value', '6000.00')
@@ -150,4 +151,32 @@ it('gives a stationery business\'s built-in Seller counters.record, and a retail
 
     expect(Permissions::for($stationerySeller))->toContain('counters.record')->not->toContain('counters.review')
         ->and(Permissions::for($retailSeller))->not->toContain('counters.record');
+});
+
+it('lets a seller record today only, keeps every correction, and flags large internal use', function () {
+    [$b, $admin, $shop, $copier, $service] = ctSetup();
+    $seller = User::factory()->seller()->create(['business_id' => $b->id, 'location_id' => $shop]);
+    $today = today()->toDateString();
+    stHeaders($seller);
+
+    ctRead($copier, today()->subDay()->toDateString(), ['opening' => 100])->assertForbidden();
+    $id = ctRead($copier, $today, ['opening' => 100])->assertCreated()->assertJsonPath('data.edits', 0)->json('data.id');
+    ctRead($copier, $today, ['opening' => 100, 'closing' => 300])->assertCreated()->assertJsonPath('data.edits', 1);
+    // Lowering the closing later is allowed but stays on record.
+    ctRead($copier, $today, ['opening' => 100, 'closing' => 250])->assertCreated()->assertJsonPath('data.edits', 2);
+    $this->getJson("/api/v1/machine-readings/{$id}/edits")->assertForbidden();
+
+    stHeaders($admin);
+    $edits = $this->getJson("/api/v1/machine-readings/{$id}/edits")->assertOk()->json('data');
+    expect($edits)->toHaveCount(2)
+        ->and($edits[0]['before']['closing'])->toBe(300)->and($edits[0]['after']['closing'])->toBe(250)
+        ->and($edits[1]['before']['closing'])->toBeNull();
+    expect(BusinessContext::run($b, fn () => DB::table('machine_reading_edits')->count()))->toBe(2);
+
+    // 150 printed, 1 paid: claiming 149 internal pages balances the totals, but the owner still reviews it.
+    svSale($shop, ['services' => [['service_id' => $service, 'quantity' => 1]]])->assertCreated();
+    ctRead($copier, $today, ['opening' => 100, 'closing' => 250, 'internal_use' => 149, 'note' => 'Internal'])->assertCreated()
+        ->assertJsonPath('data.figures.unaccounted', 0)->assertJsonPath('data.figures.status', 'needs_review');
+    ctRead($copier, $today, ['opening' => 100, 'closing' => 250, 'internal_use' => 5, 'note' => 'Internal'])->assertCreated()
+        ->assertJsonPath('data.figures.unaccounted', 144)->assertJsonPath('data.figures.status', 'needs_review');
 });

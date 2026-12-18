@@ -41,6 +41,12 @@ function CounterRow({ date, assetId, counter, label, suggested, reading, canRevi
   const [note, setNote] = useState(reading?.note ?? '')
   const [meterReset, setMeterReset] = useState(reading?.meter_reset ?? false)
   const [reviewNote, setReviewNote] = useState('')
+  const [showEdits, setShowEdits] = useState(false)
+  const { data: edits } = useQuery({
+    queryKey: ['machine-readings', 'edits', reading?.id, reading?.edits],
+    queryFn: () => machineReadingsApi.edits(reading!.id).then(r => r.data.data),
+    enabled: showEdits && !!reading,
+  })
   const [error, setError] = useState<string | null>(null)
   const differs = suggested !== null && opening !== '' && Number(opening) !== suggested
 
@@ -63,6 +69,7 @@ function CounterRow({ date, assetId, counter, label, suggested, reading, canRevi
     e.preventDefault()
     if (opening === '' || !(Number(opening) >= 0)) { setError('Enter the opening reading.'); return }
     if (closing !== '' && Number(closing) < Number(opening)) { setError('The closing reading cannot be below the opening.'); return }
+    if (Number(internal || 0) > 0 && !note.trim()) { setError('Say what the internal-use pages were for.'); return }
     if ((differs || meterReset) && !note.trim()) { setError(meterReset ? 'Say why the meter was reset.' : `The opening differs from the last closing (${suggested}). Add a note.`); return }
     setError(null)
     save.mutate()
@@ -73,7 +80,12 @@ function CounterRow({ date, assetId, counter, label, suggested, reading, canRevi
     <div className="space-y-3 rounded-lg border border-gray-200 p-3">
       <div className="flex items-center justify-between">
         <span className="text-sm font-medium text-gray-800">{label} counter</span>
-        {reading && <Badge variant={statusVariant[reading.figures.status]}>{STATUS_LABELS[reading.figures.status]}</Badge>}
+        <span className="flex items-center gap-2">
+          {reading && reading.edits > 0 && (canReview
+            ? <button type="button" onClick={() => setShowEdits(v => !v)} className="text-xs text-amber-700 underline">Edited {reading.edits}×</button>
+            : <span className="text-xs text-amber-700">Edited {reading.edits}×</span>)}
+          {reading && <Badge variant={statusVariant[reading.figures.status]}>{STATUS_LABELS[reading.figures.status]}</Badge>}
+        </span>
       </div>
       <form onSubmit={submit} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div>
@@ -89,7 +101,7 @@ function CounterRow({ date, assetId, counter, label, suggested, reading, canRevi
           <input id={`in-${id}`} type="number" min={0} disabled={locked} value={internal} onChange={e => setInternal(e.target.value)} className={field} />
         </div>
         <div>
-          <label htmlFor={`no-${id}`} className="text-xs text-gray-500">Note{differs || meterReset ? ' (required)' : ''}</label>
+          <label htmlFor={`no-${id}`} className="text-xs text-gray-500">Note{differs || meterReset || Number(internal || 0) > 0 ? ' (required)' : ''}</label>
           <input id={`no-${id}`} maxLength={255} disabled={locked} value={note} onChange={e => setNote(e.target.value)} className={field} />
         </div>
         {!locked && (
@@ -106,6 +118,17 @@ function CounterRow({ date, assetId, counter, label, suggested, reading, canRevi
       </form>
       {suggested !== null && !reading && <p className="text-xs text-gray-400">Opening filled in from the last closing ({suggested.toLocaleString('en-US')}).</p>}
       {reading && <Figures f={reading.figures} />}
+      {showEdits && (
+        <ul aria-label="Corrections" className="space-y-1 rounded-md bg-amber-50 p-2 text-xs text-gray-700">
+          {(edits ?? []).map((e, i) => (
+            <li key={i}>
+              {e.changed_at?.slice(0, 16).replace('T', ' ')} · {e.changed_by_name}:{' '}
+              {(['opening', 'closing', 'internal_use', 'note'] as const).filter(k => JSON.stringify(e.before[k]) !== JSON.stringify(e.after[k]))
+                .map(k => `${k.replace('_', ' ')} ${String(e.before[k] ?? '—')} → ${String(e.after[k] ?? '—')}`).join('; ') || 'saved again'}
+            </li>
+          ))}
+        </ul>
+      )}
       {reading?.figures.status === 'reviewed' && (
         <p className="text-xs text-gray-500">Reviewed by {reading.reviewed_by_name}: {reading.review_note}</p>
       )}
@@ -146,7 +169,9 @@ function DailySheet() {
       <div className="flex flex-wrap items-end gap-4 rounded-xl border border-warm-200 bg-white p-4">
         <div>
           <label htmlFor="ct-date" className="mb-1 block text-xs font-medium text-gray-500">Day</label>
-          <input id="ct-date" type="date" max={iso(new Date())} value={date} onChange={e => setDate(e.target.value)} className="h-9 rounded-md border border-gray-300 px-3 text-sm" />
+          <input id="ct-date" type="date" max={iso(new Date())} value={date} disabled={sheet !== undefined && !sheet.can_review}
+            onChange={e => setDate(e.target.value)} className="h-9 rounded-md border border-gray-300 px-3 text-sm disabled:bg-gray-50" />
+          {sheet !== undefined && !sheet.can_review && <p className="mt-1 text-xs text-gray-400">Readings are recorded for today. The owner corrects past days.</p>}
         </div>
         {sheet?.can_review && (
           <div className="flex items-end gap-2">

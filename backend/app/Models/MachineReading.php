@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToBusiness;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** One machine counter's reading for one day (P2-2). Locked once reviewed. */
 class MachineReading extends Model
@@ -34,6 +35,11 @@ class MachineReading extends Model
     public function recorder(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    public function edits(): HasMany
+    {
+        return $this->hasMany(MachineReadingEdit::class);
     }
 
     public function reviewer(): BelongsTo

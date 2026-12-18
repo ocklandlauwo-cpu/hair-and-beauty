@@ -31,7 +31,16 @@ export interface MachineReading {
   reviewed_by_name: string | null
   reviewed_at: string | null
   review_note: string | null
+  /** How many times the reading was corrected after it was first saved. */
+  edits: number
   figures: ReadingFigures
+}
+
+export interface ReadingEdit {
+  changed_by_name: string | null
+  changed_at: string | null
+  before: Partial<Record<'opening' | 'closing' | 'internal_use' | 'meter_reset' | 'note' | 'recorded_by', unknown>>
+  after: Partial<Record<'opening' | 'closing' | 'internal_use' | 'meter_reset' | 'note' | 'recorded_by', unknown>>
 }
 
 export interface ReadingSheet {
@@ -72,6 +81,7 @@ export const machineReadingsApi = {
   sheet: (date: string) => api.get<{ data: ReadingSheet }>('/machine-readings', { params: { date } }),
   save: (data: ReadingPayload) => api.post<{ data: MachineReading }>('/machine-readings', data),
   review: (id: number, note: string) => api.post<{ data: MachineReading }>(`/machine-readings/${id}/review`, { note }),
+  edits: (id: number) => api.get<{ data: ReadingEdit[] }>(`/machine-readings/${id}/edits`),
   setTolerance: (tolerance: number) => api.put('/machine-readings/tolerance', { tolerance }),
   report: (params: { from: string; to: string }) => api.get<{ data: CounterReport }>('/reports/counters', { params }),
 }

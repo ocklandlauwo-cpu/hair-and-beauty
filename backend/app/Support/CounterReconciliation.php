@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\DB;
  *   unaccounted = actual − accounted
  *   value       = max(unaccounted, 0) × page price (the lowest price of the active services on it)
  *
- * A gap beyond the business tolerance needs the owner's review. Reviewed readings keep the
+ * A gap beyond the business tolerance needs the owner's review, and so does internal use beyond it
+ * (internal use closes a gap, so the owner sees a large claim even when the totals balance). Reviewed readings keep the
  * figures frozen at review time. A variance is potential revenue, not proof of theft.
  */
 final class CounterReconciliation
@@ -55,7 +56,7 @@ final class CounterReconciliation
             'actual' => $actual, 'paid' => $paid, 'wastage' => $wastage, 'internal_use' => $reading->internal_use,
             'accounted' => $accounted, 'unaccounted' => $unaccounted, 'page_price' => $pagePrice,
             'value' => $pagePrice === null ? null : number_format(max($unaccounted, 0) * (float) $pagePrice, 2, '.', ''),
-            'status' => abs($unaccounted) > $tolerance ? 'needs_review' : 'ok',
+            'status' => abs($unaccounted) > $tolerance || $reading->internal_use > $tolerance ? 'needs_review' : 'ok',
         ];
     }
 

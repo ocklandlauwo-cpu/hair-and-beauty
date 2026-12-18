@@ -314,6 +314,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('/machine-readings', [MachineReadingController::class, 'store'])->name('machine-readings.store');
             Route::put('/machine-readings/tolerance', [MachineReadingController::class, 'updateTolerance'])->name('machine-readings.tolerance');
             Route::post('/machine-readings/{reading}/review', [MachineReadingController::class, 'review'])->whereNumber('reading')->name('machine-readings.review');
+            Route::get('/machine-readings/{reading}/edits', [MachineReadingController::class, 'edits'])->whereNumber('reading')->name('machine-readings.edits');
             Route::get('/reports/counters', [MachineReadingController::class, 'report'])->name('reports.counters');
         });
 
