@@ -107,6 +107,11 @@ export interface StationeryActivityRow {
 }
 
 export interface StationeryDashboard {
+  /** Phase 2 equipment register: book value of assets in use, and maintenance due within 7 days or past. */
+  equipment?: {
+    asset_value: string
+    maintenance_due: Array<{ asset_id: number; code: string; name: string; next_due_on: string; overdue: boolean }>
+  }
   today: { products: string; services: string }
   this_month: { products: string; services: string }
   services_by_activity_month: StationeryActivityRow[]

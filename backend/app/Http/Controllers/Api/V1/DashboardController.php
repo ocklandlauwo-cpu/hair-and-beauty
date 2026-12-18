@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Asset;
 use App\Models\Service;
 use App\Models\User;
 use App\Support\BusinessContext;
@@ -349,7 +350,22 @@ class DashboardController extends Controller
                 'profit' => $fmt((float) $row->profit),
             ])->values();
 
+        // Equipment (P2-1): book value of assets in use, and maintenance due within 7 days or past.
+        $assets = Asset::query()
+            ->where('status', '!=', 'retired')
+            ->when($locationId, fn ($q) => $q->where('location_id', $locationId))
+            ->addSelect(['assets.*', 'next_due_on' => AssetController::latestNextDue()])
+            ->get();
+        $due = $assets->filter(fn ($a) => $a->next_due_on !== null && $a->next_due_on <= today()->addDays(7)->toDateString())
+            ->sortBy('next_due_on')
+            ->map(fn ($a) => ['asset_id' => $a->id, 'code' => $a->code, 'name' => $a->name, 'next_due_on' => $a->next_due_on, 'overdue' => $a->next_due_on < today()->toDateString()])
+            ->values();
+
         return [
+            'equipment' => [
+                'asset_value' => $fmt((float) $assets->sum(fn ($a) => (float) $a->bookValue())),
+                'maintenance_due' => $due,
+            ],
             'today' => ['products' => $fmt($products($today)), 'services' => $fmt($services($today))],
             'this_month' => ['products' => $fmt($products($thisMonth)), 'services' => $fmt($services($thisMonth))],
             'services_by_activity_month' => $byActivity,

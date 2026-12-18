@@ -1,9 +1,11 @@
 <?php
 
 use App\Models\Business;
+use App\Models\Location;
 use App\Models\PaymentMethod;
 use App\Models\Plan;
 use App\Models\Role;
+use App\Models\SubscriptionEntry;
 use App\Models\User;
 use App\Models\VehicleType;
 use App\Support\BusinessContext;
@@ -32,7 +34,7 @@ function btgBusiness(string $type): Business
         'trial_ends_at' => now()->addDays(20)->toDateString(),
     ])->refresh();
     // Paid: these tests are about types and roles, not the trial's smaller limits (TrialLimitsTest).
-    \App\Models\SubscriptionEntry::create([
+    SubscriptionEntry::create([
         'business_id' => $b->id, 'type' => 'subscription', 'plan_id' => $b->plan_id, 'billing_cycle' => 'annual',
         'period_start' => now()->subDay()->toDateString(), 'period_end' => now()->addYear()->toDateString(),
         'amount' => 1, 'payment_method' => 'cash', 'paid_at' => now()->subDay()->toDateString(),
@@ -173,7 +175,7 @@ it('tags every permission key with its business types', function () {
     foreach (Permissions::ALL as $key => $def) {
         $expected = match (true) {
             in_array($key, ['users.manage', 'roles.manage', 'settings.manage'], true) => ['retail', 'vehicle', 'stationery'],
-            $key === 'services.manage' => ['stationery'],
+            in_array($key, ['services.manage', 'equipment.manage'], true) => ['stationery'],
             str_starts_with($key, 'fleet.') || str_starts_with($key, 'rent.') || in_array($key, ['drivers.manage', 'assignments.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'contracts.approve'], true) => ['vehicle'],
             default => ['retail', 'stationery'],
         };
@@ -239,7 +241,7 @@ it('refuses a store keeper or seller user in a vehicle business', function (stri
 it('refuses a shop on a vehicle business user', function () {
     $b = btgBusiness('vehicle');
     btgActAs(btgAdmin($b));
-    $location = BusinessContext::run($b, fn () => \App\Models\Location::create(['name' => 'BTG Store', 'type' => 'store']));
+    $location = BusinessContext::run($b, fn () => Location::create(['name' => 'BTG Store', 'type' => 'store']));
 
     $this->postJson('/api/v1/users', btgUserPayload(['role' => 'admin', 'location_id' => $location->id]))
         ->assertStatus(422)->assertJsonValidationErrors('location_id');
@@ -261,7 +263,7 @@ it('refuses moving a vehicle business user to a shop', function () {
     $b = btgBusiness('vehicle');
     btgActAs(btgAdmin($b));
     $other = btgAdmin($b);
-    $location = BusinessContext::run($b, fn () => \App\Models\Location::create(['name' => 'BTG Store', 'type' => 'store']));
+    $location = BusinessContext::run($b, fn () => Location::create(['name' => 'BTG Store', 'type' => 'store']));
 
     $this->putJson("/api/v1/users/{$other->id}", ['location_id' => $location->id])
         ->assertStatus(422)->assertJsonValidationErrors('location_id');

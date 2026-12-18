@@ -14,7 +14,8 @@ export interface Expense {
   id: number
   location_id: number
   location_name: string | null
-  category: ExpenseCategory
+  /** 'maintenance' is written by the equipment register (stationery), not chosen on the form. */
+  category: ExpenseCategory | 'maintenance'
   amount: string
   expense_date: string
   recorded_by: number

@@ -40,6 +40,7 @@ import SendSmsPage from '@/pages/SendSmsPage'
 import CategoriesPage from '@/pages/CategoriesPage'
 import ServicesPage from '@/pages/ServicesPage'
 import MaterialUsePage from '@/pages/MaterialUsePage'
+import EquipmentPage from '@/pages/EquipmentPage'
 import GraphicalViewPage from '@/pages/GraphicalViewPage'
 import SlowProductsPage from '@/pages/ai-reports/SlowProductsPage'
 import TopClientsPage from '@/pages/ai-reports/TopClientsPage'
@@ -223,6 +224,7 @@ export const appRoutes: RouteObject[] = [
           { element: <BusinessTypeRoute type="stationery" />, children: [
             { element: <PermissionRoute perm="services.manage" />, children: [{ path: 'services', element: <ServicesPage /> }] },
             { element: <PermissionRoute perm="reports.sales" />, children: [{ path: 'reports/material-use', element: <MaterialUsePage /> }] },
+            { element: <PermissionRoute perm="equipment.manage" />, children: [{ path: 'equipment', element: <EquipmentPage /> }] },
           ] },
           { element: <PermissionRoute perm="providers.manage" />, children: [{ path: 'providers', element: <ProvidersPage /> }] },
           { element: <PermissionRoute perm="reports.sales" />, children: [{ path: 'reports/sales', element: <SalesReportPage /> }] },

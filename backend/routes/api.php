@@ -66,6 +66,7 @@ use App\Http\Controllers\Api\V1\RevertSaleController;
 use App\Http\Controllers\Api\V1\SaleController;
 use App\Http\Controllers\Api\V1\SaloonSaleController;
 use App\Http\Controllers\Api\V1\SaloonServiceController;
+use App\Http\Controllers\Api\V1\AssetController;
 use App\Http\Controllers\Api\V1\MaterialUseController;
 use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\SaloonToolController;
@@ -300,6 +301,13 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::put('/services/activities', [ServiceController::class, 'updateActivities'])->name('services.activities.update');
             Route::put('/services/{service}', [ServiceController::class, 'update'])->whereNumber('service')->name('services.update');
             Route::get('/reports/material-use', MaterialUseController::class)->name('reports.material-use');
+            // Phase 2: equipment register (equipment.manage, checked in the controller).
+            Route::get('/assets', [AssetController::class, 'index'])->name('assets.index');
+            Route::post('/assets', [AssetController::class, 'store'])->name('assets.store');
+            Route::get('/assets/{asset}', [AssetController::class, 'show'])->whereNumber('asset')->name('assets.show');
+            Route::put('/assets/{asset}', [AssetController::class, 'update'])->whereNumber('asset')->name('assets.update');
+            Route::post('/assets/{asset}/maintenance', [AssetController::class, 'storeMaintenance'])->whereNumber('asset')->name('assets.maintenance.store');
+            Route::get('/reports/depreciation', [AssetController::class, 'depreciation'])->name('reports.depreciation');
         });
 
         // Vehicle (fleet) only: filled by the fleet routes (Vehicle V1 Tasks 6-9).

@@ -136,6 +136,26 @@ export function StationerySection({ data }: { data: StationeryDashboard }) {
         )}
         <p className="mt-2 text-xs text-gray-400">Profit is the service price less the materials it used, at average cost.</p>
       </div>
+      {data.equipment && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <StatCard label="Equipment Value" value={fmtTzs(data.equipment.asset_value)} sub="book value of equipment in use" />
+          <div className="rounded-2xl border border-warm-200 bg-white p-5 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">Maintenance due</p>
+            {data.equipment.maintenance_due.length === 0 ? (
+              <p className="mt-2 text-sm text-gray-400">Nothing due in the next 7 days.</p>
+            ) : (
+              <ul className="mt-2 space-y-1 text-sm">
+                {data.equipment.maintenance_due.map(m => (
+                  <li key={m.asset_id} className="flex justify-between">
+                    <span className="text-gray-800">{m.code} · {m.name}</span>
+                    <span className={m.overdue ? 'font-medium text-red-600' : 'text-gray-600'}>{m.overdue ? 'overdue ' : ''}{m.next_due_on}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   )
 }
