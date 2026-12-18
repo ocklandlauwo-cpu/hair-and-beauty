@@ -9,45 +9,7 @@ use Illuminate\Support\Facades\Auth;
 
 /* Stationery business type, stage 1 (spec 2026-12-18-stationery-business-design.md). */
 
-function stHeaders(User $user): array
-{
-    Auth::forgetGuards();
-
-    return ['Authorization' => 'Bearer '.$user->createToken('test')->plainTextToken];
-}
-
-function stSuper(): array
-{
-    return stHeaders(User::factory()->superAdmin()->create());
-}
-
-function stPayload(array $over = []): array
-{
-    $u = uniqid();
-
-    return array_replace([
-        'business_type' => 'stationery',
-        'name' => "Stationery {$u}", 'industry' => 'stationery', 'contact_phone' => '0754 000 222', 'owner_name' => 'Owner',
-        'plan_id' => Plan::where('code', 'stat_business')->value('id'), 'start' => 'trial',
-        'admin' => ['name' => 'Admin', 'email' => "st-{$u}@example.com", 'password' => 'secret-pass-1'],
-        'store_name' => 'Main Store', 'shops' => ['Mbagala Shop', 'Kariakoo Shop'],
-    ], $over);
-}
-
-/** @return array{0: Business, 1: User} */
-function stCreate(array $over = []): array
-{
-    $id = test()->postJson('/api/v1/platform/businesses', stPayload($over), stSuper())->assertCreated()->json('data.id');
-    $b = Business::findOrFail($id);
-    $admin = User::withoutGlobalScopes()->where('business_id', $b->id)->firstOrFail();
-
-    return [$b, $admin];
-}
-
-function stLocations(Business $b): array
-{
-    return BusinessContext::run($b, fn () => Location::orderBy('type')->orderBy('name')->get(['name', 'type'])->map(fn ($l) => "{$l->type}:{$l->name}")->all());
-}
+require_once __DIR__.'/stationery_helpers.php';
 
 it('seeds three stationery plans copied from the retail ones', function () {
     foreach (['starter', 'business', 'professional'] as $code) {
@@ -104,6 +66,9 @@ it('opens the retail screens to stationery and keeps vehicle screens closed', fu
     foreach (['/api/v1/products', '/api/v1/categories', '/api/v1/stock', '/api/v1/sales', '/api/v1/purchases', '/api/v1/dashboard'] as $url) {
         $this->getJson($url, $h)->assertOk();
     }
+    // Real data, not just an empty answer: a category written and read back.
+    $cat = $this->postJson('/api/v1/categories', ['name' => 'Pens'], $h)->assertCreated()->json('data.id');
+    expect(collect($this->getJson('/api/v1/categories', $h)->json('data'))->pluck('id'))->toContain($cat);
     $this->getJson('/api/v1/vehicles', $h)->assertForbidden()->assertJsonPath('code', 'business_type_mismatch');
 
     $me = $this->getJson('/api/v1/auth/me', $h)->assertOk();

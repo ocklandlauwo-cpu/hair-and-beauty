@@ -28,14 +28,21 @@ interface LineItem {
   unitPrice: number
   lineTotal: number
   priceOverridden: boolean
+  /** Stationery: sold by the pack (quantity in packs at the pack price) or by the single unit. */
+  sellUnit: 'base' | 'pack'
 }
 
+/** A pack line is counted in whole packs, whatever the product's measure. */
+const lineMeasure = (i: LineItem) => (i.sellUnit === 'pack' ? 'piece' : i.product.measure)
+
 /** Line pricing: wholesale at the threshold only with the wholesale_tier module (the server uses retail otherwise). */
-export function computeItem(product: Product, quantity: number, wholesaleTier = true): LineItem {
-  const isWholesale = wholesaleTier && quantity >= parseQty(product.wholesale_threshold)
-  const unitPrice = Number(isWholesale ? product.wholesale_price : product.retail_price)
+export function computeItem(product: Product, quantity: number, wholesaleTier = true, sellUnit: 'base' | 'pack' = 'base'): LineItem {
+  const byPack = sellUnit === 'pack' && !!product.pack_size
+  // A pack is always at its own price (no wholesale tier), like the server.
+  const isWholesale = !byPack && wholesaleTier && quantity >= parseQty(product.wholesale_threshold)
+  const unitPrice = Number(byPack ? product.pack_price : isWholesale ? product.wholesale_price : product.retail_price)
   const qtyText = String(quantity)
-  return { product, quantity, qtyText, committedText: qtyText, confirmedQty: null, priceTier: isWholesale ? 'wholesale' : 'retail', unitPrice, lineTotal: lineTotal(unitPrice, quantity), priceOverridden: false }
+  return { product, quantity, qtyText, committedText: qtyText, confirmedQty: null, priceTier: isWholesale ? 'wholesale' : 'retail', unitPrice, lineTotal: lineTotal(unitPrice, quantity), priceOverridden: false, sellUnit: byPack ? 'pack' : 'base' }
 }
 
 export default function NewSalePage() {
@@ -135,13 +142,13 @@ export default function NewSalePage() {
     const qty = parseQty(text)
     const priced = i.priceOverridden
       ? { ...i, quantity: qty, lineTotal: lineTotal(i.unitPrice, qty) }
-      : { ...computeItem(i.product, qty, wholesaleTier), confirmedQty: i.confirmedQty, committedText: i.committedText }
+      : { ...computeItem(i.product, qty, wholesaleTier, i.sellUnit), confirmedQty: i.confirmedQty, committedText: i.committedText }
     return { ...priced, qtyText: text }
   }
   /** Typing: updates the line live; the stock prompt waits until the value is committed (blur, portion tap or submit). */
   const updateQty = (idx: number, text: string) => setItems(prev => prev.map((i, j) => j === idx ? withQty(i, text) : i))
   const overStock = (item: LineItem): number | null => {
-    if (item.product.measure === 'piece' || !isValidQty(item.qtyText, item.product.measure)) return null
+    if (lineMeasure(item) === 'piece' || !isValidQty(item.qtyText, item.product.measure)) return null
     const stock = stockAtLocation?.get(item.product.id)
     if (stock === undefined || item.quantity <= stock || item.confirmedQty === item.quantity) return null
     return stock
@@ -152,7 +159,7 @@ export default function NewSalePage() {
     if (!item) return false
     const stock = overStock(item)
     if (stock === null) {
-      if (isValidQty(item.qtyText, item.product.measure)) setItems(prev => prev.map((i, j) => j === idx ? { ...i, committedText: i.qtyText } : i))
+      if (isValidQty(item.qtyText, lineMeasure(item))) setItems(prev => prev.map((i, j) => j === idx ? { ...i, committedText: i.qtyText } : i))
       return true
     }
     setStockPrompt({ idx, qty: item.quantity, stock })
@@ -180,7 +187,9 @@ export default function NewSalePage() {
     const safePrice = isNaN(price) || price < 0 ? i.unitPrice : price
     return { ...i, unitPrice: safePrice, lineTotal: lineTotal(safePrice, i.quantity), priceTier: 'custom', priceOverridden: true }
   }))
-  const hasInvalidQty = items.some(i => !isValidQty(i.qtyText, i.product.measure))
+  /** Switching unit starts the line again at 1, priced for that unit. */
+  const setSellUnit = (idx: number, unit: 'base' | 'pack') => setItems(prev => prev.map((i, j) => j === idx && i.sellUnit !== unit ? computeItem(i.product, 1, wholesaleTier, unit) : i))
+  const hasInvalidQty = items.some(i => !isValidQty(i.qtyText, lineMeasure(i)))
 
   const handleSubmit = (e: React.SyntheticEvent) => {
     e.preventDefault()
@@ -197,7 +206,7 @@ export default function NewSalePage() {
       location_id: isAdmin && locationId ? Number(locationId) : undefined,
       client_id: hasCustomers ? (clientId || undefined) : undefined,
       discount_amount: canDiscount ? (discount || undefined) : undefined,
-      items: items.map(i => ({ product_id: i.product.id, quantity: i.quantity, unit_price: i.priceOverridden ? i.unitPrice : undefined })),
+      items: items.map(i => ({ product_id: i.product.id, quantity: i.quantity, unit_price: i.priceOverridden ? i.unitPrice : undefined, unit: i.sellUnit === 'pack' ? 'pack' as const : undefined })),
     })
   }
 
@@ -273,9 +282,22 @@ export default function NewSalePage() {
                       {(wholesaleTier || item.priceTier === 'custom') && (
                         <span className="ml-2 rounded-full bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">{item.priceTier}</span>
                       )}
+                      {item.product.pack_size ? (
+                        <div className="mt-1">
+                          <select
+                            value={item.sellUnit}
+                            onChange={e => setSellUnit(idx, e.target.value as 'base' | 'pack')}
+                            aria-label={`Sell ${item.product.name} by`}
+                            className="rounded border border-gray-200 h-7 px-1 text-xs focus:outline-none focus:ring-1 focus:ring-primary-600"
+                          >
+                            <option value="base">Single {item.product.unit || 'unit'}</option>
+                            <option value="pack">{item.product.pack_name} of {item.product.pack_size}</option>
+                          </select>
+                        </div>
+                      ) : null}
                     </td>
                     <td className="px-4 py-2 text-center">
-                      {item.product.measure === 'piece' ? (
+                      {lineMeasure(item) === 'piece' ? (
                         <input
                           type="number"
                           {...qtyInputProps('piece')}

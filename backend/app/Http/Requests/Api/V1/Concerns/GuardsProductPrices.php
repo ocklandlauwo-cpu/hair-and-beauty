@@ -15,7 +15,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 trait GuardsProductPrices
 {
     /** The fields that set what a product sells for, including the wholesale tier boundary. */
-    public const PRICE_FIELDS = ['wholesale_price', 'retail_price', 'wholesale_threshold'];
+    public const PRICE_FIELDS = ['wholesale_price', 'retail_price', 'wholesale_threshold', 'pack_price'];
 
     /** products.manage, then products.set_prices when $pricesSet. */
     protected function authorizeProductWrite(bool $pricesSet): bool

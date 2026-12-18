@@ -18,7 +18,19 @@ export interface Product {
   /** Only on show: the form uses these to lock the measure. */
   has_stock_history?: boolean
   has_fractional_history?: boolean
+  /** Stationery only: the pack a product is also bought and sold in (e.g. a ream of 500 sheets). */
+  pack_name?: string | null
+  pack_size?: number | null
+  pack_price?: string | null
+  brand?: string | null
+  specification?: string | null
+  size?: string | null
+  usage?: ProductUsage | null
+  /** Stationery only: weighted average cost per base unit. */
+  avg_cost?: string | null
 }
+
+export type ProductUsage = 'sale' | 'service' | 'both'
 
 export interface ProductPayload {
   category_id: number
@@ -31,6 +43,14 @@ export interface ProductPayload {
   wholesale_price?: number
   retail_price?: number
   is_active?: boolean
+  /** Stationery only (refused for other business types). */
+  pack_name?: string | null
+  pack_size?: number | null
+  pack_price?: number | null
+  brand?: string | null
+  specification?: string | null
+  size?: string | null
+  usage?: ProductUsage | null
 }
 
 export const productsApi = {

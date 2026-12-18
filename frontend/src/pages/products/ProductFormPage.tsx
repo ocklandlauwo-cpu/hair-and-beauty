@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { productsApi, type ProductPayload } from '@/api/products'
+import { productsApi, type ProductPayload, type ProductUsage } from '@/api/products'
 import { categoriesApi } from '@/api/categories'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -26,6 +26,8 @@ export default function ProductFormPage() {
   const wholesaleTier = entitlements.hasModule('wholesale_tier')
   // Products sold by measure (kg, litre, metre) need the module; without it every product is a piece.
   const measuredProducts = entitlements.hasModule('measured_products')
+  // Stationery products also carry a pack (bought and sold as a whole) and descriptive details.
+  const stationery = entitlements.businessType === 'stationery'
   // Prices (and the threshold) need products.set_prices: a create without it is always refused,
   // an edit without it leaves the price fields out.
   const { can } = usePermissions()
@@ -51,6 +53,13 @@ export default function ProductFormPage() {
   const [retailPrice, setRetailPrice] = useState('')
   const [isActive, setIsActive] = useState(true)
   const [measure, setMeasure] = useState<Measure>('piece')
+  const [packName, setPackName] = useState('')
+  const [packSize, setPackSize] = useState('')
+  const [packPrice, setPackPrice] = useState('')
+  const [brand, setBrand] = useState('')
+  const [specification, setSpecification] = useState('')
+  const [size, setSize] = useState('')
+  const [usage, setUsage] = useState<ProductUsage>('both')
   // The payload held back while the measure-change confirmation is open.
   const thresholdInput = qtyInputProps(measure)
   const [pendingPayload, setPendingPayload] = useState<ProductPayload | null>(null)
@@ -97,6 +106,13 @@ export default function ProductFormPage() {
       setRetailPrice(existing.retail_price)
       setIsActive(existing.is_active)
       setMeasure(existing.measure ?? 'piece')
+      setPackName(existing.pack_name ?? '')
+      setPackSize(existing.pack_size ? String(existing.pack_size) : '')
+      setPackPrice(existing.pack_price ?? '')
+      setBrand(existing.brand ?? '')
+      setSpecification(existing.specification ?? '')
+      setSize(existing.size ?? '')
+      setUsage(existing.usage ?? 'both')
     }
   }, [existing])
 
@@ -121,13 +137,30 @@ export default function ProductFormPage() {
     mutation.mutate(payload)
   }
 
+  /** Stationery details; the pack only with the price permission (its price is a price field). */
+  const stationeryFields = (withPack: boolean): Partial<ProductPayload> | null | string => {
+    if (!stationery) return {}
+    const details = { brand: brand.trim() || null, specification: specification.trim() || null, size: size.trim() || null, usage }
+    if (!withPack) return details
+    const name = packName.trim()
+    if (!name && packSize === '' && packPrice === '') return { ...details, pack_name: null, pack_size: null, pack_price: null }
+    const sizeN = Number(packSize)
+    const priceN = Number(packPrice)
+    if (!name) return 'Enter the pack name (e.g. Ream, Box).'
+    if (!Number.isInteger(sizeN) || sizeN < 2) return 'The pack must hold at least 2 units.'
+    if (packPrice === '' || isNaN(priceN) || priceN < 0) return 'Enter a valid pack price.'
+    return { ...details, pack_name: name, pack_size: sizeN, pack_price: priceN }
+  }
+
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!categoryId) { setError('Select a category.'); return }
     if (!canSetPrices) {
       if (!isEdit) { setError('Your role cannot set product prices, so it cannot add products.'); return }
+      const extra = stationeryFields(false)
+      if (typeof extra === 'string') { setError(extra); return }
       setError(null)
-      submit({ category_id: Number(categoryId), name, sku: sku || undefined, unit: unit || undefined, measure: measuredProducts ? measure : undefined, is_active: isActive })
+      submit({ category_id: Number(categoryId), name, sku: sku || undefined, unit: unit || undefined, measure: measuredProducts ? measure : undefined, is_active: isActive, ...extra })
       return
     }
     const retail = Number(retailPrice)
@@ -135,6 +168,8 @@ export default function ProductFormPage() {
     const wholesale = wholesaleTier || wholesalePrice !== '' ? Number(wholesalePrice) : retail
     if (isNaN(wholesale) || wholesale < 0) { setError('Enter a valid wholesale price.'); return }
     if (isNaN(retail) || retail < 0) { setError('Enter a valid retail price.'); return }
+    const extra = stationeryFields(true)
+    if (typeof extra === 'string') { setError(extra); return }
     setError(null)
     submit({
       category_id: Number(categoryId),
@@ -147,6 +182,7 @@ export default function ProductFormPage() {
       wholesale_price: wholesale,
       retail_price: retail,
       is_active: isActive,
+      ...extra,
     })
   }
 
@@ -339,6 +375,54 @@ export default function ProductFormPage() {
           />
         </div>}
       </div>
+
+      {stationery && (
+        <fieldset className="space-y-4 rounded-md border border-gray-200 p-4">
+          <legend className="px-1 text-sm font-medium text-gray-700">Stationery details</legend>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="pf-brand" className="block text-sm font-medium text-gray-700">Brand (optional)</label>
+              <input id="pf-brand" type="text" maxLength={60} value={brand} onChange={e => setBrand(e.target.value)} className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600" />
+            </div>
+            <div>
+              <label htmlFor="pf-size" className="block text-sm font-medium text-gray-700">Size (optional)</label>
+              <input id="pf-size" type="text" maxLength={30} placeholder="e.g. A4" value={size} onChange={e => setSize(e.target.value)} className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="pf-spec" className="block text-sm font-medium text-gray-700">Specification (optional)</label>
+              <input id="pf-spec" type="text" maxLength={100} placeholder="e.g. 80 gsm" value={specification} onChange={e => setSpecification(e.target.value)} className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600" />
+            </div>
+            <div>
+              <label htmlFor="pf-usage" className="block text-sm font-medium text-gray-700">Used for</label>
+              <select id="pf-usage" value={usage} onChange={e => setUsage(e.target.value as ProductUsage)} className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600">
+                <option value="sale">Selling</option>
+                <option value="service">Services (e.g. printing paper)</option>
+                <option value="both">Both</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <p className="text-sm font-medium text-gray-700">Pack (optional)</p>
+            <p className="text-xs text-gray-500">Bought and sold as a whole too, e.g. a ream of 500 sheets. Stock is kept in single units.</p>
+            <div className="mt-2 grid grid-cols-3 gap-4">
+              <div>
+                <label htmlFor="pf-pack-name" className="block text-xs font-medium text-gray-600">Pack name</label>
+                <input id="pf-pack-name" type="text" maxLength={30} placeholder="e.g. Ream" disabled={!canSetPrices} value={packName} onChange={e => setPackName(e.target.value)} className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600" />
+              </div>
+              <div>
+                <label htmlFor="pf-pack-size" className="block text-xs font-medium text-gray-600">Units per pack</label>
+                <input id="pf-pack-size" type="number" min={2} step={1} disabled={!canSetPrices} value={packSize} onChange={e => setPackSize(e.target.value)} className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600" />
+              </div>
+              <div>
+                <label htmlFor="pf-pack-price" className="block text-xs font-medium text-gray-600">Pack price (TZS)</label>
+                <input id="pf-pack-price" type="number" min={0} disabled={!canSetPrices} value={packPrice} onChange={e => setPackPrice(e.target.value)} className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600" />
+              </div>
+            </div>
+          </div>
+        </fieldset>
+      )}
 
       <div className="flex items-center gap-3">
         <input

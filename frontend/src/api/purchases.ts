@@ -39,6 +39,8 @@ export interface CreatePurchasePayload {
     product_id: number
     quantity: Qty
     unit_cost: number
+    /** Stationery: 'pack' means quantity is in packs and unit_cost is per pack. */
+    unit?: 'base' | 'pack'
     expiry_date?: string
     batch_number?: string
   }>

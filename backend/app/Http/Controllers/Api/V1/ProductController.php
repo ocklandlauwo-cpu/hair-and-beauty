@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
 class ProductController extends Controller
 {
     private const FIELDS = ['id', 'category_id', 'name', 'sku', 'unit', 'measure', 'wholesale_threshold',
-        'wholesale_price', 'retail_price', 'latest_cost', 'image_path', 'is_active'];
+        'wholesale_price', 'retail_price', 'latest_cost', 'image_path', 'is_active',
+        'pack_name', 'pack_size', 'pack_price', 'brand', 'specification', 'size', 'usage', 'avg_cost'];
 
     public function index(Request $request): JsonResponse
     {

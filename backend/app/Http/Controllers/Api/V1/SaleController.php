@@ -13,11 +13,12 @@ use App\Models\User;
 use App\Rules\Quantity;
 use App\Support\Money;
 use App\Support\Permissions;
+use App\Support\StockLock;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use App\Support\StockLock;
+use Illuminate\Validation\ValidationException;
 
 class SaleController extends Controller
 {
@@ -29,7 +30,7 @@ class SaleController extends Controller
         $this->authorize('viewAny', Sale::class);
 
         $dateFrom = $request->query('date_from', now()->startOfMonth()->toDateString());
-        $dateTo   = $request->query('date_to',   now()->toDateString());
+        $dateTo = $request->query('date_to', now()->toDateString());
 
         $sales = Sale::with(['location:id,name', 'client:id,name'])
             ->when($request->query('location_id'), fn ($q, $v) => $q->where('location_id', $v))
@@ -46,7 +47,7 @@ class SaleController extends Controller
             [
                 'payment_method_name' => $names[$s->payment_method] ?? $s->payment_method,
                 'location_name' => $s->location?->name ?? '—',
-                'client_name'   => $s->client?->name,
+                'client_name' => $s->client?->name,
             ],
         )));
     }
@@ -57,14 +58,14 @@ class SaleController extends Controller
 
         $request->validate([
             'location_id' => ['nullable', 'integer', 'exists:locations,id'],
-            'date_from'   => ['nullable', 'date'],
-            'date_to'     => ['nullable', 'date'],
-            'search'      => ['nullable', 'string', 'max:255'],
-            'page'        => ['nullable', 'integer', 'min:1'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'search' => ['nullable', 'string', 'max:255'],
+            'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        $dateFrom   = $request->query('date_from', now()->startOfMonth()->toDateString());
-        $dateTo     = $request->query('date_to',   now()->toDateString());
+        $dateFrom = $request->query('date_from', now()->startOfMonth()->toDateString());
+        $dateTo = $request->query('date_to', now()->toDateString());
         $locationId = $request->query('location_id');
 
         $rows = DB::table('sale_items as si')
@@ -84,17 +85,17 @@ class SaleController extends Controller
 
         return response()->json([
             'data' => collect($rows->items())->map(fn ($row) => [
-                'product_id'    => $row->product_id,
-                'product_name'  => $row->product_name,
-                'measure'       => $row->measure,
+                'product_id' => $row->product_id,
+                'product_name' => $row->product_name,
+                'measure' => $row->measure,
                 'quantity_sold' => $row->quantity_sold,
-                'shop'          => $shopLabel ?? 'All Shops',
+                'shop' => $shopLabel ?? 'All Shops',
             ]),
             'meta' => [
                 'current_page' => $rows->currentPage(),
-                'last_page'    => $rows->lastPage(),
-                'per_page'     => $rows->perPage(),
-                'total'        => $rows->total(),
+                'last_page' => $rows->lastPage(),
+                'per_page' => $rows->perPage(),
+                'total' => $rows->total(),
             ],
         ]);
     }
@@ -109,14 +110,14 @@ class SaleController extends Controller
             $sale->only(self::FIELDS),
             ['payment_method_name' => $this->methodNames()[$sale->payment_method] ?? $sale->payment_method],
             ['items' => $sale->items->map(fn ($item) => [
-                'id'           => $item->id,
-                'product_id'   => $item->product_id,
+                'id' => $item->id,
+                'product_id' => $item->product_id,
                 'product_name' => $item->product?->name ?? '—',
-                'measure'      => $item->product?->measure ?? 'piece',
-                'batch_id'     => $item->batch_id,
-                'quantity'     => $item->quantity,
-                'unit_price'   => $item->unit_price,
-                'price_tier'   => $item->price_tier,
+                'measure' => $item->product?->measure ?? 'piece',
+                'batch_id' => $item->batch_id,
+                'quantity' => $item->quantity,
+                'unit_price' => $item->unit_price,
+                'price_tier' => $item->price_tier,
             ])],
         )]);
     }
@@ -144,7 +145,10 @@ class SaleController extends Controller
             if ($product === null) {
                 continue; // store() answers the missing product
             }
-            $defaultPrice = $wholesale ? $product->priceFor(Quantity::normalize($item['quantity'])) : $product->retail_price;
+            // A pack line's default is the pack price (its unit_price is per pack).
+            $defaultPrice = ($item['unit'] ?? null) === 'pack' && $product->hasPack()
+                ? $product->pack_price
+                : ($wholesale ? $product->priceFor(Quantity::normalize($item['quantity'])) : $product->retail_price);
             if (bccomp((string) $item['unit_price'], (string) $defaultPrice, 2) !== 0) {
                 return 'sales.price_override';
             }
@@ -174,13 +178,29 @@ class SaleController extends Controller
 
             $totalAmount = '0';
             $itemsToInsert = [];
+            // Stationery costs a sale at the weighted average; retail keeps the latest purchase cost.
+            $stationery = Permissions::businessType((int) $user->business_id) === 'stationery';
 
             foreach ($validated['items'] as $item) {
                 $product = Product::findOrFail($item['product_id']);
                 $quantity = Quantity::normalize($item['quantity']);
-                $priceTier = $wholesale ? $product->priceTierFor($quantity) : 'retail';
-                $defaultPrice = $wholesale ? $product->priceFor($quantity) : $product->retail_price;
-                $costFloor = (float) ($product->latest_cost ?? 0);
+                $unitCost = $stationery ? $product->stationeryCost() : $product->latest_cost;
+                $costFloor = (float) ($unitCost ?? 0);
+                if (($item['unit'] ?? null) === 'pack') {
+                    if (! $product->hasPack()) {
+                        throw ValidationException::withMessages(['items' => "{$product->name} has no pack: sell it in single units."]);
+                    }
+                    // N packs = N × size base units, at the pack price (or the price sent, per pack) per base unit.
+                    $quantity = Quantity::normalize(bcmul($quantity, (string) $product->pack_size, 3));
+                    $priceTier = 'retail';
+                    $defaultPrice = $product->packUnitPrice();
+                    if (isset($item['unit_price']) && $item['unit_price'] !== null) {
+                        $item['unit_price'] = bcdiv((string) $item['unit_price'], (string) $product->pack_size, 2);
+                    }
+                } else {
+                    $priceTier = $wholesale ? $product->priceTierFor($quantity) : 'retail';
+                    $defaultPrice = $wholesale ? $product->priceFor($quantity) : $product->retail_price;
+                }
                 $unitPrice = (isset($item['unit_price']) && $item['unit_price'] !== null)
                     ? max((float) $item['unit_price'], $costFloor)
                     : $defaultPrice;
@@ -192,7 +212,7 @@ class SaleController extends Controller
                     'batch_id' => $item['batch_id'] ?? null,
                     'quantity' => $quantity,
                     'unit_price' => $unitPrice,
-                    'unit_cost' => $product->latest_cost,
+                    'unit_cost' => $unitCost,
                     'price_tier' => $priceTier,
                 ];
             }

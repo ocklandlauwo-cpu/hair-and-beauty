@@ -2,10 +2,11 @@
 
 namespace App\Http\Requests\Api\V1;
 
-use App\Rules\Quantity;
 use App\Http\Requests\Api\V1\Concerns\IgnoresExpiryWithoutModule;
 use App\Models\Batch;
 use App\Models\Location;
+use App\Models\Product;
+use App\Rules\Quantity;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Http\FormRequest;
@@ -51,6 +52,8 @@ class StorePurchaseRequest extends FormRequest
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'items.*.quantity' => ['required', 'bail', 'numeric', new Quantity(Quantity::forItems())],
             'items.*.unit_cost' => ['required', 'numeric', 'min:0'],
+            // Stationery: a line in packs (quantity of packs, cost per pack), converted to base units.
+            'items.*.unit' => ['nullable', 'string', 'in:base,pack'],
             'items.*.batch_id' => ['nullable', 'integer', 'exists:batches,id'],
             'items.*.batch_number' => ['nullable', 'string', 'max:50'],
             'items.*.expiry_date' => ['nullable', 'date'],
@@ -66,6 +69,11 @@ class StorePurchaseRequest extends FormRequest
             }
 
             foreach ((array) $this->input('items', []) as $i => $item) {
+                // A line in packs needs a product that has a pack.
+                if (($item['unit'] ?? null) === 'pack'
+                    && ! Product::whereKey((int) ($item['product_id'] ?? 0))->whereNotNull('pack_size')->exists()) {
+                    $validator->errors()->add("items.{$i}.unit", 'This product has no pack: enter the quantity in single units.');
+                }
                 $batchId = $item['batch_id'] ?? null;
                 if ($batchId === null) {
                     continue;

@@ -23,6 +23,8 @@ export interface SaleItem {
   quantity: Qty
   unit_price?: number
   batch_id?: number
+  /** Stationery: 'pack' means quantity is in packs and unit_price (if given) is per pack. */
+  unit?: 'base' | 'pack'
 }
 
 export interface SaleDetailItem {

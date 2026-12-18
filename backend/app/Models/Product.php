@@ -18,6 +18,8 @@ class Product extends Model
         'category_id', 'name', 'sku', 'unit', 'measure',
         'wholesale_threshold', 'wholesale_price', 'retail_price',
         'latest_cost', 'image_path', 'is_active',
+        // Stationery: optional pack, details and usage (avg_cost is kept by a trigger, never filled).
+        'pack_name', 'pack_size', 'pack_price', 'brand', 'specification', 'size', 'usage',
     ];
 
     protected function casts(): array
@@ -27,6 +29,9 @@ class Product extends Model
             'wholesale_price' => 'decimal:2',
             'retail_price' => 'decimal:2',
             'latest_cost' => 'decimal:2',
+            'pack_size' => 'integer',
+            'pack_price' => 'decimal:2',
+            'avg_cost' => 'decimal:4',
             'is_active' => 'boolean',
         ];
     }
@@ -78,5 +83,22 @@ class Product extends Model
         return $this->priceTierFor($quantity) === 'wholesale'
             ? $this->wholesale_price
             : $this->retail_price;
+    }
+
+    public function hasPack(): bool
+    {
+        return $this->pack_size !== null && $this->pack_size >= 2;
+    }
+
+    /** The price of one base unit when sold in a pack (exact: a pack price divides into whole cents). */
+    public function packUnitPrice(): string
+    {
+        return bcdiv((string) $this->pack_price, (string) $this->pack_size, 2);
+    }
+
+    /** The cost a stationery sale is recorded at: the weighted average, else the latest cost. */
+    public function stationeryCost(): string
+    {
+        return bccomp((string) $this->avg_cost, '0', 4) > 0 ? bcadd((string) $this->avg_cost, '0', 2) : (string) $this->latest_cost;
     }
 }

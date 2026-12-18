@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests\Api\V1;
 
-use App\Rules\Quantity;
 use App\Rules\ActivePaymentMethod;
+use App\Rules\Quantity;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -27,6 +27,8 @@ class StoreSaleRequest extends FormRequest
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'items.*.quantity' => ['required', 'bail', 'numeric', new Quantity(Quantity::forItems())],
             'items.*.unit_price' => ['nullable', 'numeric', 'min:0'],
+            // Stationery: a line in packs (quantity of packs; unit_price, if sent, per pack).
+            'items.*.unit' => ['nullable', 'string', 'in:base,pack'],
             'items.*.batch_id' => ['nullable', 'integer', 'exists:batches,id'],
         ];
     }

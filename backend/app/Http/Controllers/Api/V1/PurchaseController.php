@@ -7,6 +7,7 @@ use App\Http\Requests\Api\V1\StorePurchaseRequest;
 use App\Models\Batch;
 use App\Models\Distribution;
 use App\Models\DistributionItem;
+use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\StockMovement;
@@ -53,11 +54,11 @@ class PurchaseController extends Controller
 
         $request->validate([
             'location_id' => ['required', 'integer', 'exists:locations,id'],
-            'months'      => ['required', 'integer', 'min:2', 'max:12'],
+            'months' => ['required', 'integer', 'min:2', 'max:12'],
         ]);
 
         $locationId = $request->integer('location_id');
-        $months     = $request->integer('months');
+        $months = $request->integer('months');
 
         $rows = DB::select("
             WITH avg_sales_90d AS (
@@ -124,14 +125,14 @@ class PurchaseController extends Controller
             $purchase->only(['id', 'purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes', 'deleted_at', 'delete_reason']),
             ['total_amount' => $this->totalAmount($purchase->items)],
             ['items' => $purchase->items->map(fn ($i) => [
-                'id'           => $i->id,
-                'product_id'   => $i->product_id,
+                'id' => $i->id,
+                'product_id' => $i->product_id,
                 'product_name' => $i->product?->name ?? '—',
-                'measure'      => $i->product?->measure ?? 'piece',
-                'batch_id'     => $i->batch_id,
-                'quantity'     => $i->quantity,
-                'unit_cost'    => $i->unit_cost,
-                'line_total'   => Money::lineTotal((string) $i->unit_cost, (string) $i->quantity),
+                'measure' => $i->product?->measure ?? 'piece',
+                'batch_id' => $i->batch_id,
+                'quantity' => $i->quantity,
+                'unit_cost' => $i->unit_cost,
+                'line_total' => Money::lineTotal((string) $i->unit_cost, (string) $i->quantity),
             ])],
         )]);
     }
@@ -166,6 +167,12 @@ class PurchaseController extends Controller
             $lines = [];
             foreach ($validated['items'] as $item) {
                 $quantity = Quantity::normalize($item['quantity']);
+                // Stationery packs: N packs at C each = N × size base units at C ÷ size each.
+                if (($item['unit'] ?? null) === 'pack') {
+                    $packSize = (string) Product::whereKey($item['product_id'])->value('pack_size');
+                    $quantity = Quantity::normalize(bcmul($quantity, $packSize, 3));
+                    $item['unit_cost'] = bcdiv((string) $item['unit_cost'], $packSize, 2);
+                }
                 $batchId = $item['batch_id'] ?? null;
 
                 if ($batchId === null && (! empty($item['expiry_date']) || ! empty($item['batch_number']))) {

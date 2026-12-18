@@ -17,6 +17,8 @@ interface LineItem {
   /** As typed; checked against the product's measure on submit. */
   quantity: string
   unit_cost: number
+  /** Stationery: bought by the pack (quantity in packs, cost per pack) or by the single unit. */
+  buyUnit: 'base' | 'pack'
   expiry_date: string
   batch_number: string
 }
@@ -106,7 +108,7 @@ export default function NewPurchasePage() {
   const filtered = (products ?? []).filter(p => !items.find(i => i.product.id === p.id))
 
   const addProduct = (p: Product) => {
-    setItems(prev => [...prev, { product: p, quantity: '1', unit_cost: Number(p.latest_cost), expiry_date: '', batch_number: '' }])
+    setItems(prev => [...prev, { product: p, quantity: '1', unit_cost: Number(p.latest_cost), buyUnit: 'base', expiry_date: '', batch_number: '' }])
     setProductSearch('')
   }
 
@@ -115,12 +117,19 @@ export default function NewPurchasePage() {
     setItems(prev => prev.map((i, j) => j === idx ? { ...i, [field]: safeValue } : i))
   }
 
+  /** Switching unit re-prices the cost from the last cost per single unit. */
+  const setBuyUnit = (idx: number, buyUnit: 'base' | 'pack') => setItems(prev => prev.map((i, j) => {
+    if (j !== idx || i.buyUnit === buyUnit) return i
+    const base = Number(i.product.latest_cost)
+    return { ...i, buyUnit, unit_cost: buyUnit === 'pack' ? base * Number(i.product.pack_size) : base }
+  }))
+
   const handleSubmit = (e: React.SyntheticEvent) => {
     e.preventDefault()
     if (items.length === 0) { setError('Add at least one product.'); return }
     if (effectiveLocationId === '') { setError('Choose where to receive this purchase.'); return }
     for (const i of items) {
-      const invalid = qtyError(i.quantity, i.product.measure ?? 'piece')
+      const invalid = qtyError(i.quantity, i.buyUnit === 'pack' ? 'piece' : (i.product.measure ?? 'piece'))
       if (invalid) { setError(`${i.product.name}: ${invalid}`); return }
     }
     setError(null)
@@ -133,6 +142,7 @@ export default function NewPurchasePage() {
         product_id: i.product.id,
         quantity: Number(i.quantity.trim()),
         unit_cost: i.unit_cost,
+        unit: i.buyUnit === 'pack' ? 'pack' as const : undefined,
         expiry_date: tracksExpiry && i.product.category_name !== 'Hair' ? (i.expiry_date || undefined) : undefined,
         batch_number: i.batch_number || undefined,
       })),
@@ -225,12 +235,29 @@ export default function NewPurchasePage() {
                     </button>
                   </div>
                 </div>
+                {item.product.pack_size ? (
+                  <div className="flex items-center gap-2 text-xs">
+                    <label htmlFor={`purchase-unit-${item.product.id}`} className="text-gray-500">Buy by</label>
+                    <select
+                      id={`purchase-unit-${item.product.id}`}
+                      value={item.buyUnit}
+                      onChange={e => setBuyUnit(idx, e.target.value as 'base' | 'pack')}
+                      className="rounded border border-gray-200 h-8 px-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
+                    >
+                      <option value="base">Single {item.product.unit || 'unit'}</option>
+                      <option value="pack">{item.product.pack_name} of {item.product.pack_size}</option>
+                    </select>
+                    {item.buyUnit === 'pack' && (
+                      <span className="text-gray-500">= {(Number(item.quantity) * Number(item.product.pack_size) || 0).toLocaleString('en-US')} into stock; cost is per {item.product.pack_name?.toLowerCase()}</span>
+                    )}
+                  </div>
+                ) : null}
                 <div className={`grid gap-2 text-xs ${showExpiry(item.product) ? 'grid-cols-4' : 'grid-cols-3'}`}>
                   <div>
                     <label htmlFor={`purchase-qty-${item.product.id}`} className="text-gray-500">Qty{measureSuffix(item.product.measure) ? ` (${measureSuffix(item.product.measure)})` : ''}</label>
                     <input
                       id={`purchase-qty-${item.product.id}`}
-                      type="number" {...qtyInputProps(item.product.measure ?? 'piece')} value={item.quantity}
+                      type="number" {...qtyInputProps(item.buyUnit === 'pack' ? 'piece' : (item.product.measure ?? 'piece'))} value={item.quantity}
                       onChange={e => updateItem(idx, 'quantity', e.target.value)}
                       className="mt-1 block w-full rounded border border-gray-200 h-8 px-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600"
                     />
