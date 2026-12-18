@@ -3,9 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import {
   servicesApi, ACTIVITY_LABELS, CHARGE_UNITS,
-  type ChargeUnit, type Service, type ServiceActivity, type ServiceActivityRow,
+  type ChargeUnit, type MachineCounter, type Service, type ServiceActivity, type ServiceActivityRow,
 } from '@/api/services'
 import { productsApi } from '@/api/products'
+import { assetsApi } from '@/api/assets'
+import { usePermissions } from '@/hooks/usePermissions'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
 import { apiErrorMessage } from '@/lib/utils'
@@ -22,6 +24,19 @@ function ServiceModal({ service, onClose }: { service: Service | null; onClose: 
   const [chargeUnit, setChargeUnit] = useState<ChargeUnit>(service?.charge_unit ?? 'page')
   const [price, setPrice] = useState(service ? String(Number(service.price)) : '')
   const [isActive, setIsActive] = useState(service?.is_active ?? true)
+  // P2-2: the machine counter this service's units click (needs equipment.manage to list machines).
+  const canLinkMachine = usePermissions().can('equipment.manage')
+  const [assetId, setAssetId] = useState<number | ''>(service?.asset_id ?? '')
+  const [counter, setCounter] = useState<MachineCounter | ''>(service?.counter ?? '')
+  const [clicks, setClicks] = useState(String(service?.clicks_per_unit ?? 1))
+  const { data: machines } = useQuery({
+    queryKey: ['assets'],
+    queryFn: () => assetsApi.list().then(r => r.data.data),
+    enabled: canLinkMachine,
+    select: list => list.filter(a => a.status !== 'retired' && (a.has_bw_counter || a.has_colour_counter)),
+  })
+  const machine = machines?.find(m => m.id === assetId)
+  const machineCounters = machine ? ([machine.has_bw_counter && 'bw', machine.has_colour_counter && 'colour'].filter(Boolean) as MachineCounter[]) : []
   const [materials, setMaterials] = useState<MaterialRow[]>(
     service?.materials.map(m => ({ product_id: m.product_id, quantity: String(Number(m.quantity)), per_sheet: m.per_sheet })) ?? [],
   )
@@ -37,6 +52,11 @@ function ServiceModal({ service, onClose }: { service: Service | null; onClose: 
       const payload = {
         name: name.trim(), activity, charge_unit: chargeUnit, price: Number(price), is_active: isActive,
         materials: materials.map(m => ({ product_id: Number(m.product_id), quantity: Number(m.quantity), per_sheet: m.per_sheet })),
+        ...(canLinkMachine ? {
+          asset_id: assetId === '' ? null : assetId,
+          counter: assetId === '' ? null : (counter || null),
+          clicks_per_unit: Number(clicks) || 1,
+        } : {}),
       }
       return service ? servicesApi.update(service.id, payload) : servicesApi.create(payload)
     },
@@ -55,6 +75,7 @@ function ServiceModal({ service, onClose }: { service: Service | null; onClose: 
     if (price === '' || isNaN(Number(price)) || Number(price) < 0) { setError('Enter a valid price.'); return }
     if (materials.some(m => m.product_id === '' || !(Number(m.quantity) > 0))) { setError('Choose a product and a quantity for every material.'); return }
     if (new Set(materials.map(m => m.product_id)).size !== materials.length) { setError('Each product can be listed once.'); return }
+    if (assetId !== '' && !counter) { setError('Choose the counter this service uses on the machine.'); return }
     setError(null)
     mutation.mutate()
   }
@@ -120,6 +141,35 @@ function ServiceModal({ service, onClose }: { service: Service | null; onClose: 
             <Plus size={12} /> Add material
           </button>
         </fieldset>
+
+        {canLinkMachine && (machines ?? []).length > 0 && (
+          <fieldset className="grid grid-cols-3 gap-3 rounded-md border border-gray-200 p-3">
+            <legend className="px-1 text-sm font-medium text-gray-700">Machine counter (optional)</legend>
+            <div>
+              <label htmlFor="sv-machine" className="block text-xs text-gray-600">Machine</label>
+              <select id="sv-machine" value={assetId} onChange={e => {
+                const id = e.target.value === '' ? '' : Number(e.target.value)
+                setAssetId(id)
+                const m = machines?.find(x => x.id === id)
+                setCounter(m ? (m.has_bw_counter ? 'bw' : 'colour') : '')
+              }} className={input}>
+                <option value="">None</option>
+                {(machines ?? []).map(m => <option key={m.id} value={m.id}>{m.code} · {m.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="sv-counter" className="block text-xs text-gray-600">Counter</label>
+              <select id="sv-counter" value={counter} disabled={assetId === ''} onChange={e => setCounter(e.target.value as MachineCounter)} className={input}>
+                {assetId === '' && <option value="">—</option>}
+                {machineCounters.map(c => <option key={c} value={c}>{c === 'bw' ? 'Black & white' : 'Colour'}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="sv-clicks" className="block text-xs text-gray-600">Clicks per {chargeUnit}</label>
+              <input id="sv-clicks" type="number" min={1} max={1000} disabled={assetId === ''} value={clicks} onChange={e => setClicks(e.target.value)} className={input} />
+            </div>
+          </fieldset>
+        )}
 
         <label className="flex items-center gap-2 text-sm text-gray-700">
           <input type="checkbox" checked={isActive} onChange={e => setIsActive(e.target.checked)} className="h-4 w-4 rounded border-gray-300 text-primary-600" />

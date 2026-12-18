@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
+use App\Models\Business;
+use App\Models\MachineReading;
 use App\Models\Service;
 use App\Models\User;
 use App\Support\BusinessContext;
+use App\Support\CounterReconciliation;
 use App\Support\GrossProfit;
 use App\Support\Permissions;
 use App\Support\SaleLines;
@@ -314,15 +317,16 @@ class DashboardController extends Controller
                 'low_stock_alerts' => (int) $lowStockAlerts,
             ],
             'users' => ['active' => $this->activeUsersInBusiness()],
-        ] + (Permissions::businessType(BusinessContext::id()) === 'stationery' ? ['stationery' => $this->stationeryData($locationId, $user?->hasPermission('equipment.manage') ?? false)] : []);
+        ] + (Permissions::businessType(BusinessContext::id()) === 'stationery' ? ['stationery' => $this->stationeryData($locationId, $user)] : []);
     }
 
     /**
      * Stationery: sales split into products and services (line totals, before sale discounts),
      * and this month's services by activity.
      */
-    private function stationeryData(?int $locationId, bool $seesEquipment): array
+    private function stationeryData(?int $locationId, ?User $user): array
     {
+        $seesEquipment = $user?->hasPermission('equipment.manage') ?? false;
         $year = now()->year;
         $month = now()->month;
         $inShop = fn ($q) => $q->when($locationId, fn ($q) => $q->where('s.location_id', $locationId))->where('s.is_reverted', false);
@@ -362,13 +366,36 @@ class DashboardController extends Controller
             ->map(fn ($a) => ['asset_id' => $a->id, 'code' => $a->code, 'name' => $a->name, 'next_due_on' => $a->next_due_on, 'overdue' => $a->next_due_on < today()->toDateString()])
             ->values();
 
-        return ($seesEquipment ? ['equipment' => [
-            'asset_value' => $fmt((float) $assets->sum(fn ($a) => (float) $a->bookValue())),
-            'maintenance_due' => $due,
-        ]] : []) + [
-            'today' => ['products' => $fmt($products($today)), 'services' => $fmt($services($today))],
-            'this_month' => ['products' => $fmt($products($thisMonth)), 'services' => $fmt($services($thisMonth))],
-            'services_by_activity_month' => $byActivity,
+        return ($user?->hasPermission('counters.review') ? ['counters' => $this->counterSummary($locationId)] : [])
+            + ($seesEquipment ? ['equipment' => [
+                'asset_value' => $fmt((float) $assets->sum(fn ($a) => (float) $a->bookValue())),
+                'maintenance_due' => $due,
+            ]] : []) + [
+                'today' => ['products' => $fmt($products($today)), 'services' => $fmt($services($today))],
+                'this_month' => ['products' => $fmt($products($thisMonth)), 'services' => $fmt($services($thisMonth))],
+                'services_by_activity_month' => $byActivity,
+            ];
+    }
+
+    /**
+     * Machine counters (P2-2): today's unaccounted pages and their value (closed readings), and how
+     * many readings of the last 60 days wait for review.
+     */
+    private function counterSummary(?int $locationId): array
+    {
+        $tolerance = CounterReconciliation::tolerance(Business::findOrFail(BusinessContext::id()));
+        $readings = MachineReading::with('asset')
+            ->whereNull('reviewed_at')->whereNotNull('closing')
+            ->where('reading_date', '>=', today()->subDays(60)->toDateString())
+            ->when($locationId, fn ($q) => $q->whereHas('asset', fn ($a) => $a->where('location_id', $locationId)))
+            ->get()
+            ->map(fn (MachineReading $r) => ['today' => $r->reading_date->isToday()] + CounterReconciliation::figures($r, $r->asset, $tolerance));
+        $today = $readings->where('today', true);
+
+        return [
+            'today_unaccounted_pages' => (int) $today->sum(fn ($f) => max($f['unaccounted'], 0)),
+            'today_value' => number_format((float) $today->sum(fn ($f) => (float) ($f['value'] ?? 0)), 2, '.', ''),
+            'needs_review' => $readings->where('status', 'needs_review')->count(),
         ];
     }
 

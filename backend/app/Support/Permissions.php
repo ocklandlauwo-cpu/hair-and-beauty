@@ -110,6 +110,8 @@ final class Permissions
         'saloon.manage' => ['label' => 'Manage saloon services and tools', 'group' => 'Business', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
         'services.manage' => ['label' => 'Manage services, their prices and materials', 'group' => 'Products', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::STATIONERY],
         'equipment.manage' => ['label' => 'Manage equipment and its maintenance', 'group' => 'Business', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::STATIONERY],
+        'counters.record' => ['label' => 'Record machine counter readings', 'group' => 'Business', 'allowed_bases' => self::ADMIN_SELLER, 'types' => self::STATIONERY],
+        'counters.review' => ['label' => 'Review machine counter discrepancies', 'group' => 'Business', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::STATIONERY],
 
         'fleet.view' => ['label' => 'View vehicles, drivers and assignments', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
         'fleet.manage' => ['label' => 'Add and edit vehicles and vehicle types', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
@@ -139,7 +141,7 @@ final class Permissions
             'expenses.record', 'expenses.view_all', 'reconciliations.submit', 'reconciliations.verify', 'bank.manage',
             'reports.pnl', 'reports.sales', 'reports.download', 'reports.insights', 'dashboard.business',
             'users.manage', 'roles.manage', 'attendance.clock', 'attendance.view_all',
-            'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage', 'services.manage', 'equipment.manage',
+            'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage', 'services.manage', 'equipment.manage', 'counters.record', 'counters.review',
             'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'fleet.expenses', 'fleet.incidents',
             'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile',
             'contracts.approve',
@@ -163,6 +165,17 @@ final class Permissions
             'saloon.record',
         ],
     ];
+
+    /** Extra default keys by business type and base role, on top of DEFAULTS (stationery sellers record counter readings). */
+    public const TYPE_DEFAULTS = [
+        'stationery' => ['seller' => ['counters.record']],
+    ];
+
+    /** @return list<string> the defaults of a built-in role on $base in a business of $type */
+    public static function defaultsFor(string $base, string $type): array
+    {
+        return self::ofType(array_values(array_unique([...self::DEFAULTS[$base] ?? [], ...self::TYPE_DEFAULTS[$type][$base] ?? []])), $type);
+    }
 
     /** business type → the base roles its roles and users may have */
     public const BASES_BY_TYPE = [
@@ -382,7 +395,7 @@ final class Permissions
             ->where('business_id', $businessId)->where('base_role', $base)->where('is_builtin', true)->first());
 
         return $role === null
-            ? self::ofType(self::DEFAULTS[$base] ?? [], self::businessType($businessId))
+            ? self::defaultsFor($base, self::businessType($businessId))
             : self::forRole($role, $base);
     }
 
@@ -457,7 +470,7 @@ final class Permissions
 
         if ($role === null) {
             // Every business user has a role (DB CHECK); fall back to what the base role does today.
-            return ['role' => null, 'keys' => self::ofType(self::DEFAULTS[$base] ?? [], self::businessType((int) $user->business_id))];
+            return ['role' => null, 'keys' => self::defaultsFor($base, self::businessType((int) $user->business_id))];
         }
 
         return ['role' => $role, 'keys' => self::forRole($role, $base)];

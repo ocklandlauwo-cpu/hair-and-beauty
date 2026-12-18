@@ -19,6 +19,7 @@ vi.mock('@/api/services', async (orig) => ({
   servicesApi: { list: vi.fn(), create: vi.fn(), update: vi.fn(), activities: vi.fn(), setActivitiesOff: vi.fn() },
 }))
 vi.mock('@/api/products', () => ({ productsApi: { list: vi.fn() } }))
+vi.mock('@/api/assets', () => ({ assetsApi: { list: vi.fn(() => Promise.resolve({ data: { data: [] } })) } }))
 vi.mock('@/api/clients', () => ({ clientsApi: { list: vi.fn().mockResolvedValue({ data: { data: [] } }) } }))
 vi.mock('@/api/stock', async (orig) => ({ ...(await orig<typeof import('@/api/stock')>()), stockApi: { current: vi.fn() } }))
 vi.mock('@/api/sales', () => ({ salesApi: { create: vi.fn().mockResolvedValue({ data: { data: { id: 1 } } }) } }))
@@ -75,8 +76,9 @@ describe('Services page', () => {
     await waitFor(() => expect(servicesApi.create).toHaveBeenCalledWith({
       name: 'Lamination A4', activity: 'lamination', charge_unit: 'piece', price: 1000, is_active: true,
       materials: [{ product_id: 7, quantity: 1, per_sheet: false }],
+      asset_id: null, counter: null, clicks_per_unit: 1,
     }))
-  })
+  }, 15_000) // types through a long form: slow under a full parallel run
 
   it('switches an activity off', async () => {
     signIn('admin', makeEntitlements({ modules: [] }), { business_type: 'stationery' })

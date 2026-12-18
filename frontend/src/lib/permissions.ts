@@ -10,7 +10,7 @@ export const PERMISSION_KEYS = [
   'expenses.record', 'expenses.view_all', 'reconciliations.submit', 'reconciliations.verify', 'bank.manage',
   'reports.pnl', 'reports.sales', 'reports.download', 'reports.insights', 'dashboard.business',
   'users.manage', 'roles.manage', 'attendance.clock', 'attendance.view_all',
-  'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage', 'services.manage', 'equipment.manage',
+  'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage', 'services.manage', 'equipment.manage', 'counters.record', 'counters.review',
   'sms.send',
   'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'fleet.expenses', 'fleet.incidents',
   'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile', 'contracts.approve',

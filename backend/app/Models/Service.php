@@ -22,7 +22,7 @@ class Service extends Model
     /** Business settings key: the activity codes switched off (their services are not sold). */
     public const ACTIVITIES_OFF_SETTING = 'service_activities_off';
 
-    protected $fillable = ['name', 'activity', 'charge_unit', 'price', 'is_active'];
+    protected $fillable = ['name', 'activity', 'charge_unit', 'price', 'is_active', 'asset_id', 'counter', 'clicks_per_unit'];
 
     protected function casts(): array
     {

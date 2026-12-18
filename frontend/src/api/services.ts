@@ -37,7 +37,13 @@ export interface Service {
   /** True when the recipe has per-sheet paper, so a sale line can be duplex. */
   has_per_sheet: boolean
   materials: ServiceMaterial[]
+  /** P2-2: the machine and counter this service's units click (null when none). */
+  asset_id?: number | null
+  counter?: MachineCounter | null
+  clicks_per_unit?: number
 }
+
+export type MachineCounter = 'bw' | 'colour'
 
 export interface ServicePayload {
   name: string
@@ -46,6 +52,9 @@ export interface ServicePayload {
   price: number
   is_active?: boolean
   materials?: Array<{ product_id: number; quantity: number; per_sheet?: boolean }>
+  asset_id?: number | null
+  counter?: MachineCounter | null
+  clicks_per_unit?: number
 }
 
 export interface ServiceActivityRow {

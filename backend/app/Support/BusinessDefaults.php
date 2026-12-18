@@ -51,7 +51,7 @@ final class BusinessDefaults
                 ?? Role::create([
                     'name' => $name,
                     'base_role' => $base,
-                    'permissions' => $base === 'admin' ? [] : Permissions::DEFAULTS[$base],
+                    'permissions' => $base === 'admin' ? [] : array_values(array_unique([...Permissions::DEFAULTS[$base], ...Permissions::TYPE_DEFAULTS[$type][$base] ?? []])),
                     'is_builtin' => true,
                 ]);
         }

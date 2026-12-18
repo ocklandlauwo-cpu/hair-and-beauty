@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Asset;
 use App\Models\Business;
+use App\Models\MachineReading;
 use App\Models\Product;
 use App\Models\Service;
 use App\Support\BusinessContext;
@@ -137,7 +139,31 @@ class ServiceController extends Controller
             'materials.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
             'materials.*.quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
             'materials.*.per_sheet' => ['sometimes', 'boolean'],
+            // P2-2: the machine and counter whose clicks this service's units make.
+            'asset_id' => ['sometimes', 'nullable', 'integer', Rule::exists('assets', 'id')],
+            'counter' => ['nullable', Rule::in(array_keys(MachineReading::COUNTERS))],
+            'clicks_per_unit' => ['sometimes', 'integer', 'min:1', 'max:1000'],
         ]);
+
+        // The machine link: a machine needs one of its counters; no machine, no counter.
+        if (array_key_exists('asset_id', $data) || array_key_exists('counter', $data)) {
+            $assetId = array_key_exists('asset_id', $data) ? $data['asset_id'] : $service?->asset_id;
+            $counter = array_key_exists('counter', $data) ? $data['counter'] : $service?->counter;
+            if ($assetId === null) {
+                $data['asset_id'] = null;
+                $data['counter'] = null;
+            } else {
+                if ($counter === null) {
+                    throw ValidationException::withMessages(['counter' => 'Choose the counter this service uses on the machine.']);
+                }
+                $asset = Asset::findOrFail($assetId);
+                if (! ($counter === 'colour' ? $asset->has_colour_counter : $asset->has_bw_counter)) {
+                    throw ValidationException::withMessages(['counter' => "{$asset->code} has no ".strtolower(MachineReading::COUNTERS[$counter]).' counter.']);
+                }
+                $data['asset_id'] = $assetId;
+                $data['counter'] = $counter;
+            }
+        }
 
         // A product counted in pieces is used in whole pieces.
         $measures = Product::whereIn('id', array_column($data['materials'] ?? [], 'product_id'))->pluck('measure', 'id');
@@ -173,6 +199,9 @@ class ServiceController extends Controller
             'charge_unit' => $s->charge_unit,
             'price' => $s->price,
             'is_active' => $s->is_active,
+            'asset_id' => $s->asset_id,
+            'counter' => $s->counter,
+            'clicks_per_unit' => $s->clicks_per_unit,
             'has_per_sheet' => $s->materials->contains(fn ($m) => $m->per_sheet),
             'materials' => $s->materials->map(fn ($m) => [
                 'product_id' => $m->product_id,

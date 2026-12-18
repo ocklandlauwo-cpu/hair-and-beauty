@@ -67,6 +67,7 @@ use App\Http\Controllers\Api\V1\SaleController;
 use App\Http\Controllers\Api\V1\SaloonSaleController;
 use App\Http\Controllers\Api\V1\SaloonServiceController;
 use App\Http\Controllers\Api\V1\AssetController;
+use App\Http\Controllers\Api\V1\MachineReadingController;
 use App\Http\Controllers\Api\V1\MaterialUseController;
 use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\SaloonToolController;
@@ -308,6 +309,12 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::put('/assets/{asset}', [AssetController::class, 'update'])->whereNumber('asset')->name('assets.update');
             Route::post('/assets/{asset}/maintenance', [AssetController::class, 'storeMaintenance'])->whereNumber('asset')->name('assets.maintenance.store');
             Route::get('/reports/depreciation', [AssetController::class, 'depreciation'])->name('reports.depreciation');
+            // Phase 2: machine counter readings (counters.record / counters.review, checked in the controller).
+            Route::get('/machine-readings', [MachineReadingController::class, 'index'])->name('machine-readings.index');
+            Route::post('/machine-readings', [MachineReadingController::class, 'store'])->name('machine-readings.store');
+            Route::put('/machine-readings/tolerance', [MachineReadingController::class, 'updateTolerance'])->name('machine-readings.tolerance');
+            Route::post('/machine-readings/{reading}/review', [MachineReadingController::class, 'review'])->whereNumber('reading')->name('machine-readings.review');
+            Route::get('/reports/counters', [MachineReadingController::class, 'report'])->name('reports.counters');
         });
 
         // Vehicle (fleet) only: filled by the fleet routes (Vehicle V1 Tasks 6-9).
