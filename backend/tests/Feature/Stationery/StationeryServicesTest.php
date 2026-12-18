@@ -1,48 +1,13 @@
 <?php
 
-use App\Models\Business;
 use App\Models\User;
 use App\Support\BusinessContext;
 use App\Support\GrossProfit;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Testing\TestResponse;
 
 /* Stationery stage 3: services, material recipes, mixed sales, duplex and revert (spec 2026-12-18). */
 
 require_once __DIR__.'/stationery_helpers.php';
-
-/** A single-shop stationery business: [business, admin, shop id]. */
-function svBusiness(): array
-{
-    [$b, $admin] = stCreate(['single_shop' => true, 'shops' => ['Shop'], 'store_name' => null,
-        'start' => 'payment', 'payment' => ['billing_cycle' => 'monthly', 'amount' => 40000, 'payment_method' => 'cash', 'paid_at' => now()->toDateString()]]);
-    $shop = BusinessContext::run($b, fn () => DB::table('locations')->where('type', 'shop')->value('id'));
-
-    return [$b, $admin, $shop];
-}
-
-/** A product bought into the shop: $qty units at $cost each. */
-function svStocked(User $admin, int $shop, string $name, int $qty, float $cost, float $price = 100): int
-{
-    $h = stHeaders($admin);
-    $cat = test()->postJson('/api/v1/categories', ['name' => 'Cat '.uniqid()], $h)->assertCreated()->json('data.id');
-    $id = test()->postJson('/api/v1/products', ['category_id' => $cat, 'name' => $name.' '.uniqid(), 'wholesale_price' => $price, 'retail_price' => $price], $h)
-        ->assertCreated()->json('data.id');
-    test()->postJson('/api/v1/purchases', ['purchase_date' => now()->toDateString(), 'location_id' => $shop,
-        'items' => [['product_id' => $id, 'quantity' => $qty, 'unit_cost' => $cost]]], $h)->assertCreated();
-
-    return $id;
-}
-
-function svStock(Business $b, int $productId): float
-{
-    return (float) BusinessContext::run($b, fn () => DB::table('stock_movements')->where('product_id', $productId)->sum('quantity'));
-}
-
-function svSale(int $shop, array $body): TestResponse
-{
-    return test()->postJson('/api/v1/sales', array_merge(['location_id' => $shop, 'payment_method' => 'cash', 'sale_date' => now()->toDateString()], $body));
-}
 
 it('lets services.manage set up a service with its recipe; a seller lists it but cannot change it', function () {
     [$b, $admin, $shop] = svBusiness();

@@ -66,6 +66,7 @@ use App\Http\Controllers\Api\V1\RevertSaleController;
 use App\Http\Controllers\Api\V1\SaleController;
 use App\Http\Controllers\Api\V1\SaloonSaleController;
 use App\Http\Controllers\Api\V1\SaloonServiceController;
+use App\Http\Controllers\Api\V1\MaterialUseController;
 use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\SaloonToolController;
 use App\Http\Controllers\Api\V1\RoleController;
@@ -298,6 +299,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('/services/activities', [ServiceController::class, 'activities'])->name('services.activities');
             Route::put('/services/activities', [ServiceController::class, 'updateActivities'])->name('services.activities.update');
             Route::put('/services/{service}', [ServiceController::class, 'update'])->whereNumber('service')->name('services.update');
+            Route::get('/reports/material-use', MaterialUseController::class)->name('reports.material-use');
         });
 
         // Vehicle (fleet) only: filled by the fleet routes (Vehicle V1 Tasks 6-9).

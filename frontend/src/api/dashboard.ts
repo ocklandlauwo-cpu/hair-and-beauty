@@ -65,6 +65,8 @@ export interface AdminDashboard {
   distributions: { pending: number }
   stock: { expiry_alerts: number; low_stock_alerts: number }
   users: { active: number }
+  /** Stationery businesses only: sales split by line kind (before sale discounts). */
+  stationery?: StationeryDashboard
   /** The shop shown; null = all shops (consolidated_dashboard). */
   location_id?: number | null
   /** Active shops for the picker. */
@@ -94,4 +96,18 @@ export const dashboardApi = {
   /** Admins: a shop id, 'all' (needs consolidated_dashboard), or nothing for the server's default. */
   get: (locationId?: number | 'all') =>
     api.get<{ data: DashboardData }>('/dashboard', locationId === undefined ? undefined : { params: { location_id: locationId } }),
+}
+
+export interface StationeryActivityRow {
+  activity: string
+  label: string
+  lines: number
+  revenue: string
+  profit: string
+}
+
+export interface StationeryDashboard {
+  today: { products: string; services: string }
+  this_month: { products: string; services: string }
+  services_by_activity_month: StationeryActivityRow[]
 }

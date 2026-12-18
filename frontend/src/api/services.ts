@@ -63,3 +63,25 @@ export const servicesApi = {
   activities: () => api.get<{ data: ServiceActivityRow[] }>('/services/activities'),
   setActivitiesOff: (off: ServiceActivity[]) => api.put<{ data: ServiceActivityRow[] }>('/services/activities', { off }),
 }
+
+export interface MaterialUseRow {
+  service_id: number
+  service_name: string
+  product_id: number
+  product_name: string
+  unit: string | null
+  quantity: string
+  cost: string
+}
+
+export interface MaterialUseReport {
+  period: { from: string; to: string }
+  rows: MaterialUseRow[]
+  by_product: Array<{ product_id: number; product_name: string; unit: string | null; quantity: string; cost: string }>
+  total_cost: string
+}
+
+export const materialUseApi = {
+  get: (params: { from: string; to: string; location_id?: number }) =>
+    api.get<{ data: MaterialUseReport }>('/reports/material-use', { params }),
+}

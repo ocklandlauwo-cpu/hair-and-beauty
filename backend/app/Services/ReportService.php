@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Business;
 use App\Support\BusinessContext;
+use App\Support\SaleLines;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
 use Illuminate\Support\Facades\DB;
@@ -51,8 +52,9 @@ class ReportService
 
     public function gatherData(string $from, string $to, string $type): array
     {
-        $salesByLocation = DB::table('sale_items as si')
-            ->join('sales as s', 's.id', '=', 'si.sale_id')
+        // Product and (stationery) service lines.
+        $salesByLocation = DB::table(DB::raw(SaleLines::SQL.' as li'))
+            ->join('sales as s', 's.id', '=', 'li.sale_id')
             ->join('locations as l', 'l.id', '=', 's.location_id')
             ->where('s.is_reverted', false)
             ->whereBetween('s.sale_date', [$from, $to])
@@ -60,9 +62,9 @@ class ReportService
             ->select(
                 'l.name as location_name',
                 DB::raw('COUNT(DISTINCT s.id) as sale_count'),
-                DB::raw('SUM(si.unit_price * si.quantity) as revenue'),
-                DB::raw('SUM(si.unit_cost * si.quantity) as cogs'),
-                DB::raw('SUM((si.unit_price - si.unit_cost) * si.quantity) as gross_profit')
+                DB::raw('SUM(li.revenue) as revenue'),
+                DB::raw('SUM(li.cost) as cogs'),
+                DB::raw('SUM(li.revenue - li.cost) as gross_profit')
             )
             ->orderBy('l.name')
             ->get();

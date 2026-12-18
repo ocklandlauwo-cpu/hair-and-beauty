@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { dashboardApi, type ShopBreakdown, type TopShop } from '@/api/dashboard'
+import { dashboardApi, type ShopBreakdown, type StationeryDashboard, type TopShop } from '@/api/dashboard'
 import { newsApi } from '@/api/news'
 import { useAuth } from '@/contexts/AuthContext'
 import { useEntitlements } from '@/hooks/useEntitlements'
@@ -96,6 +96,50 @@ export function TopShopsCard({ shops }: { shops: TopShop[] }) {
 }
 
 // ── Page ──────────────────────────────────────────────────────────────────
+/** Stationery: products and services apart (line totals before sale discounts), and services by activity. */
+export function StationerySection({ data }: { data: StationeryDashboard }) {
+  const rows = data.services_by_activity_month
+  return (
+    <section aria-label="Products and services" className="space-y-4">
+      <h2 className="mt-2 text-sm font-semibold text-gray-700">Products and services</h2>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+        <StatCard label="Products Today" value={fmtTzs(data.today.products)} />
+        <StatCard label="Services Today" value={fmtTzs(data.today.services)} />
+        <StatCard label="Products This Month" value={fmtTzs(data.this_month.products)} />
+        <StatCard label="Services This Month" value={fmtTzs(data.this_month.services)} />
+      </div>
+      <div className="rounded-2xl border border-warm-200 bg-white p-5 shadow-sm">
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">Services by activity — this month</p>
+        {rows.length === 0 ? (
+          <p className="mt-3 text-sm text-gray-400">No services sold this month.</p>
+        ) : (
+          <table className="mt-3 w-full text-sm">
+            <thead>
+              <tr className="text-xs text-gray-500">
+                <th className="py-1 text-left font-medium">Activity</th>
+                <th className="py-1 text-right font-medium">Jobs</th>
+                <th className="py-1 text-right font-medium">Sales</th>
+                <th className="py-1 text-right font-medium">Profit</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {rows.map(r => (
+                <tr key={r.activity}>
+                  <td className="py-1.5 text-gray-800">{r.label}</td>
+                  <td className="py-1.5 text-right text-gray-600">{r.lines}</td>
+                  <td className="py-1.5 text-right text-gray-800">{fmtTzs(r.revenue)}</td>
+                  <td className="py-1.5 text-right text-gray-800">{fmtTzs(r.profit)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="mt-2 text-xs text-gray-400">Profit is the service price less the materials it used, at average cost.</p>
+      </div>
+    </section>
+  )
+}
+
 export default function DashboardPage() {
   const { user } = useAuth()
   const access = useEntitlements()
@@ -245,6 +289,8 @@ export default function DashboardPage() {
             />
           </div>
           </>}
+
+          {dashData.stationery && <StationerySection data={dashData.stationery} />}
         </div>
       )}
 

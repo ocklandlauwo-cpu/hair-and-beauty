@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Service;
 use App\Models\User;
 use App\Support\BusinessContext;
 use App\Support\GrossProfit;
+use App\Support\Permissions;
+use App\Support\SaleLines;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -73,7 +76,7 @@ class DashboardController extends Controller
     /** $locationId null = every shop (the consolidated view); otherwise that shop only. */
     private function adminData(?int $locationId = null): array
     {
-        $year  = now()->year;
+        $year = now()->year;
         $month = now()->month;
 
         // Restricts a per-shop breakdown (aliased l) to the chosen shop; $locationId is an int.
@@ -81,12 +84,12 @@ class DashboardController extends Controller
         $atShop = fn (string $column) => fn ($q) => $q->where($column, $locationId);
 
         // ── Totals ──────────────────────────────────────────────────────
-        $salesToday     = (float) DB::table('sales')->when($locationId, $atShop('location_id'))->whereDate('sale_date', today())->where('is_reverted', false)->sum('total_amount');
-        $salesMonth     = (float) DB::table('sales')->when($locationId, $atShop('location_id'))->whereYear('sale_date', $year)->whereMonth('sale_date', $month)->where('is_reverted', false)->sum('total_amount');
-        $expensesMonth  = (float) DB::table('expenses')->when($locationId, $atShop('location_id'))->where('business_line', 'shop')->whereYear('expense_date', $year)->whereMonth('expense_date', $month)->sum('amount');
-        $pendingDist    = DB::table('distributions')->when($locationId, $atShop('to_location_id'))->where('status', 'pending')->count();
+        $salesToday = (float) DB::table('sales')->when($locationId, $atShop('location_id'))->whereDate('sale_date', today())->where('is_reverted', false)->sum('total_amount');
+        $salesMonth = (float) DB::table('sales')->when($locationId, $atShop('location_id'))->whereYear('sale_date', $year)->whereMonth('sale_date', $month)->where('is_reverted', false)->sum('total_amount');
+        $expensesMonth = (float) DB::table('expenses')->when($locationId, $atShop('location_id'))->where('business_line', 'shop')->whereYear('expense_date', $year)->whereMonth('expense_date', $month)->sum('amount');
+        $pendingDist = DB::table('distributions')->when($locationId, $atShop('to_location_id'))->where('status', 'pending')->count();
         // Batches have no location: expiry alerts stay business-wide.
-        $expiryAlerts   = DB::table('v_expiry_alerts')->count();
+        $expiryAlerts = DB::table('v_expiry_alerts')->count();
         $lowStockAlerts = DB::table('v_low_stock_alerts')->when($locationId, $atShop('location_id'))->count();
 
         // ── Profit: sum((unit_price - unit_cost) × quantity) ────────────
@@ -100,6 +103,8 @@ class DashboardController extends Controller
             ->whereMonth('sales.sale_date', $month));
 
         // ── Per-shop breakdowns ─────────────────────────────────────────
+        // Profit by shop counts product and (stationery) service lines.
+        $saleLines = SaleLines::SQL;
         $salesTodayByShop = DB::select("
             SELECT l.id AS location_id, l.name AS location_name,
                    COALESCE(SUM(s.total_amount), 0)::numeric AS total
@@ -133,23 +138,23 @@ class DashboardController extends Controller
 
         $profitTodayByShop = DB::select("
             SELECT l.id AS location_id, l.name AS location_name,
-                   COALESCE(SUM((si.unit_price - si.unit_cost) * si.quantity), 0)::numeric AS total
+                   COALESCE(SUM(li.revenue - li.cost), 0)::numeric AS total
             FROM locations l
             LEFT JOIN sales s ON s.location_id = l.id
                 AND s.sale_date::date = CURRENT_DATE AND s.is_reverted = false
-            LEFT JOIN sale_items si ON si.sale_id = s.id
+            LEFT JOIN {$saleLines} li ON li.sale_id = s.id
             WHERE l.is_active = true{$onlyShop}
             GROUP BY l.id, l.name ORDER BY l.name
         ");
 
         $profitMonthByShop = DB::select("
             SELECT l.id AS location_id, l.name AS location_name,
-                   COALESCE(SUM((si.unit_price - si.unit_cost) * si.quantity), 0)::numeric AS total
+                   COALESCE(SUM(li.revenue - li.cost), 0)::numeric AS total
             FROM locations l
             LEFT JOIN sales s ON s.location_id = l.id
                 AND EXTRACT(YEAR FROM s.sale_date) = ? AND EXTRACT(MONTH FROM s.sale_date) = ?
                 AND s.is_reverted = false
-            LEFT JOIN sale_items si ON si.sale_id = s.id
+            LEFT JOIN {$saleLines} li ON li.sale_id = s.id
             WHERE l.is_active = true{$onlyShop}
             GROUP BY l.id, l.name ORDER BY l.name
         ", [$year, $month]);
@@ -248,66 +253,106 @@ class DashboardController extends Controller
         $fmt = fn (float $v) => number_format($v, 2, '.', '');
 
         $fmtShop = fn ($row) => [
-            'location_id'   => $row->location_id,
+            'location_id' => $row->location_id,
             'location_name' => $row->location_name,
-            'total'         => $fmt((float) $row->total),
+            'total' => $fmt((float) $row->total),
         ];
 
         return [
             'role' => 'admin',
             'sales' => [
-                'today'              => $fmt($salesToday),
-                'today_by_shop'      => collect($salesTodayByShop)->map($fmtShop)->values(),
-                'this_month'         => $fmt($salesMonth),
+                'today' => $fmt($salesToday),
+                'today_by_shop' => collect($salesTodayByShop)->map($fmtShop)->values(),
+                'this_month' => $fmt($salesMonth),
                 'this_month_by_shop' => collect($salesMonthByShop)->map($fmtShop)->values(),
-                'top_shops_month'    => $this->topShopsThisMonth(),
+                'top_shops_month' => $this->topShopsThisMonth(),
             ],
             'expenses' => [
-                'this_month'         => $fmt($expensesMonth),
+                'this_month' => $fmt($expensesMonth),
                 'this_month_by_shop' => collect($expensesMonthByShop)->map($fmtShop)->values(),
             ],
             'profit' => [
-                'today'              => $fmt($profitToday),
-                'today_by_shop'      => collect($profitTodayByShop)->map($fmtShop)->values(),
-                'this_month'         => $fmt($profitMonth),
+                'today' => $fmt($profitToday),
+                'today_by_shop' => collect($profitTodayByShop)->map($fmtShop)->values(),
+                'this_month' => $fmt($profitMonth),
                 'this_month_by_shop' => collect($profitMonthByShop)->map($fmtShop)->values(),
             ],
             'asset_value' => [
-                'total'   => $fmt($assetValue),
+                'total' => $fmt($assetValue),
                 'by_shop' => collect($assetValueByShop)->map($fmtShop)->values(),
             ],
             'store_asset_value' => [
-                'total'       => $fmt($storeAssetValue),
+                'total' => $fmt($storeAssetValue),
                 'by_location' => collect($storeAssetValueByLocation)->map($fmtShop)->values(),
             ],
             'saloon' => [
                 'sales' => [
-                    'today'              => $fmt($saloonSalesToday),
-                    'today_by_shop'      => collect($saloonSalesTodayByShop)->map($fmtShop)->values(),
-                    'this_month'         => $fmt($saloonSalesMonth),
+                    'today' => $fmt($saloonSalesToday),
+                    'today_by_shop' => collect($saloonSalesTodayByShop)->map($fmtShop)->values(),
+                    'this_month' => $fmt($saloonSalesMonth),
                     'this_month_by_shop' => collect($saloonSalesMonthByShop)->map($fmtShop)->values(),
                 ],
                 'profit' => [
-                    'today'              => $fmt($saloonSalesToday * 0.75),
-                    'today_by_shop'      => $saloonProfitTodayByShop->map($fmtShop)->values(),
-                    'this_month'         => $fmt($saloonSalesMonth * 0.75),
+                    'today' => $fmt($saloonSalesToday * 0.75),
+                    'today_by_shop' => $saloonProfitTodayByShop->map($fmtShop)->values(),
+                    'this_month' => $fmt($saloonSalesMonth * 0.75),
                     'this_month_by_shop' => $saloonProfitMonthByShop->map($fmtShop)->values(),
                 ],
                 'expenses' => [
-                    'this_month'         => $fmt($saloonExpensesMonth),
+                    'this_month' => $fmt($saloonExpensesMonth),
                     'this_month_by_shop' => collect($saloonExpensesMonthByShop)->map($fmtShop)->values(),
                 ],
                 'asset_value' => [
-                    'total'   => $fmt($saloonAssetValue),
+                    'total' => $fmt($saloonAssetValue),
                     'by_shop' => collect($saloonAssetValueByShop)->map($fmtShop)->values(),
                 ],
             ],
             'distributions' => ['pending' => (int) $pendingDist],
             'stock' => [
-                'expiry_alerts'    => (int) $expiryAlerts,
+                'expiry_alerts' => (int) $expiryAlerts,
                 'low_stock_alerts' => (int) $lowStockAlerts,
             ],
             'users' => ['active' => $this->activeUsersInBusiness()],
+        ] + (Permissions::businessType(BusinessContext::id()) === 'stationery' ? ['stationery' => $this->stationeryData($locationId)] : []);
+    }
+
+    /**
+     * Stationery: sales split into products and services (line totals, before sale discounts),
+     * and this month's services by activity.
+     */
+    private function stationeryData(?int $locationId): array
+    {
+        $year = now()->year;
+        $month = now()->month;
+        $inShop = fn ($q) => $q->when($locationId, fn ($q) => $q->where('s.location_id', $locationId))->where('s.is_reverted', false);
+        $today = fn ($q) => $q->whereDate('s.sale_date', today());
+        $thisMonth = fn ($q) => $q->whereYear('s.sale_date', $year)->whereMonth('s.sale_date', $month);
+        $products = fn (callable $period) => (float) DB::table('sale_items as si')->join('sales as s', 's.id', '=', 'si.sale_id')
+            ->tap($inShop)->tap($period)->sum(DB::raw('si.unit_price * si.quantity'));
+        $services = fn (callable $period) => (float) DB::table('sale_services as ss')->join('sales as s', 's.id', '=', 'ss.sale_id')
+            ->tap($inShop)->tap($period)->sum(DB::raw('ss.unit_price * ss.quantity'));
+        $fmt = fn (float $v) => number_format($v, 2, '.', '');
+
+        $byActivity = DB::table('sale_services as ss')
+            ->join('sales as s', 's.id', '=', 'ss.sale_id')
+            ->join('services as sv', 'sv.id', '=', 'ss.service_id')
+            ->tap($inShop)->tap($thisMonth)
+            ->groupBy('sv.activity')
+            ->selectRaw('sv.activity, COUNT(*) AS lines, SUM(ss.unit_price * ss.quantity) AS revenue, SUM(ss.unit_price * ss.quantity - ss.material_cost) AS profit')
+            ->orderByDesc('revenue')
+            ->get()
+            ->map(fn ($row) => [
+                'activity' => $row->activity,
+                'label' => Service::ACTIVITIES[$row->activity] ?? $row->activity,
+                'lines' => (int) $row->lines,
+                'revenue' => $fmt((float) $row->revenue),
+                'profit' => $fmt((float) $row->profit),
+            ])->values();
+
+        return [
+            'today' => ['products' => $fmt($products($today)), 'services' => $fmt($services($today))],
+            'this_month' => ['products' => $fmt($products($thisMonth)), 'services' => $fmt($services($thisMonth))],
+            'services_by_activity_month' => $byActivity,
         ];
     }
 
@@ -380,10 +425,10 @@ class DashboardController extends Controller
         ', [$businessId, now()->year, now()->month]));
 
         return collect($rows)->values()->map(fn ($row, $i) => [
-            'rank'        => $i + 1,
+            'rank' => $i + 1,
             'location_id' => (int) $row->location_id,
-            'name'        => $row->name,
-            'total'       => number_format((float) $row->total, 2, '.', ''),
+            'name' => $row->name,
+            'total' => number_format((float) $row->total, 2, '.', ''),
         ])->all();
     }
 
