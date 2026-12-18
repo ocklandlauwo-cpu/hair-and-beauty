@@ -11,7 +11,10 @@ class Business extends Model
 {
     public const MODULES = ['customers', 'saloon_center', 'attendance', 'distribution', 'expiry_tracking', 'wholesale_tier', 'measured_products'];
 
-    public const TYPES = ['retail', 'vehicle'];
+    public const TYPES = ['retail', 'vehicle', 'stationery'];
+
+    /** Types run on the retail engine (products, stock, purchases, sales, shops). */
+    public const RETAIL_FAMILY = ['retail', 'stationery'];
 
     /** New products' wholesale threshold when the business has not set its own (Project 4). */
     public const DEFAULT_WHOLESALE_THRESHOLD = 12;
@@ -29,6 +32,18 @@ class Business extends Model
             'modules' => 'array',
             'settings' => 'array',
         ];
+    }
+
+    /** A stationery business with one shop that buys straight into it: no store, no second shop. */
+    public function isSingleShop(): bool
+    {
+        return ! empty($this->settings['single_shop']);
+    }
+
+    /** Retail and stationery share the retail engine. */
+    public function isRetailFamily(): bool
+    {
+        return in_array($this->business_type ?? 'retail', self::RETAIL_FAMILY, true);
     }
 
     public function isVehicle(): bool

@@ -20,7 +20,7 @@ export type PlanFeature =
 export type BusinessModule =
   | 'customers' | 'saloon_center' | 'attendance' | 'distribution' | 'expiry_tracking' | 'wholesale_tier' | 'measured_products'
 
-export type BusinessType = 'retail' | 'vehicle'
+export type BusinessType = 'retail' | 'vehicle' | 'stationery'
 
 export type LimitName = 'shops' | 'users' | 'products' | 'vehicles'
 

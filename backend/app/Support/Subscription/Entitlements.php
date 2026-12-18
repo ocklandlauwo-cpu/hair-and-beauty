@@ -41,6 +41,7 @@ final class Entitlements
     private const LIMITS_BY_TYPE = [
         'retail' => ['shops', 'users', 'products'],
         'vehicle' => ['vehicles', 'users'],
+        'stationery' => ['shops', 'users', 'products'],
     ];
 
     public const DIRECT_PURCHASE_ROLES = ['admin', 'store_keeper', 'seller'];

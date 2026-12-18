@@ -13,10 +13,10 @@ export type AddonType = (typeof ADDON_TYPES)[number]
 
 export type EntryType = 'subscription' | 'addon' | 'extension'
 
-export const BUSINESS_TYPES = ['retail', 'vehicle'] as const
+export const BUSINESS_TYPES = ['retail', 'vehicle', 'stationery'] as const
 export type BusinessType = (typeof BUSINESS_TYPES)[number]
 
-export const BUSINESS_TYPE_LABEL: Record<BusinessType, string> = { retail: 'Retail', vehicle: 'Vehicle' }
+export const BUSINESS_TYPE_LABEL: Record<BusinessType, string> = { retail: 'Retail', vehicle: 'Vehicle', stationery: 'Stationery' }
 
 /**
  * The choices on the New Business form. "Wholesale & Retail" is a retail business created with
@@ -26,6 +26,7 @@ export const BUSINESS_KINDS = [
   { key: 'retail', label: 'Retail', business_type: 'retail', wholesale: false },
   { key: 'wholesale_retail', label: 'Wholesale & Retail', business_type: 'retail', wholesale: true },
   { key: 'vehicle', label: 'Vehicle', business_type: 'vehicle', wholesale: false },
+  { key: 'stationery', label: 'Stationery', business_type: 'stationery', wholesale: false },
 ] as const satisfies readonly { key: string; label: string; business_type: BusinessType; wholesale: boolean }[]
 
 /** A business's type as shown to the Super Admin. */
@@ -218,6 +219,8 @@ export interface CreateBusinessPayload {
   shops?: string[]
   /** Retail only: create as "Wholesale & Retail" (wholesale_tier module on). */
   wholesale?: boolean
+  /** Stationery only: one shop that buys straight into it (no store, no distribution). */
+  single_shop?: boolean
 }
 
 export interface UpdateBusinessPayload {

@@ -107,7 +107,11 @@ it('credits a payment to the vehicle the driver had on the payment date', functi
     v6Pay($ag, 9000, 0);
 
     $byVehicle = BusinessContext::run($b, fn () => FleetFinance::collectedByVehicle(v6Date(-5), v6Date(0)));
-    expect($byVehicle)->toBe([$ag->vehicle_id => 7000.0, $other->id => 9000.0]);
+    // Per-vehicle amounts; the order of the keys is not part of the contract.
+    ksort($byVehicle);
+    $expected = [$ag->vehicle_id => 7000.0, $other->id => 9000.0];
+    ksort($expected);
+    expect($byVehicle)->toBe($expected);
 
     $rows = $this->getJson('/api/v1/vehicle-reports/collections?from='.v6Date(-5).'&to='.v6Date(0))->json('data.rows');
     expect(array_column($rows, 'vehicle'))->toBe(['AT1', 'AT2']);

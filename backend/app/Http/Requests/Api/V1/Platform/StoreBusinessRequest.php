@@ -30,7 +30,7 @@ class StoreBusinessRequest extends FormRequest
         if (is_string($this->input('contact_phone')) && trim($this->input('contact_phone')) !== '') {
             $this->merge(['contact_phone' => PhoneNumber::normalize($this->input('contact_phone'))]);
         }
-        if ($this->input('business_type') !== 'vehicle' && ! $this->has('store_name')) {
+        if ($this->input('business_type') !== 'vehicle' && ! $this->singleShop() && ! $this->filled('store_name')) {
             $this->merge(['store_name' => 'Main Store']);
         }
     }
@@ -77,12 +77,20 @@ class StoreBusinessRequest extends FormRequest
             ],
             'admin.password' => ['required', 'string', 'min:8'],
 
-            // A vehicle business has no store or shops: the fields are ignored.
-            'store_name' => ['exclude_if:business_type,vehicle', 'required', 'string', 'max:100'],
-            'shops' => ['exclude_if:business_type,vehicle', 'required', 'array', 'min:1'],
+            // A vehicle business has no store or shops: the fields are ignored. A single-shop stationery
+            // business has exactly one shop and no store.
+            'store_name' => $this->singleShop() ? ['exclude'] : ['exclude_if:business_type,vehicle', 'required', 'string', 'max:100'],
+            'shops' => ['exclude_if:business_type,vehicle', 'required', 'array', 'min:1', ...($this->singleShop() ? ['max:1'] : [])],
+            'single_shop' => ['exclude_unless:business_type,stationery', 'sometimes', 'boolean'],
             'shops.*' => ['exclude_if:business_type,vehicle', 'required', 'string', 'max:100', 'distinct'],
             // "Wholesale & Retail": a retail business created with the wholesale_tier module on.
             'wholesale' => ['exclude_if:business_type,vehicle', 'sometimes', 'boolean'],
         ];
+    }
+
+    /** A stationery business that buys straight into its one shop (no store, no distribution). */
+    public function singleShop(): bool
+    {
+        return $this->input('business_type') === 'stationery' && filter_var($this->input('single_shop'), FILTER_VALIDATE_BOOLEAN);
     }
 }

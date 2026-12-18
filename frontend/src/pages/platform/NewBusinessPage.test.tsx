@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -23,6 +23,7 @@ vi.mock('@/api/platform', async (importOriginal) => {
 const plans = [
   { id: 1, code: 'starter', name: 'Starter', monthly_price: '25000.00', annual_price: '287500.00', max_shops: 1, max_users: 3, max_products: 2000, sms_per_month: 0, features: [], is_active: true },
   { id: 2, code: 'business', name: 'Business', monthly_price: '40000.00', annual_price: '460000.00', max_shops: 3, max_users: 10, max_products: 10000, sms_per_month: 40, features: [], is_active: true },
+  { id: 21, code: 'stat_starter', name: 'Starter', monthly_price: '25000.00', annual_price: '287500.00', max_shops: 1, max_users: 3, max_products: 2000, sms_per_month: 0, features: [], is_active: true, business_type: 'stationery' },
   { id: 9, code: 'veh_starter', name: 'Fleet Starter', monthly_price: '10000.00', annual_price: '100000.00', max_shops: 0, max_users: 3, max_products: null, sms_per_month: 150, features: [], is_active: true, business_type: 'vehicle', max_vehicles: 5 },
 ]
 
@@ -204,6 +205,36 @@ describe('NewBusinessPage', () => {
     expect(payload.business_type).toBe('vehicle')
     expect(payload.plan_id).toBe(9)
     expect(payload).not.toHaveProperty('shops')
+    expect(payload).not.toHaveProperty('store_name')
+  })
+
+  it('creates a stationery business with a store and shops on a stationery plan', async () => {
+    setup()
+    const user = userEvent.setup()
+    await screen.findByRole('option', { name: /Starter/ })
+    await user.click(screen.getByLabelText('Stationery'))
+    await waitFor(() => expect(screen.getByLabelText('Plan')).toHaveValue('21'))
+    expect(screen.getByLabelText('Central store name')).toBeInTheDocument()
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Create business' }))
+    expect(await screen.findByText('detail page')).toBeInTheDocument()
+    const payload = vi.mocked(platformApi.createBusiness).mock.calls[0][0]
+    expect(payload).toMatchObject({ business_type: 'stationery', plan_id: 21, single_shop: false, store_name: 'Main Store', shops: ['Kariakoo'] })
+  })
+
+  it('creates a single-shop stationery business without a store or a second shop', async () => {
+    setup()
+    const user = userEvent.setup()
+    await screen.findByRole('option', { name: /Starter/ })
+    await user.click(screen.getByLabelText('Stationery'))
+    await user.click(screen.getByLabelText(/Single shop/))
+    expect(screen.queryByLabelText('Central store name')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add shop' })).toBeNull()
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Create business' }))
+    expect(await screen.findByText('detail page')).toBeInTheDocument()
+    const payload = vi.mocked(platformApi.createBusiness).mock.calls[0][0]
+    expect(payload).toMatchObject({ business_type: 'stationery', single_shop: true, shops: ['Kariakoo'] })
     expect(payload).not.toHaveProperty('store_name')
   })
 })

@@ -32,6 +32,7 @@ const schema = z
   .object({
     business_type: z.enum(BUSINESS_TYPES),
     wholesale: z.boolean(),
+    single_shop: z.boolean(),
     name: z.string().trim().min(1, 'Business name is required').max(150),
     industry: z.string().trim().min(1, 'Industry is required').max(50),
     contact_phone: z.string().trim().min(1, 'Phone is required').max(20),
@@ -64,9 +65,11 @@ const schema = z
     if (v.paid_at === '') ctx.addIssue({ code: 'custom', path: ['paid_at'], message: 'Enter the payment date' })
   })
   .superRefine((v, ctx) => {
-    // Store and shops only exist for a retail business.
-    if (v.business_type !== 'retail') return
-    if (v.store_name.trim() === '') ctx.addIssue({ code: 'custom', path: ['store_name'], message: 'Store name is required' })
+    // Store and shops exist for retail and stationery; a single-shop stationery business has no store.
+    if (v.business_type === 'vehicle') return
+    const singleShop = v.business_type === 'stationery' && v.single_shop
+    if (!singleShop && v.store_name.trim() === '') ctx.addIssue({ code: 'custom', path: ['store_name'], message: 'Store name is required' })
+    if (singleShop && v.shops.length > 1) ctx.addIssue({ code: 'custom', path: ['shops'], message: 'A single-shop business has exactly one shop' })
     if (v.shops.length < 1) ctx.addIssue({ code: 'custom', path: ['shops'], message: 'Add at least one shop' })
     v.shops.forEach((s, i) => {
       if (s.name.trim() === '') ctx.addIssue({ code: 'custom', path: ['shops', i, 'name'], message: 'Shop name is required' })
@@ -99,6 +102,11 @@ function toPayload(v: FormValues): CreateBusinessPayload {
     payload.store_name = v.store_name.trim()
     payload.shops = v.shops.map((s) => s.name.trim())
     payload.wholesale = v.wholesale
+  }
+  if (v.business_type === 'stationery') {
+    payload.shops = v.shops.map((s) => s.name.trim())
+    payload.single_shop = v.single_shop
+    if (!v.single_shop) payload.store_name = v.store_name.trim()
   }
   if (v.start === 'payment') {
     payload.payment = {
@@ -137,6 +145,7 @@ export default function NewBusinessPage() {
     defaultValues: {
       business_type: 'retail',
       wholesale: false,
+      single_shop: false,
       name: '', industry: '', contact_phone: '', owner_name: '', contact_email: '', address: '', tin: '',
       plan_id: '', start: 'trial',
       billing_cycle: 'monthly', period_start: '', amount: '', payment_method: '', payment_reference: '', paid_at: todayStr(),
@@ -148,6 +157,7 @@ export default function NewBusinessPage() {
   const shops = useFieldArray({ control, name: 'shops' })
   const type = watch('business_type')
   const wholesale = watch('wholesale')
+  const singleShop = type === 'stationery' && watch('single_shop')
   const activePlans = useMemo(() => (plans.data ?? []).filter((p) => p.is_active && (p.business_type ?? 'retail') === type), [plans.data, type])
 
   const start = watch('start')
@@ -210,6 +220,11 @@ export default function NewBusinessPage() {
               /> {k.label}
             </label>
           ))}
+          {type === 'stationery' && (
+            <p className="text-xs text-gray-500">
+              Sells products and services (photocopy, printing, binding…). Services take their materials from stock.
+            </p>
+          )}
           {type === 'retail' && (
             <p className="text-xs text-gray-500">
               {wholesale
@@ -317,11 +332,31 @@ export default function NewBusinessPage() {
         </div>
       </Section>
 
-      {type === 'retail' && (
-      <Section title="Store and shops">
-        <Field id="nb-store" label="Central store name" error={errors.store_name?.message}>
-          <input id="nb-store" {...register('store_name')} className={inputClass} />
-        </Field>
+      {type !== 'vehicle' && (
+      <Section title={singleShop ? 'Shop' : 'Store and shops'}>
+        {type === 'stationery' && (
+          <label className="flex items-start gap-2 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={singleShop}
+              onChange={(e) => {
+                setValue('single_shop', e.target.checked)
+                // One shop only: keep the first.
+                if (e.target.checked && shops.fields.length > 1) shops.replace([getValues('shops')[0]])
+              }}
+            />
+            <span>
+              Single shop — buy directly into the shop
+              <span className="block text-xs text-gray-500">No central store or distribution, and no second shop can be added.</span>
+            </span>
+          </label>
+        )}
+        {!singleShop && (
+          <Field id="nb-store" label="Central store name" error={errors.store_name?.message}>
+            <input id="nb-store" {...register('store_name')} className={inputClass} />
+          </Field>
+        )}
         <div className="space-y-3">
           {shops.fields.map((f, i) => (
             <div key={f.id} className="flex items-end gap-2">
@@ -342,9 +377,11 @@ export default function NewBusinessPage() {
             </div>
           ))}
           {errors.shops?.message && <p className="text-xs text-red-600">{errors.shops.message}</p>}
-          <button type="button" onClick={() => shops.append({ name: '' })} className={`${secondaryButton} flex items-center gap-1.5`}>
-            <Plus size={16} /> Add shop
-          </button>
+          {!singleShop && (
+            <button type="button" onClick={() => shops.append({ name: '' })} className={`${secondaryButton} flex items-center gap-1.5`}>
+              <Plus size={16} /> Add shop
+            </button>
+          )}
         </div>
       </Section>
       )}

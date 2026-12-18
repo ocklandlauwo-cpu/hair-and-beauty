@@ -4,6 +4,7 @@ import RoleRoute from '@/components/RoleRoute'
 import EntitlementRoute from '@/components/EntitlementRoute'
 import PermissionRoute from '@/components/PermissionRoute'
 import BusinessTypeRoute from '@/components/BusinessTypeRoute'
+import { RETAIL_FAMILY } from '@/lib/businessType'
 import HomeRoute from '@/components/HomeRoute'
 import RolesPage from '@/pages/RolesPage'
 import BrandedLoginPage from '@/pages/auth/BrandedLoginPage'
@@ -167,7 +168,8 @@ export const appRoutes: RouteObject[] = [
           },
           // Retail business: everything else
           {
-            element: <BusinessTypeRoute type="retail" />,
+            // The retail engine: retail and stationery businesses.
+            element: <BusinessTypeRoute types={RETAIL_FAMILY} />,
             children: [
           { path: 'products', element: <ProductsPage /> },
           { path: 'stock', element: <StockPage /> },

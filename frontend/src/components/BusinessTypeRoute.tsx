@@ -7,7 +7,8 @@ import type { BusinessType } from '@/types'
  * whose index shows the right home (dashboard for retail, Fleet for vehicle). The server
  * refuses the other type's endpoints either way.
  */
-export default function BusinessTypeRoute({ type }: { type: BusinessType }) {
+export default function BusinessTypeRoute({ type, types }: { type?: BusinessType; types?: readonly BusinessType[] }) {
   const { businessType } = useEntitlements()
-  return businessType === type ? <Outlet /> : <Navigate to="/" replace />
+  const allowed = types ?? (type ? [type] : [])
+  return allowed.includes(businessType) ? <Outlet /> : <Navigate to="/" replace />
 }

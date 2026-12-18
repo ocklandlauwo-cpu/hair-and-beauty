@@ -20,14 +20,15 @@ class RequireBusinessType
 {
     public const MESSAGE = "This feature isn't available for this type of business.";
 
-    public function handle(Request $request, Closure $next, string $type): Response
+    /** `business-type:retail,stationery` accepts any of the listed types. */
+    public function handle(Request $request, Closure $next, string ...$types): Response
     {
         $user = $request->user();
 
         // Only the type column is read: building Entitlements here would cost every request extra
         // queries (this runs before business-access and its memoised status).
         if ($user !== null && $user->business_id !== null
-            && Permissions::businessType((int) $user->business_id) !== $type) {
+            && ! in_array(Permissions::businessType((int) $user->business_id), $types, true)) {
             return self::mismatchResponse();
         }
 

@@ -44,11 +44,12 @@ final class Permissions
 
     private const ANY_BASE = ['admin', 'store_keeper', 'seller'];
 
-    private const RETAIL = ['retail'];
+    /** The retail engine's keys apply to retail and stationery businesses. */
+    private const RETAIL = ['retail', 'stationery'];
 
     private const VEHICLE = ['vehicle'];
 
-    private const ALL_TYPES = ['retail', 'vehicle'];
+    private const ALL_TYPES = ['retail', 'vehicle', 'stationery'];
 
     /**
      * fixed_by_base: the key is decided by the base role (pure data scope: RLS and the base role
@@ -162,6 +163,7 @@ final class Permissions
     /** business type → the base roles its roles and users may have */
     public const BASES_BY_TYPE = [
         'retail' => ['admin', 'store_keeper', 'seller'],
+        'stationery' => ['admin', 'store_keeper', 'seller'],
         'vehicle' => ['admin'],
     ];
 

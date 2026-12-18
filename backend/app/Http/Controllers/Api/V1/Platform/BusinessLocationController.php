@@ -34,6 +34,9 @@ class BusinessLocationController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'type' => ['required', Rule::in(['store', 'shop'])],
         ]);
+        if ($business->isSingleShop()) {
+            throw ValidationException::withMessages(['type' => 'This business works with one shop only: no store or second shop can be added.']);
+        }
 
         $location = BusinessContext::run($business, fn () => Location::create($data + ['is_active' => true]));
 

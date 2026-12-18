@@ -25,8 +25,8 @@ function insertPlan(array $overrides = []): void
 }
 
 it('has the type constants and isVehicle helper', function () {
-    expect(Business::TYPES)->toBe(['retail', 'vehicle'])
-        ->and(Plan::TYPES)->toBe(['retail', 'vehicle'])
+    expect(Business::TYPES)->toBe(['retail', 'vehicle', 'stationery'])
+        ->and(Plan::TYPES)->toBe(['retail', 'vehicle', 'stationery'])
         ->and((new Business(['business_type' => 'vehicle']))->isVehicle())->toBeTrue()
         ->and((new Business(['business_type' => 'retail']))->isVehicle())->toBeFalse();
 });

@@ -42,11 +42,13 @@ class CreateBusiness
                 'tin' => $data['tin'] ?? null,
                 'plan_id' => $data['plan_id'],
                 'business_type' => $data['business_type'],
-                // Wholesale & Retail = retail with wholesale prices and the quantity threshold.
-                'modules' => ! empty($data['wholesale']) ? ['wholesale_tier'] : [],
+                'modules' => self::initialModules($data),
                 'trial_ends_at' => $isTrial ? $today->copy()->addDays(self::TRIAL_DAYS - 1)->toDateString() : null,
                 'is_active' => true,
-            ]);
+            ] + ($data['business_type'] === 'stationery'
+                // Stationery: whether it is one shop buying straight into it (no store, no distribution).
+                ? ['settings' => ['single_shop' => ! empty($data['single_shop'])]]
+                : []));
 
             if (! $isTrial) {
                 $this->recordFirstPayment($business, $data['payment'], $actor, $today);
@@ -60,9 +62,11 @@ class CreateBusiness
                 // Built-in roles and payment methods first: the first admin gets Administrator.
                 $roles = BusinessDefaults::seed($data['business_type']);
 
-                // A vehicle business has no store or shops.
-                if ($data['business_type'] === 'retail') {
-                    Location::create(['name' => $data['store_name'], 'type' => 'store']);
+                // A vehicle business has no store or shops; a single-shop stationery business has no store.
+                if (in_array($data['business_type'], Business::RETAIL_FAMILY, true)) {
+                    if (! empty($data['store_name'])) {
+                        Location::create(['name' => $data['store_name'], 'type' => 'store']);
+                    }
                     foreach ($data['shops'] as $shop) {
                         Location::create(['name' => $shop, 'type' => 'shop']);
                     }
@@ -83,6 +87,19 @@ class CreateBusiness
 
             return $business;
         });
+    }
+
+    /**
+     * Modules a new business starts with. Wholesale & Retail = retail with the wholesale tier.
+     * Stationery with a store and shops distributes from the store; single-shop has no distribution.
+     */
+    private static function initialModules(array $data): array
+    {
+        if ($data['business_type'] === 'stationery') {
+            return empty($data['single_shop']) ? ['distribution'] : [];
+        }
+
+        return ! empty($data['wholesale']) ? ['wholesale_tier'] : [];
     }
 
     private function recordFirstPayment(Business $business, array $payment, ?User $actor, Carbon $today): void

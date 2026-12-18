@@ -64,7 +64,8 @@ it('refuses every retail route to a vehicle business admin with business_type_mi
     $exercised = 0;
     $skipped = [];
     foreach (Route::getRoutes()->getRoutes() as $route) {
-        if (! in_array('business-type:retail', $route->gatherMiddleware(), true)) {
+        // The retail engine is shared by retail and stationery (stationery spec, 18 Dec 2026).
+        if (! in_array('business-type:retail,stationery', $route->gatherMiddleware(), true)) {
             continue;
         }
         $uri = '/'.preg_replace('/\{[^}]+\}/', '1', $route->uri());
@@ -171,9 +172,9 @@ it('never shows Fleet keys to a retail business', function () {
 it('tags every permission key with its business types', function () {
     foreach (Permissions::ALL as $key => $def) {
         $expected = match (true) {
-            in_array($key, ['users.manage', 'roles.manage', 'settings.manage'], true) => ['retail', 'vehicle'],
+            in_array($key, ['users.manage', 'roles.manage', 'settings.manage'], true) => ['retail', 'vehicle', 'stationery'],
             str_starts_with($key, 'fleet.') || str_starts_with($key, 'rent.') || in_array($key, ['drivers.manage', 'assignments.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'contracts.approve'], true) => ['vehicle'],
-            default => ['retail'],
+            default => ['retail', 'stationery'],
         };
         expect($def['types'])->toBe($expected, $key);
     }

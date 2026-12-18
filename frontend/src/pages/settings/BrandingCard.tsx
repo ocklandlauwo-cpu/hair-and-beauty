@@ -5,6 +5,7 @@ import { ImageUp, Trash2 } from 'lucide-react'
 import { businessApi, LOGO_ACCEPT, LOGO_MAX_BYTES, type BusinessBrand } from '@/api/business'
 import { useBusinessBrand } from '@/hooks/useBusinessBrand'
 import { useEntitlements } from '@/hooks/useEntitlements'
+import { isRetailFamily } from '@/lib/businessType'
 import { apiErrorMessage } from '@/components/platform/platformUi'
 import { applyBrand } from './brandCache'
 
@@ -16,7 +17,7 @@ export default function BrandingCard() {
   const qc = useQueryClient()
   const brand = useBusinessBrand()
   // The wholesale threshold is a retail setting.
-  const retail = useEntitlements().businessType === 'retail'
+  const retail = isRetailFamily(useEntitlements().businessType)
   // The latest server answer wins over the session copy until /auth/me refreshes.
   const [saved, setSaved] = useState<BusinessBrand | null>(null)
   const logoUrl = saved ? saved.logo_url : brand?.logoUrl ?? null

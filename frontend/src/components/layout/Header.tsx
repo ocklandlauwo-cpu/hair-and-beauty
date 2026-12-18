@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import PendingDistributionsBell from './PendingDistributionsBell'
 import LowStockBell from './LowStockBell'
 import { useEntitlements } from '@/hooks/useEntitlements'
+import { isRetailFamily } from '@/lib/businessType'
 import { loginPath } from '@/lib/brandedLogin'
 import { useBusinessBrand } from '@/hooks/useBusinessBrand'
 
@@ -16,7 +17,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
   const { hasModule, businessType } = useEntitlements()
   const hasDistribution = hasModule('distribution')
   // The bells read retail endpoints (stock alerts, distributions): a vehicle business gets none.
-  const retail = businessType === 'retail'
+  const retail = isRetailFamily(businessType)
   const navigate = useNavigate()
   const brand = useBusinessBrand()
 

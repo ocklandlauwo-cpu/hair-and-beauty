@@ -166,7 +166,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
         Route::put('/payment-methods/{paymentMethod}', [PaymentMethodController::class, 'update'])->whereNumber('paymentMethod')->name('payment-methods.update');
 
         // Retail (hair & beauty distribution) only.
-        Route::middleware('business-type:retail')->group(function () {
+        // The retail engine: retail and stationery businesses.
+        Route::middleware('business-type:retail,stationery')->group(function () {
             // Catalogue
             Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
             Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');

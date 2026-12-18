@@ -15,7 +15,7 @@ class Plan extends Model
         'ai_reports', 'asked_products',
     ];
 
-    public const TYPES = ['retail', 'vehicle'];
+    public const TYPES = ['retail', 'vehicle', 'stationery'];
 
     protected $fillable = [
         'code', 'name', 'monthly_price', 'annual_price', 'max_shops', 'max_users',
