@@ -7,6 +7,10 @@ import { toast } from 'sonner'
 import { platformApi } from '@/api/platform'
 import NewBusinessPage from './NewBusinessPage'
 
+// Every test here types through the long wizard form with userEvent (≈1.5 s alone); under a full
+// parallel run that can pass the default 5 s, so the whole file gets 15 s.
+vi.setConfig({ testTimeout: 15_000 })
+
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 vi.mock('@/api/platform', async (importOriginal) => {
@@ -143,7 +147,7 @@ describe('NewBusinessPage', () => {
       payment_reference: 'MP123',
       paid_at: '2026-11-28',
     })
-  }, 15_000) // a long form typed through userEvent: slow under a full parallel run
+  })
 
   it('defaults to Retail and lists only retail plans', async () => {
     setup()

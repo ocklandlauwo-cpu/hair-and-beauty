@@ -68,6 +68,7 @@ use App\Http\Controllers\Api\V1\SaloonSaleController;
 use App\Http\Controllers\Api\V1\SaloonServiceController;
 use App\Http\Controllers\Api\V1\AssetController;
 use App\Http\Controllers\Api\V1\MachineReadingController;
+use App\Http\Controllers\Api\V1\WastageController;
 use App\Http\Controllers\Api\V1\MaterialUseController;
 use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\SaloonToolController;
@@ -316,6 +317,13 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('/machine-readings/{reading}/review', [MachineReadingController::class, 'review'])->whereNumber('reading')->name('machine-readings.review');
             Route::get('/machine-readings/{reading}/edits', [MachineReadingController::class, 'edits'])->whereNumber('reading')->name('machine-readings.edits');
             Route::get('/reports/counters', [MachineReadingController::class, 'report'])->name('reports.counters');
+            // Phase 2: wastage (wastage.record / wastage.approve, checked in the controller).
+            Route::get('/wastage', [WastageController::class, 'index'])->name('wastage.index');
+            Route::post('/wastage', [WastageController::class, 'store'])->name('wastage.store');
+            Route::post('/wastage/{entry}/approve', [WastageController::class, 'approve'])->whereNumber('entry')->name('wastage.approve');
+            Route::post('/wastage/{entry}/reject', [WastageController::class, 'reject'])->whereNumber('entry')->name('wastage.reject');
+            Route::post('/wastage/{entry}/reverse', [WastageController::class, 'reverse'])->whereNumber('entry')->name('wastage.reverse');
+            Route::get('/reports/wastage', [WastageController::class, 'report'])->name('reports.wastage');
         });
 
         // Vehicle (fleet) only: filled by the fleet routes (Vehicle V1 Tasks 6-9).

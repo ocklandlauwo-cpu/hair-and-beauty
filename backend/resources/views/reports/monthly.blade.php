@@ -73,6 +73,9 @@
         <tbody>
             <tr><td>Gross Profit</td><td class="right">{{ number_format($totals['gross_profit'], 0, '.', ',') }} TZS</td></tr>
             <tr><td>Total Expenses</td><td class="right">{{ number_format($totals['expenses'], 0, '.', ',') }} TZS</td></tr>
+            @if(($totals['wastage'] ?? 0) > 0)
+            <tr><td>Wastage (materials)</td><td class="right">{{ number_format($totals['wastage'], 0, '.', ',') }} TZS</td></tr>
+            @endif
             <tr class="total"><td>Net Profit</td><td class="right">{{ number_format($totals['net_profit'], 0, '.', ',') }} TZS</td></tr>
         </tbody>
     </table>

@@ -73,10 +73,13 @@ final class CounterReconciliation
             ->sum(DB::raw('ss.quantity * sv.clicks_per_unit'));
     }
 
-    /** Approved wastage pages on this machine and counter (filled by stage P2-3). */
+    /** Approved (not reversed) wastage pages on this machine and counter that day (P2-3). */
     public static function wastagePages(Asset $asset, string $counter, string $date): int
     {
-        return 0;
+        return (int) DB::table('wastage_entries')
+            ->where('asset_id', $asset->id)->where('counter', $counter)
+            ->where('status', 'approved')->whereDate('entry_date', $date)
+            ->sum('pages');
     }
 
     /** The lowest price among the active services on this machine and counter, or null when none. */

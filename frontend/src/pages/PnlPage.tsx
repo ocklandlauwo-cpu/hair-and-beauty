@@ -91,6 +91,7 @@ export default function PnlPage() {
               { label: 'Cost of Goods Sold', value: data.cost_of_goods_sold, color: 'text-gray-500' },
               { label: 'Gross Profit', value: data.gross_profit, color: 'text-blue-700' },
               { label: 'Total Expenses', value: data.expenses, color: 'text-red-600' },
+              ...(Number(data.wastage ?? 0) > 0 ? [{ label: 'Wastage (materials)', value: data.wastage!, color: 'text-red-600' }] : []),
               { label: 'Net Profit', value: data.net_profit, color: Number(data.net_profit) >= 0 ? 'text-green-700' : 'text-red-700' },
             ].map(({ label, value, color }) => (
               <div key={label} className="rounded-lg border border-gray-200 bg-white p-5">

@@ -30,6 +30,8 @@ export interface PnlData {
   cost_of_goods_sold: string
   gross_profit: string
   expenses: string
+  /** Stationery: approved wastage (materials lost); 0 elsewhere, absent on older responses. */
+  wastage?: string
   net_profit: string
   expense_breakdown: Array<{ category: string; total: string }>
 }

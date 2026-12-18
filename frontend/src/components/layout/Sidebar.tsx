@@ -5,7 +5,7 @@ import {
   Users, TrendingUp, Clock, Receipt, UserRound, Tag, BarChart2,
   BrainCircuit, TrendingDown, ChevronDown, Trophy, Zap, Settings, RefreshCw,
   FileBarChart, MessageSquare, Scissors, Landmark, Percent, BadgeCheck, Lock, SlidersHorizontal, ShieldCheck,
-  Car, IdCard, Link2, Wallet, TriangleAlert, BellRing, Printer, Layers, Wrench, Gauge,
+  Car, IdCard, Link2, Wallet, TriangleAlert, BellRing, Printer, Layers, Wrench, Gauge, Recycle,
   type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -54,6 +54,7 @@ const allEntries: TopLevelEntry[] = [
   { kind: 'link', to: '/saloon-center',   label: 'Saloon Center',  icon: Scissors,        roles: ['admin', 'store_keeper', 'seller'], modules: ['saloon_center'] },
   { kind: 'link', to: '/expenses',        label: 'Expenses',       icon: Receipt,         roles: ['admin'] },
   { kind: 'link', to: '/counters',        label: 'Machine Counters', icon: Gauge,         roles: ['admin', 'seller'], perm: 'counters.record', visible: (access) => access.businessType === 'stationery' },
+  { kind: 'link', to: '/wastage',         label: 'Wastage',          icon: Recycle,       roles: ['admin', 'store_keeper', 'seller'], perm: 'wastage.record', visible: (access) => access.businessType === 'stationery' },
   { kind: 'link', to: '/equipment',       label: 'Equipment',      icon: Wrench,          roles: ['admin'], perm: 'equipment.manage', visible: (access) => access.businessType === 'stationery' },
   { kind: 'link', to: '/subscription',    label: 'Subscription',   icon: BadgeCheck,      roles: ['admin'], perm: 'settings.manage' },
   { kind: 'link', to: '/bank',            label: 'Bank Transactions', icon: Landmark,     roles: ['admin'], perm: 'bank.manage', feature: 'bank_cash' },

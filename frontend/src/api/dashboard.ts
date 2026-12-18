@@ -107,6 +107,8 @@ export interface StationeryActivityRow {
 }
 
 export interface StationeryDashboard {
+  /** P2-3 (wastage.approve only): entries waiting for approval, and this month's approved cost. */
+  wastage?: { pending: number; this_month_cost: string }
   /** P2-2 (counters.review only): today's unaccounted pages (unreviewed) and readings waiting for review. */
   counters?: { today_unaccounted_pages: number; today_value: string; needs_review: number }
   /** Phase 2 equipment register: book value of assets in use, and maintenance due within 7 days or past. */

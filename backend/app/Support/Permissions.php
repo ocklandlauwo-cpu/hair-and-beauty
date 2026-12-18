@@ -112,6 +112,8 @@ final class Permissions
         'equipment.manage' => ['label' => 'Manage equipment and its maintenance', 'group' => 'Business', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::STATIONERY],
         'counters.record' => ['label' => 'Record machine counter readings', 'group' => 'Business', 'allowed_bases' => self::ADMIN_SELLER, 'types' => self::STATIONERY],
         'counters.review' => ['label' => 'Review machine counter discrepancies', 'group' => 'Business', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::STATIONERY],
+        'wastage.record' => ['label' => 'Record wastage', 'group' => 'Stock', 'allowed_bases' => self::ANY_BASE, 'types' => self::STATIONERY],
+        'wastage.approve' => ['label' => 'Approve, reject and reverse wastage', 'group' => 'Stock', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::STATIONERY],
 
         'fleet.view' => ['label' => 'View vehicles, drivers and assignments', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
         'fleet.manage' => ['label' => 'Add and edit vehicles and vehicle types', 'group' => 'Fleet', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::VEHICLE],
@@ -141,7 +143,7 @@ final class Permissions
             'expenses.record', 'expenses.view_all', 'reconciliations.submit', 'reconciliations.verify', 'bank.manage',
             'reports.pnl', 'reports.sales', 'reports.download', 'reports.insights', 'dashboard.business',
             'users.manage', 'roles.manage', 'attendance.clock', 'attendance.view_all',
-            'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage', 'services.manage', 'equipment.manage', 'counters.record', 'counters.review',
+            'settings.manage', 'news.manage', 'saloon.record', 'saloon.manage', 'services.manage', 'equipment.manage', 'counters.record', 'counters.review', 'wastage.record', 'wastage.approve',
             'fleet.view', 'fleet.manage', 'drivers.manage', 'assignments.manage', 'fleet.expenses', 'fleet.incidents',
             'rent.view', 'rent.manage', 'payments.record', 'payments.approve', 'payments.void', 'suspensions.approve', 'rent.reconcile',
             'contracts.approve',
@@ -168,7 +170,7 @@ final class Permissions
 
     /** Extra default keys by business type and base role, on top of DEFAULTS (stationery sellers record counter readings). */
     public const TYPE_DEFAULTS = [
-        'stationery' => ['seller' => ['counters.record']],
+        'stationery' => ['seller' => ['counters.record', 'wastage.record'], 'store_keeper' => ['wastage.record']],
     ];
 
     /** @return list<string> the defaults of a built-in role on $base in a business of $type */

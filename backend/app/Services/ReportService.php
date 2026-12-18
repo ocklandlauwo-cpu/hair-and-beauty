@@ -91,7 +91,10 @@ class ReportService
         $totalCogs = $salesByLocation->sum('cogs');
         $totalGrossProfit = $totalRevenue - $totalCogs;
         $totalExpenses = $expenses->sum('total');
-        $netProfit = $totalGrossProfit - $totalExpenses;
+        // Stationery: approved wastage (materials lost) is its own cost. 0 for other business types.
+        $totalWastage = (float) DB::table('wastage_entries')->where('status', 'approved')
+            ->whereBetween('entry_date', [$from, $to])->sum('total_cost');
+        $netProfit = $totalGrossProfit - $totalExpenses - $totalWastage;
 
         // The current business's display name and logo (data URI: dompdf does not fetch URLs).
         $business = BusinessContext::id() === null ? null : Business::find(BusinessContext::id());
@@ -111,6 +114,7 @@ class ReportService
                 'cogs' => $totalCogs,
                 'gross_profit' => $totalGrossProfit,
                 'expenses' => $totalExpenses,
+                'wastage' => $totalWastage,
                 'net_profit' => $netProfit,
             ],
         ];

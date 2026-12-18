@@ -88,8 +88,15 @@ class PnlController extends Controller
                 'total' => number_format((float) $row->total, 2, '.', ''),
             ]);
 
+        // Stationery: approved wastage is a cost of its own (materials lost, not sold). 0 elsewhere.
+        $wastage = number_format((float) DB::table('wastage_entries')
+            ->where('status', 'approved')
+            ->whereBetween('entry_date', [$from, $to])
+            ->when($locationId, fn ($q) => $q->where('location_id', $locationId))
+            ->sum('total_cost'), 2, '.', '');
+
         $grossProfit = bcsub($revenue, $cogs, 2);
-        $netProfit = bcsub($grossProfit, $totalExpenses, 2);
+        $netProfit = bcsub(bcsub($grossProfit, $totalExpenses, 2), $wastage, 2);
 
         return response()->json([
             'data' => [
@@ -99,6 +106,7 @@ class PnlController extends Controller
                 'cost_of_goods_sold' => $cogs,
                 'gross_profit' => $grossProfit,
                 'expenses' => $totalExpenses,
+                'wastage' => $wastage,
                 'net_profit' => $netProfit,
                 'expense_breakdown' => $expenseBreakdown,
             ],

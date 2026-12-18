@@ -366,7 +366,13 @@ class DashboardController extends Controller
             ->map(fn ($a) => ['asset_id' => $a->id, 'code' => $a->code, 'name' => $a->name, 'next_due_on' => $a->next_due_on, 'overdue' => $a->next_due_on < today()->toDateString()])
             ->values();
 
-        return ($user?->hasPermission('counters.review') ? ['counters' => $this->counterSummary($locationId)] : [])
+        return ($user?->hasPermission('wastage.approve') ? ['wastage' => [
+            'pending' => DB::table('wastage_entries')->where('status', 'pending')->when($locationId, fn ($q) => $q->where('location_id', $locationId))->count(),
+            'this_month_cost' => $fmt((float) DB::table('wastage_entries')->where('status', 'approved')
+                ->when($locationId, fn ($q) => $q->where('location_id', $locationId))
+                ->whereYear('entry_date', $year)->whereMonth('entry_date', $month)->sum('total_cost')),
+        ]] : [])
+            + ($user?->hasPermission('counters.review') ? ['counters' => $this->counterSummary($locationId)] : [])
             + ($seesEquipment ? ['equipment' => [
                 'asset_value' => $fmt((float) $assets->sum(fn ($a) => (float) $a->bookValue())),
                 'maintenance_due' => $due,
