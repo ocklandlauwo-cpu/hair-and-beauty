@@ -83,6 +83,7 @@ class CustomerOrderController extends Controller
         if ($locationId === null) {
             throw ValidationException::withMessages(['location_id' => 'Choose the shop taking the order.']);
         }
+        $this->assertClientAtShop((int) $data['client_id'], (int) $locationId);
 
         $order = DB::transaction(function () use ($data, $user, $locationId, $lines, $total) {
             $order = CustomerOrder::create([
@@ -104,16 +105,21 @@ class CustomerOrderController extends Controller
         $user = $request->user();
         $this->requireAny($user, 'orders.manage');
         $this->assertOwnShop($user, $order);
-        if (! in_array($order->status, ['quotation', 'confirmed', 'in_progress'], true)) {
-            throw ValidationException::withMessages(['status' => 'A '.str_replace('_', ' ', $order->status).' order cannot be changed.']);
-        }
-        $quotation = $order->status === 'quotation';
         $data = $this->validatedOrder($request, partial: true);
-        if (! $quotation && (array_key_exists('items', $data) || array_key_exists('services', $data) || array_key_exists('client_id', $data))) {
-            throw ValidationException::withMessages(['items' => 'Lines and customer can be changed only while the order is a quotation.']);
-        }
 
-        DB::transaction(function () use ($order, $data, $user, $quotation) {
+        DB::transaction(function () use ($order, $data, $user) {
+            // The status is checked on the locked row, so a confirmation at the same moment cannot slip past.
+            $order = CustomerOrder::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($order->status, ['quotation', 'confirmed', 'in_progress'], true)) {
+                throw ValidationException::withMessages(['status' => 'A '.str_replace('_', ' ', $order->status).' order cannot be changed.']);
+            }
+            $quotation = $order->status === 'quotation';
+            if (! $quotation && (array_key_exists('items', $data) || array_key_exists('services', $data) || array_key_exists('client_id', $data))) {
+                throw ValidationException::withMessages(['items' => 'Lines and customer can be changed only while the order is a quotation.']);
+            }
+            if (array_key_exists('client_id', $data)) {
+                $this->assertClientAtShop((int) $data['client_id'], (int) $order->location_id);
+            }
             $values = array_intersect_key($data, array_flip(['due_date', 'assigned_user_id', 'client_id']));
             if (array_key_exists('notes', $data)) {
                 $values['notes'] = $this->clean($data['notes']);
@@ -390,6 +396,14 @@ class CustomerOrderController extends Controller
         }
 
         return [$lines, $total];
+    }
+
+    /** Clients belong to a shop: an order's customer must be one of that shop's clients. */
+    private function assertClientAtShop(int $clientId, int $locationId): void
+    {
+        if (! DB::table('clients')->where('id', $clientId)->where('location_id', $locationId)->exists()) {
+            throw ValidationException::withMessages(['client_id' => "Choose a customer of this order's shop."]);
+        }
     }
 
     private function onlyShop(): ?int

@@ -161,6 +161,12 @@ it('keeps a seller to their own shop and orders to the Customers module and stat
     $id = $this->postJson('/api/v1/orders', ['client_id' => $client, 'location_id' => $shops[0], 'items' => [['product_id' => $pen, 'quantity' => 1]]])
         ->assertCreated()->json('data.id');
 
+    // A customer of another shop cannot be put on an order (it would show that shop's client).
+    $otherClient = $this->postJson('/api/v1/clients', ['name' => 'Juma', 'location_id' => $shops[1]])->json('data.id');
+    $this->postJson('/api/v1/orders', ['client_id' => $otherClient, 'location_id' => $shops[0], 'items' => [['product_id' => $pen, 'quantity' => 1]]])
+        ->assertUnprocessable()->assertJsonValidationErrors('client_id');
+    $this->putJson("/api/v1/orders/{$id}", ['client_id' => $otherClient])->assertUnprocessable()->assertJsonValidationErrors('client_id');
+
     $elsewhere = User::factory()->seller()->create(['business_id' => $b->id, 'location_id' => $shops[1]]);
     stHeaders($elsewhere);
     $this->getJson('/api/v1/orders')->assertOk()->assertJsonCount(0, 'data');

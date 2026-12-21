@@ -12,6 +12,7 @@ For: the person deploying to Railway. Spec: `docs/superpowers/specs/2026-12-18-s
 | Payments and money in | A payment can never be more than the balance. An order's payments are the money in, on the day each is paid, by method: in the **sales report**, the **payment-method split** and **bank deposit verification**. The sale an order creates is marked and **not counted again**. That sale can't be reverted from Sales. For other business types nothing changes: they have no orders. |
 | Cancel, refund and void | Owner only. **Cancel** before completion, with a reason. A **refund** can be all or part of what was paid; the rest stays as a kept deposit. **Void** a wrong payment with a reason: it stays on record, crossed out. |
 | Report and dashboard | A **Report** tab for the owner: customer debt by customer (with the overdue part), orders by status, and payments received by method. The dashboard shows **Open Orders**, **Orders Due or Late** and **Customer Debt**. |
+| Safeguards | An order's customer must be a client of the order's shop. An edit locks the order and re-checks its status inside the transaction, so a quotation confirmed at the same moment can't have its lines changed. |
 | Permissions | New: **Take and progress customer orders, and take their payments** (`orders.manage`) for admins and sellers; a seller sees only their shop's orders. **Cancel customer orders, refund and void payments** (`orders.cancel`) for admins only. |
 
 **Before use:** customer orders need the **Customers** module. In **Platform → Businesses → Edit**, the super admin switches on Customers for the stationery business.
@@ -62,7 +63,7 @@ Before any order exists, redeploying the previous version is safe. Once orders e
   - cancel with a partial refund, and a refund above what was paid refused;
   - void by the owner only, with a reason;
   - debt by customer with the overdue part, and the dashboard figures;
-  - a seller limited to their own shop;
+  - a seller limited to their own shop, and an order's customer required to be a client of that shop (on create and edit);
   - the Customers module required, stationery only, and the permissions by business type;
   - at least one line, and an activity that is off refused.
 
