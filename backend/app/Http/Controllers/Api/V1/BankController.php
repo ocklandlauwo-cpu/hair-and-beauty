@@ -17,6 +17,15 @@ use Illuminate\Support\Facades\DB;
 
 class BankController extends Controller
 {
+    /**
+     * Money received, by day, shop and payment method: sales that are not reverted and not made by a
+     * customer order, plus customer-order payments (deposits, balances, refunds as negatives) that
+     * are not voided, on the day they were paid. Columns: sale_date, location_id, payment_method, total_amount.
+     */
+    private const MONEY_IN = '(SELECT sale_date, location_id, payment_method, total_amount FROM sales
+            WHERE is_reverted = false AND customer_order_id IS NULL
+        UNION ALL SELECT paid_on, location_id, payment_method, amount FROM order_payments WHERE voided_at IS NULL)';
+
     /** by_type keys, always present: the three method types, plus 'other' for a code with no method row. */
     private const REPORT_TYPES = ['mobile_money', 'bank', 'cash', 'other'];
 
@@ -43,9 +52,8 @@ class BankController extends Controller
         $rows = DB::select("
             WITH product_sales AS (
                 SELECT s.sale_date::date AS sale_date, s.location_id, COUNT(*) AS sales_count, SUM(s.total_amount) AS amount
-                FROM sales s
-                WHERE s.is_reverted = false
-                  AND s.sale_date::date BETWEEN ? AND ?
+                FROM ".self::MONEY_IN." s
+                WHERE s.sale_date::date BETWEEN ? AND ?
                   AND (?::bigint IS NULL OR s.location_id = ?::bigint)
                 GROUP BY s.sale_date::date, s.location_id
             ),
@@ -73,9 +81,8 @@ class BankController extends Controller
         // The split by stored payment method code
         $split = DB::select('
             SELECT s.sale_date::date AS sale_date, s.location_id, s.payment_method, SUM(s.total_amount) AS amount
-            FROM sales s
-            WHERE s.is_reverted = false
-              AND s.sale_date::date BETWEEN ? AND ?
+            FROM '.self::MONEY_IN.' s
+            WHERE s.sale_date::date BETWEEN ? AND ?
               AND (?::bigint IS NULL OR s.location_id = ?::bigint)
             GROUP BY 1, 2, 3
         ', $range);
@@ -250,11 +257,10 @@ class BankController extends Controller
                 ->where('location_id', $validated['location_id'])
                 ->whereDate('sale_date', $validated['deposit_date'])
                 ->sum('amount')
-            : (float) DB::table('sales')
+            : (float) DB::table(DB::raw(self::MONEY_IN.' AS s'))
                 ->where('location_id', $validated['location_id'])
                 ->whereDate('sale_date', $validated['deposit_date'])
                 ->whereIn('payment_method', $codes)
-                ->where('is_reverted', false)
                 ->sum('total_amount');
         if ($amount <= 0) {
             return response()->json(['message' => 'There are no sales to verify for this payment method on this day.'], 422);

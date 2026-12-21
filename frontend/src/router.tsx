@@ -44,6 +44,7 @@ import MaterialUsePage from '@/pages/MaterialUsePage'
 import EquipmentPage from '@/pages/EquipmentPage'
 import CountersPage from '@/pages/CountersPage'
 import WastagePage from '@/pages/WastagePage'
+import OrdersPage from '@/pages/OrdersPage'
 import GraphicalViewPage from '@/pages/GraphicalViewPage'
 import SlowProductsPage from '@/pages/ai-reports/SlowProductsPage'
 import TopClientsPage from '@/pages/ai-reports/TopClientsPage'
@@ -231,6 +232,9 @@ export const appRoutes: RouteObject[] = [
             { element: <PermissionRoute perm="equipment.manage" />, children: [{ path: 'equipment', element: <EquipmentPage /> }] },
             { element: <PermissionRoute perm="counters.record" />, children: [{ path: 'counters', element: <CountersPage /> }] },
             { element: <PermissionRoute perm="wastage.record" />, children: [{ path: 'wastage', element: <WastagePage /> }] },
+            { element: <EntitlementRoute modules={['customers']} />, children: [
+              { element: <PermissionRoute perm="orders.manage" />, children: [{ path: 'orders', element: <OrdersPage /> }] },
+            ] },
           ] },
           { element: <PermissionRoute perm="providers.manage" />, children: [{ path: 'providers', element: <ProvidersPage /> }] },
           { element: <PermissionRoute perm="reports.sales" />, children: [{ path: 'reports/sales', element: <SalesReportPage /> }] },

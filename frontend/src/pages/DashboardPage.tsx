@@ -136,6 +136,13 @@ export function StationerySection({ data }: { data: StationeryDashboard }) {
         )}
         <p className="mt-2 text-xs text-gray-400">Profit is the service price less the materials it used, at average cost.</p>
       </div>
+      {data.orders && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <StatCard label="Open Orders" value={data.orders.open} sub="confirmed or in progress" />
+          <StatCard label="Orders Due or Late" value={data.orders.due} sub="deadline today or passed" />
+          <StatCard label="Customer Debt" value={fmtTzs(data.orders.debt)} sub="completed orders not fully paid" />
+        </div>
+      )}
       {data.wastage && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <StatCard label="Wastage to Approve" value={data.wastage.pending} sub="entries waiting for you" />

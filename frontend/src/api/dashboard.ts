@@ -107,6 +107,8 @@ export interface StationeryActivityRow {
 }
 
 export interface StationeryDashboard {
+  /** P2-4 (orders.manage, Customers module): orders being worked on, due or late, and customer debt. */
+  orders?: { open: number; due: number; debt: string }
   /** P2-3 (wastage.approve only): entries waiting for approval, and this month's approved cost. */
   wastage?: { pending: number; this_month_cost: string }
   /** P2-2 (counters.review only): today's unaccounted pages (unreviewed) and readings waiting for review. */

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\Business;
+use App\Models\CustomerOrder;
 use App\Models\MachineReading;
 use App\Models\Service;
 use App\Models\User;
@@ -366,12 +367,13 @@ class DashboardController extends Controller
             ->map(fn ($a) => ['asset_id' => $a->id, 'code' => $a->code, 'name' => $a->name, 'next_due_on' => $a->next_due_on, 'overdue' => $a->next_due_on < today()->toDateString()])
             ->values();
 
-        return ($user?->hasPermission('wastage.approve') ? ['wastage' => [
-            'pending' => DB::table('wastage_entries')->where('status', 'pending')->when($locationId, fn ($q) => $q->where('location_id', $locationId))->count(),
-            'this_month_cost' => $fmt((float) DB::table('wastage_entries')->where('status', 'approved')
-                ->when($locationId, fn ($q) => $q->where('location_id', $locationId))
-                ->whereYear('entry_date', $year)->whereMonth('entry_date', $month)->sum('total_cost')),
-        ]] : [])
+        return ($user?->hasPermission('orders.manage') && Entitlements::forUser($user)?->hasModule('customers') !== false ? ['orders' => $this->orderSummary($locationId)] : [])
+            + ($user?->hasPermission('wastage.approve') ? ['wastage' => [
+                'pending' => DB::table('wastage_entries')->where('status', 'pending')->when($locationId, fn ($q) => $q->where('location_id', $locationId))->count(),
+                'this_month_cost' => $fmt((float) DB::table('wastage_entries')->where('status', 'approved')
+                    ->when($locationId, fn ($q) => $q->where('location_id', $locationId))
+                    ->whereYear('entry_date', $year)->whereMonth('entry_date', $month)->sum('total_cost')),
+            ]] : [])
             + ($user?->hasPermission('counters.review') ? ['counters' => $this->counterSummary($locationId)] : [])
             + ($seesEquipment ? ['equipment' => [
                 'asset_value' => $fmt((float) $assets->sum(fn ($a) => (float) $a->bookValue())),
@@ -381,6 +383,27 @@ class DashboardController extends Controller
                 'this_month' => ['products' => $fmt($products($thisMonth)), 'services' => $fmt($services($thisMonth))],
                 'services_by_activity_month' => $byActivity,
             ];
+    }
+
+    /**
+     * Customer orders (P2-4): orders being worked on, orders due today or late, and customer debt
+     * (completed or delivered orders less their payments).
+     */
+    private function orderSummary(?int $locationId): array
+    {
+        $orders = CustomerOrder::with('payments')
+            ->whereIn('status', ['confirmed', 'in_progress', ...CustomerOrder::DEBT])
+            ->when($locationId, fn ($q) => $q->where('location_id', $locationId))
+            ->get();
+        $working = $orders->whereIn('status', ['confirmed', 'in_progress']);
+        $owing = $orders->whereIn('status', CustomerOrder::DEBT)->filter(fn ($o) => bccomp($o->balance(), '0', 2) > 0);
+        $late = fn ($o) => $o->due_date !== null && $o->due_date->lte(today());
+
+        return [
+            'open' => $working->count(),
+            'due' => $working->filter($late)->count() + $owing->filter(fn ($o) => $o->due_date !== null && $o->due_date->lt(today()))->count(),
+            'debt' => number_format((float) $owing->sum(fn ($o) => (float) $o->balance()), 2, '.', ''),
+        ];
     }
 
     /**

@@ -15,6 +15,10 @@ class RevertSaleController extends Controller
     public function __invoke(RevertSaleRequest $request, Sale $sale): JsonResponse
     {
         $this->authorize('revert', $sale);
+        // A sale made by completing a customer order belongs to that order (its payments are the money in).
+        if ($sale->customer_order_id !== null) {
+            return response()->json(['message' => "This sale completes customer order #{$sale->customer_order_id}, so it cannot be reverted here."], 422);
+        }
 
         $user = $request->user();
 

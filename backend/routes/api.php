@@ -70,6 +70,7 @@ use App\Http\Controllers\Api\V1\SupplierController;
 use App\Http\Controllers\Api\V1\AssetController;
 use App\Http\Controllers\Api\V1\MachineReadingController;
 use App\Http\Controllers\Api\V1\WastageController;
+use App\Http\Controllers\Api\V1\CustomerOrderController;
 use App\Http\Controllers\Api\V1\MaterialUseController;
 use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\SaloonToolController;
@@ -327,6 +328,19 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('/wastage/{entry}/reject', [WastageController::class, 'reject'])->whereNumber('entry')->name('wastage.reject');
             Route::post('/wastage/{entry}/reverse', [WastageController::class, 'reverse'])->whereNumber('entry')->name('wastage.reverse');
             Route::get('/reports/wastage', [WastageController::class, 'report'])->name('reports.wastage');
+            // Phase 2: customer orders and debt (orders.manage / orders.cancel, checked in the controller; needs Customers).
+            Route::middleware('module:customers')->group(function () {
+                Route::get('/orders', [CustomerOrderController::class, 'index'])->name('orders.index');
+                Route::post('/orders', [CustomerOrderController::class, 'store'])->name('orders.store');
+                Route::get('/orders/{order}', [CustomerOrderController::class, 'show'])->whereNumber('order')->name('orders.show');
+                Route::put('/orders/{order}', [CustomerOrderController::class, 'update'])->whereNumber('order')->name('orders.update');
+                foreach (['confirm', 'start', 'complete', 'deliver', 'cancel'] as $step) {
+                    Route::post("/orders/{order}/{$step}", [CustomerOrderController::class, $step])->whereNumber('order')->name("orders.{$step}");
+                }
+                Route::post('/orders/{order}/payments', [CustomerOrderController::class, 'pay'])->whereNumber('order')->name('orders.payments.store');
+                Route::post('/orders/{order}/payments/{payment}/void', [CustomerOrderController::class, 'voidPayment'])->whereNumber(['order', 'payment'])->name('orders.payments.void');
+                Route::get('/reports/orders', [CustomerOrderController::class, 'report'])->name('reports.orders');
+            });
         });
 
         // Vehicle (fleet) only: filled by the fleet routes (Vehicle V1 Tasks 6-9).

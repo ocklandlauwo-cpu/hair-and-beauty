@@ -14,7 +14,7 @@ class Sale extends Model
     protected $fillable = [
         'location_id', 'sold_by', 'client_id', 'payment_method',
         'total_amount', 'discount_amount', 'is_reverted',
-        'reverted_by', 'reverted_at', 'revert_reason', 'sale_date',
+        'reverted_by', 'reverted_at', 'revert_reason', 'sale_date', 'customer_order_id',
     ];
 
     protected function casts(): array

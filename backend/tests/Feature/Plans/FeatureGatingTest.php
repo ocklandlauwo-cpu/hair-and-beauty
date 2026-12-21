@@ -85,7 +85,9 @@ function gatingActual(): array
     $out = [];
     foreach (Route::getRoutes() as $route) {
         $mw = $route->gatherMiddleware();
-        if (! in_array('business-access', $mw, true)) {
+        // Stationery-only routes are refused to these retail businesses by type, not by plan;
+        // their module gates are covered by the stationery tests (e.g. StationeryOrdersTest).
+        if (! in_array('business-access', $mw, true) || in_array('business-type:stationery', $mw, true)) {
             continue;
         }
         $gates = array_values(array_filter($mw, fn ($m) => is_string($m) && (str_starts_with($m, 'feature:') || str_starts_with($m, 'module:'))));
@@ -184,7 +186,7 @@ it('refuses a Starter business with no modules on every unbound gated route', fu
             expect($response->json('code'))->toBe('plan_feature_locked', $key)
                 ->and($response->json('feature'))->toBe($name, $key)
                 ->and($response->json('required_plan'))->toBe(Plan::where('is_active', true)->orderBy('monthly_price')->get()
-                    ->first(fn ($p) => in_array($name, $p->features ?? [], true))->name, $key)
+                ->first(fn ($p) => in_array($name, $p->features ?? [], true))->name, $key)
                 ->and($response->json('message'))->toBe("Available on {$response->json('required_plan')} plan — contact Biashara Kidigit.");
         }
     }
