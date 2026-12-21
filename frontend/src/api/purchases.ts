@@ -16,6 +16,7 @@ export interface PurchaseItem {
 export interface Purchase {
   id: number
   purchased_by: number
+  supplier_id?: number | null
   supplier_name: string | null
   invoice_number: string | null
   purchase_date: string
@@ -32,6 +33,8 @@ export interface CreatePurchasePayload {
   /** The store or a shop; required for a seller (their own shop). */
   location_id?: number
   purchase_date: string
+  /** A supplier from Settings → Suppliers (its name is kept on the purchase), or a typed name only. */
+  supplier_id?: number
   supplier_name?: string
   invoice_number?: string
   notes?: string

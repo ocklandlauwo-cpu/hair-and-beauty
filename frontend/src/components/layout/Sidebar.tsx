@@ -5,7 +5,7 @@ import {
   Users, TrendingUp, Clock, Receipt, UserRound, Tag, BarChart2,
   BrainCircuit, TrendingDown, ChevronDown, Trophy, Zap, Settings, RefreshCw,
   FileBarChart, MessageSquare, Scissors, Landmark, Percent, BadgeCheck, Lock, SlidersHorizontal, ShieldCheck,
-  Car, IdCard, Link2, Wallet, TriangleAlert, BellRing, Printer, Layers, Wrench, Gauge, Recycle,
+  Car, IdCard, Link2, Wallet, TriangleAlert, BellRing, Printer, Layers, Wrench, Gauge, Recycle, Factory,
   type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -94,6 +94,7 @@ const allEntries: TopLevelEntry[] = [
       { kind: 'link', to: '/roles',      label: 'Roles',      icon: ShieldCheck, perm: 'roles.manage' },
       { kind: 'link', to: '/products',   label: 'Products',   icon: Package },
       { kind: 'link', to: '/categories', label: 'Categories', icon: Tag, perm: 'categories.manage' },
+      { kind: 'link', to: '/suppliers',  label: 'Suppliers',  icon: Factory, perm: 'suppliers.manage' },
       { kind: 'link', to: '/services',   label: 'Services',   icon: Printer, perm: 'services.manage', visible: (access) => access.businessType === 'stationery' },
       { kind: 'link', to: '/clients',          label: 'Clients',          icon: UserRound, modules: ['customers'] },
       { kind: 'link', to: '/sms',              label: 'Send SMS',         icon: MessageSquare, modules: ['customers'], perm: 'sms.send' },

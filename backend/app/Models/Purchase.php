@@ -12,7 +12,7 @@ class Purchase extends Model
 {
     use BelongsToBusiness;
 
-    protected $fillable = ['purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes'];
+    protected $fillable = ['purchased_by', 'supplier_id', 'supplier_name', 'invoice_number', 'purchase_date', 'notes'];
 
     protected function casts(): array
     {

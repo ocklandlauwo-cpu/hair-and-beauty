@@ -66,6 +66,7 @@ use App\Http\Controllers\Api\V1\RevertSaleController;
 use App\Http\Controllers\Api\V1\SaleController;
 use App\Http\Controllers\Api\V1\SaloonSaleController;
 use App\Http\Controllers\Api\V1\SaloonServiceController;
+use App\Http\Controllers\Api\V1\SupplierController;
 use App\Http\Controllers\Api\V1\AssetController;
 use App\Http\Controllers\Api\V1\MachineReadingController;
 use App\Http\Controllers\Api\V1\WastageController;
@@ -194,6 +195,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('/locations', [LocationController::class, 'index'])->name('locations.index');
             Route::post('/locations', [LocationController::class, 'store'])->name('locations.store');
             Route::patch('/locations/{location}', [LocationController::class, 'update'])->name('locations.update');
+            // Suppliers (the purchase form's list; writes need suppliers.manage, checked in the controller)
+            Route::apiResource('/suppliers', SupplierController::class)->only(['index', 'store', 'update', 'destroy']);
             Route::get('/purchases/forecast', [PurchaseController::class, 'forecast'])->middleware('feature:purchase_forecast')->name('purchases.forecast');
             Route::apiResource('/purchases', PurchaseController::class)->only(['index', 'show']);
             // Purchase corrections (admin only; within 30 days of the purchase date)

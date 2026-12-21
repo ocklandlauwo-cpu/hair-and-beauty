@@ -46,6 +46,8 @@ class StorePurchaseRequest extends FormRequest
             'location_id' => ['nullable', 'integer'],
             'purchase_date' => ['required', 'date'],
             'supplier_name' => ['nullable', 'string', 'max:100'],
+            // A supplier from the list (its name is copied to supplier_name); or a typed name only.
+            'supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
             'invoice_number' => ['nullable', 'string', 'max:50'],
             'notes' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'],

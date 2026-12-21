@@ -3,7 +3,7 @@ import type { User } from '@/types'
 /** Every permission key of the backend catalogue (App\Support\Permissions::ALL), in catalogue order. */
 export const PERMISSION_KEYS = [
   'sales.record', 'sales.discount', 'sales.price_override', 'sales.revert', 'sales.view_all',
-  'purchases.view', 'purchases.record', 'purchases.correct',
+  'purchases.view', 'purchases.record', 'purchases.correct', 'suppliers.manage',
   'stock.view', 'stock.adjust', 'distributions.create', 'distributions.confirm', 'distributions.revert',
   'products.manage', 'products.set_prices', 'batches.manage', 'categories.manage', 'providers.manage',
   'clients.create', 'clients.manage',

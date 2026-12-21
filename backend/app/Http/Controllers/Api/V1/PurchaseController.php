@@ -11,12 +11,14 @@ use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\StockMovement;
+use App\Models\Supplier;
 use App\Rules\Quantity;
 use App\Support\BusinessContext;
 use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PurchaseController extends Controller
 {
@@ -32,7 +34,7 @@ class PurchaseController extends Controller
             ->paginate(50);
 
         return response()->json($purchases->through(fn ($p) => array_merge(
-            $p->only(['id', 'purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes', 'deleted_at', 'delete_reason']),
+            $p->only(['id', 'purchased_by', 'supplier_id', 'supplier_name', 'invoice_number', 'purchase_date', 'notes', 'deleted_at', 'delete_reason']),
             ['total_amount' => $this->totalAmount($p->items)],
         )));
     }
@@ -122,7 +124,7 @@ class PurchaseController extends Controller
         $purchase->load('items.product');
 
         return response()->json(['data' => array_merge(
-            $purchase->only(['id', 'purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes', 'deleted_at', 'delete_reason']),
+            $purchase->only(['id', 'purchased_by', 'supplier_id', 'supplier_name', 'invoice_number', 'purchase_date', 'notes', 'deleted_at', 'delete_reason']),
             ['total_amount' => $this->totalAmount($purchase->items)],
             ['items' => $purchase->items->map(fn ($i) => [
                 'id' => $i->id,
@@ -155,9 +157,19 @@ class PurchaseController extends Controller
         $shop = $request->deliveryShop();
         $stockLocation = $shop !== null ? $request->storeLocation() : $location;
 
+        // A supplier from the list: it must be active, and its name is kept on the purchase.
+        if (! empty($validated['supplier_id'])) {
+            $supplier = Supplier::findOrFail($validated['supplier_id']);
+            if (! $supplier->is_active) {
+                throw ValidationException::withMessages(['supplier_id' => "{$supplier->name} is inactive. Choose another supplier."]);
+            }
+            $validated['supplier_name'] = $supplier->name;
+        }
+
         $write = fn () => DB::transaction(function () use ($validated, $user, $stockLocation, $shop) {
             $purchase = Purchase::create([
                 'purchased_by' => $user->id,
+                'supplier_id' => $validated['supplier_id'] ?? null,
                 'supplier_name' => $validated['supplier_name'] ?? null,
                 'invoice_number' => $validated['invoice_number'] ?? null,
                 'purchase_date' => $validated['purchase_date'],
@@ -221,7 +233,7 @@ class PurchaseController extends Controller
 
         return response()->json([
             'data' => array_merge(
-                $purchase->only(['id', 'purchased_by', 'supplier_name', 'invoice_number', 'purchase_date', 'notes']),
+                $purchase->only(['id', 'purchased_by', 'supplier_id', 'supplier_name', 'invoice_number', 'purchase_date', 'notes']),
                 [
                     'location_id' => $stockLocation->id,
                     'shop_location_id' => $shop?->id,

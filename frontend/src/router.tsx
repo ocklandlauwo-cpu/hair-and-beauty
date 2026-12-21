@@ -38,6 +38,7 @@ import NewsPage from '@/pages/NewsPage'
 import ClientsPage from '@/pages/ClientsPage'
 import SendSmsPage from '@/pages/SendSmsPage'
 import CategoriesPage from '@/pages/CategoriesPage'
+import SuppliersPage from '@/pages/SuppliersPage'
 import ServicesPage from '@/pages/ServicesPage'
 import MaterialUsePage from '@/pages/MaterialUsePage'
 import EquipmentPage from '@/pages/EquipmentPage'
@@ -222,6 +223,7 @@ export const appRoutes: RouteObject[] = [
           { path: 'news', element: <NewsPage /> },
           // Screens behind a permission (Project 4): the key mirrors the backend check.
           { element: <PermissionRoute perm="categories.manage" />, children: [{ path: 'categories', element: <CategoriesPage /> }] },
+          { element: <PermissionRoute perm="suppliers.manage" />, children: [{ path: 'suppliers', element: <SuppliersPage /> }] },
           // Stationery only: services, their prices and material recipes.
           { element: <BusinessTypeRoute type="stationery" />, children: [
             { element: <PermissionRoute perm="services.manage" />, children: [{ path: 'services', element: <ServicesPage /> }] },

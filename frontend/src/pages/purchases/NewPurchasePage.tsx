@@ -5,6 +5,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { purchasesApi, type CreatePurchasePayload } from '@/api/purchases'
 import { productsApi, type Product } from '@/api/products'
+import { suppliersApi } from '@/api/suppliers'
 import { locationsApi, type Location } from '@/api/locations'
 import { useAuth } from '@/contexts/AuthContext'
 import { useEntitlements } from '@/hooks/useEntitlements'
@@ -59,6 +60,12 @@ export default function NewPurchasePage() {
   const doneTo = role === 'seller' ? '/' : '/purchases'
   const [locationId, setLocationId] = useState<number | ''>('')
   const [supplierName, setSupplierName] = useState('')
+  // A supplier from Settings → Suppliers, or 'other' to type a one-off name.
+  const [supplierChoice, setSupplierChoice] = useState<number | '' | 'other'>('')
+  const { data: suppliers } = useQuery({
+    queryKey: ['suppliers', 'active'],
+    queryFn: () => suppliersApi.list(true).then(r => r.data.data),
+  })
   const [invoiceNumber, setInvoiceNumber] = useState('')
   const [items, setItems] = useState<LineItem[]>([])
   const [productSearch, setProductSearch] = useState('')
@@ -136,7 +143,8 @@ export default function NewPurchasePage() {
     mutation.mutate({
       location_id: effectiveLocationId,
       purchase_date: new Date().toISOString().split('T')[0],
-      supplier_name: supplierName || undefined,
+      supplier_id: typeof supplierChoice === 'number' ? supplierChoice : undefined,
+      supplier_name: supplierChoice === 'other' ? (supplierName.trim() || undefined) : undefined,
       invoice_number: invoiceNumber || undefined,
       items: items.map(i => ({
         product_id: i.product.id,
@@ -187,9 +195,23 @@ export default function NewPurchasePage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700">Supplier Name</label>
-          <input value={supplierName} onChange={e => setSupplierName(e.target.value)}
-            className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600" />
+          <label htmlFor="purchase-supplier" className="block text-sm font-medium text-gray-700">Supplier</label>
+          <select id="purchase-supplier" value={supplierChoice}
+            onChange={e => setSupplierChoice(e.target.value === '' ? '' : e.target.value === 'other' ? 'other' : Number(e.target.value))}
+            className="mt-1 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600">
+            <option value="">— No supplier —</option>
+            {(suppliers ?? []).map(s => (
+              <option key={s.id} value={s.id}>{s.name}{s.location ? ` (${s.location})` : ''}</option>
+            ))}
+            <option value="other">Other (type a name)</option>
+          </select>
+          {supplierChoice === 'other' && (
+            <input aria-label="Supplier name" placeholder="Supplier name" maxLength={100} value={supplierName} onChange={e => setSupplierName(e.target.value)}
+              className="mt-2 block w-full rounded-md border border-gray-300 h-10 px-3 text-sm focus:outline-none focus:ring-1 focus:ring-primary-600" />
+          )}
+          {(suppliers ?? []).length === 0 && (
+            <p className="mt-1 text-xs text-gray-400">Add suppliers under Settings → Suppliers.</p>
+          )}
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700">Invoice Number</label>

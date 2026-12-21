@@ -62,6 +62,7 @@ function matrixExpected(): array
         'DELETE purchases/{purchase}/items/{item}' => ['allowed', 'refused', 'refused'],
         'DELETE roles/{role}' => ['allowed', 'refused', 'refused'],
         'DELETE saloon-services/{saloon_service}' => ['allowed', 'refused', 'refused'],
+        'DELETE suppliers/{supplier}' => ['allowed', 'refused', 'refused'],
         'GET ai-reports/fastest-products' => ['allowed', 'refused', 'refused'],
         'GET ai-reports/top-clients' => ['allowed', 'refused', 'refused'],
         'GET asked-products' => ['allowed', 'allowed', 'allowed'],
@@ -107,6 +108,7 @@ function matrixExpected(): array
         'GET sales/{sale}' => ['allowed', 'allowed', 'allowed'],
         'GET saloon-sales' => ['allowed', 'allowed', 'allowed'],
         'GET saloon-services' => ['allowed', 'allowed', 'allowed'],
+        'GET suppliers' => ['allowed', 'allowed', 'allowed'],
         'GET saloon-tools' => ['allowed', 'refused', 'refused'],
         'GET sms/messages' => ['allowed', 'refused', 'refused'],
         'GET sms/usage' => ['allowed', 'refused', 'refused'],
@@ -124,6 +126,7 @@ function matrixExpected(): array
         'PATCH providers/{provider}' => ['allowed', 'refused', 'refused'],
         'PATCH purchases/{purchase}/items/{item}' => ['allowed', 'refused', 'refused'],
         'PATCH saloon-services/{saloon_service}' => ['allowed', 'refused', 'refused'],
+        'PATCH suppliers/{supplier}' => ['allowed', 'refused', 'refused'],
         'PATCH users/{user}' => ['allowed', 'refused', 'refused'],
         'POST asked-products' => ['allowed', 'allowed', 'allowed'],
         'POST asked-products/{askedProduct}/increment' => ['allowed', 'allowed', 'allowed'],
@@ -154,6 +157,7 @@ function matrixExpected(): array
         'POST sales/{sale}/revert' => ['allowed', 'refused', 'refused'],
         'POST saloon-sales' => ['allowed', 'refused', 'allowed'],
         'POST saloon-services' => ['allowed', 'refused', 'refused'],
+        'POST suppliers' => ['allowed', 'refused', 'refused'],
         'POST saloon-tools' => ['allowed', 'refused', 'refused'],
         'POST sms/customers' => ['allowed', 'refused', 'refused'],
         'POST stock/adjust' => ['allowed', 'refused', 'refused'],
@@ -167,6 +171,7 @@ function matrixExpected(): array
         'PUT providers/{provider}' => ['allowed', 'refused', 'refused'],
         'PUT roles/{role}' => ['allowed', 'refused', 'refused'],
         'PUT saloon-services/{saloon_service}' => ['allowed', 'refused', 'refused'],
+        'PUT suppliers/{supplier}' => ['allowed', 'refused', 'refused'],
         'PUT users/{user}' => ['allowed', 'refused', 'refused'],
     ];
 }
@@ -285,6 +290,7 @@ function matrixFixtures(): array
             ])),
             'provider' => DB::table('providers')->insertGetId($row(['name' => 'Matrix Provider'])),
             'saloon_service' => DB::table('saloon_services')->insertGetId($row(['name' => 'Matrix Service '.uniqid()])),
+            'supplier' => DB::table('suppliers')->insertGetId($row(['name' => 'Matrix Supplier '.uniqid()])),
             'reconciliation' => DB::table('reconciliations')->insertGetId($row([
                 'location_id' => $shop, 'seller_id' => $seller, 'reconciliation_date' => $today, 'total_sold_amount' => 150,
             ])),

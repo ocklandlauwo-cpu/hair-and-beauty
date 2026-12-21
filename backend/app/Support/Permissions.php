@@ -70,6 +70,7 @@ final class Permissions
         'purchases.view' => ['label' => 'View purchases', 'group' => 'Purchases', 'allowed_bases' => self::ADMIN_KEEPER, 'types' => self::RETAIL],
         'purchases.record' => ['label' => 'Record purchases', 'group' => 'Purchases', 'allowed_bases' => self::ADMIN_KEEPER, 'types' => self::RETAIL],
         'purchases.correct' => ['label' => 'Correct or delete purchases', 'group' => 'Purchases', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
+        'suppliers.manage' => ['label' => 'Add, edit and delete suppliers', 'group' => 'Purchases', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
 
         'stock.view' => ['label' => 'View stock', 'group' => 'Stock', 'allowed_bases' => self::ANY_BASE, 'fixed_by_base' => true, 'types' => self::RETAIL],
         'stock.adjust' => ['label' => 'Adjust stock counts', 'group' => 'Stock', 'allowed_bases' => self::ADMIN_ONLY, 'types' => self::RETAIL],
@@ -136,7 +137,7 @@ final class Permissions
     public const DEFAULTS = [
         'admin' => [
             'sales.record', 'sales.discount', 'sales.price_override', 'sales.revert', 'sales.view_all',
-            'purchases.view', 'purchases.record', 'purchases.correct',
+            'purchases.view', 'purchases.record', 'purchases.correct', 'suppliers.manage',
             'stock.view', 'stock.adjust', 'distributions.create', 'distributions.confirm', 'distributions.revert',
             'products.manage', 'products.set_prices', 'batches.manage', 'categories.manage', 'providers.manage',
             'clients.create', 'clients.manage', 'sms.send',
