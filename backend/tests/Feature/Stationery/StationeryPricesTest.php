@@ -96,3 +96,14 @@ it('replaces a service\'s tiers and refuses a repeated minimum', function () {
         ->assertUnprocessable()->assertJsonValidationErrors('tiers.0.min_quantity');
     $this->putJson("/api/v1/services/{$print}", ['tiers' => [['min_quantity' => 1, 'price' => 180]]])->assertUnprocessable();
 });
+
+it('re-prices a quotation for a new customer even when its lines are not sent', function () {
+    [, , $shop, , $print, $school] = prSetup();
+    $this->postJson("/api/v1/clients/{$school}/prices", ['service_id' => $print, 'price' => 130])->assertCreated();
+    $walkIn = $this->postJson('/api/v1/clients', ['name' => 'Walk-in', 'location_id' => $shop])->json('data.id');
+    $id = $this->postJson('/api/v1/orders', ['client_id' => $school, 'services' => [['service_id' => $print, 'quantity' => 50]]])
+        ->assertCreated()->assertJsonPath('data.total', '6500.00')->json('data.id');
+
+    $this->putJson("/api/v1/orders/{$id}", ['client_id' => $walkIn])->assertOk()
+        ->assertJsonPath('data.client_id', $walkIn)->assertJsonPath('data.total', '10000.00')->assertJsonPath('data.lines.0.unit_price', '200.00');
+});

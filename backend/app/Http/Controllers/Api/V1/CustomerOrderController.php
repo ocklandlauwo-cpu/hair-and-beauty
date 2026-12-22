@@ -125,6 +125,17 @@ class CustomerOrderController extends Controller
             if (array_key_exists('notes', $data)) {
                 $values['notes'] = $this->clean($data['notes']);
             }
+            // A new customer re-prices the quotation (their agreed prices), even when no lines are sent.
+            $clientChanged = array_key_exists('client_id', $data) && (int) $data['client_id'] !== (int) $order->client_id;
+            if ($quotation && $clientChanged && ! array_key_exists('items', $data) && ! array_key_exists('services', $data)) {
+                $order->load('lines');
+                $data['items'] = $order->lines->whereNotNull('product_id')->map(fn ($l) => [
+                    'product_id' => $l->product_id, 'quantity' => (string) $l->quantity, 'unit' => $l->unit,
+                ])->values()->all();
+                $data['services'] = $order->lines->whereNotNull('service_id')->map(fn ($l) => [
+                    'service_id' => $l->service_id, 'quantity' => (int) $l->quantity, 'duplex' => $l->duplex,
+                ])->values()->all();
+            }
             if ($quotation && (array_key_exists('items', $data) || array_key_exists('services', $data))) {
                 [$lines, $total] = $this->priceLines($user, $data + ['items' => [], 'services' => []], (int) ($data['client_id'] ?? $order->client_id));
                 $order->lines()->delete();
