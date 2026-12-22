@@ -15,6 +15,7 @@ use App\Rules\Quantity;
 use App\Services\Sales\RecordSale;
 use App\Support\Money;
 use App\Support\Permissions;
+use App\Support\PriceBook;
 use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -75,7 +76,7 @@ class CustomerOrderController extends Controller
         $user = $request->user();
         $this->requireAny($user, 'orders.manage');
         $data = $this->validatedOrder($request);
-        [$lines, $total] = $this->priceLines($user, $data);
+        [$lines, $total] = $this->priceLines($user, $data, (int) $data['client_id']);
         // A seller's own shop; an admin picks one, or the only active shop is used.
         $locationId = $user->role === 'admin'
             ? ($data['location_id'] ?? $this->onlyShop())
@@ -125,7 +126,7 @@ class CustomerOrderController extends Controller
                 $values['notes'] = $this->clean($data['notes']);
             }
             if ($quotation && (array_key_exists('items', $data) || array_key_exists('services', $data))) {
-                [$lines, $total] = $this->priceLines($user, $data + ['items' => [], 'services' => []]);
+                [$lines, $total] = $this->priceLines($user, $data + ['items' => [], 'services' => []], (int) ($data['client_id'] ?? $order->client_id));
                 $order->lines()->delete();
                 $order->lines()->createMany($lines);
                 $values['total'] = $total;
@@ -354,18 +355,20 @@ class CustomerOrderController extends Controller
     }
 
     /**
-     * Prices the lines as a sale would now: products at retail (wholesale by quantity with the
-     * module; packs at the pack price), services at their price. Needs at least one line.
+     * Prices the lines as a sale would now, for this client: the lowest of the normal price
+     * (retail, wholesale by quantity, pack price; a service's price), a service's bulk tier and
+     * the client's price (PriceBook). Needs at least one line.
      *
      * @return array{0: list<array<string, mixed>>, 1: string}
      */
-    private function priceLines(User $user, array $data): array
+    private function priceLines(User $user, array $data, int $clientId): array
     {
         if (empty($data['items']) && empty($data['services'])) {
             throw ValidationException::withMessages(['items' => 'Add at least one product or service.']);
         }
         $wholesale = Entitlements::forUser($user)?->hasModule('wholesale_tier') ?? true;
         $off = Service::activitiesOff(Business::findOrFail($user->business_id));
+        $book = new PriceBook($clientId);
         $lines = [];
         $total = '0';
         foreach ($data['items'] ?? [] as $i => $item) {
@@ -375,7 +378,7 @@ class CustomerOrderController extends Controller
             if ($pack && ! $product->hasPack()) {
                 throw ValidationException::withMessages(["items.{$i}.unit" => "{$product->name} has no pack."]);
             }
-            $price = $pack ? (string) $product->pack_price : (string) ($wholesale ? $product->priceFor($quantity) : $product->retail_price);
+            $price = $book->product($product, $quantity, $pack, $wholesale)['price'];
             $lineTotal = Money::lineTotal($price, $quantity);
             $total = bcadd($total, $lineTotal, 2);
             $lines[] = ['product_id' => $product->id, 'unit' => $pack ? 'pack' : 'base', 'quantity' => $quantity, 'unit_price' => $price, 'line_total' => $lineTotal];
@@ -386,12 +389,13 @@ class CustomerOrderController extends Controller
                 throw ValidationException::withMessages(["services.{$i}.service_id" => "{$service->name} is not on sale."]);
             }
             $units = (string) (int) $line['quantity'];
-            $lineTotal = Money::lineTotal((string) $service->price, $units);
+            $price = $book->service($service, (int) $units)['price'];
+            $lineTotal = Money::lineTotal($price, $units);
             $total = bcadd($total, $lineTotal, 2);
             $lines[] = [
                 'service_id' => $service->id, 'unit' => 'base', 'quantity' => $units,
                 'duplex' => (bool) ($line['duplex'] ?? false) && $service->materials->contains(fn ($m) => $m->per_sheet),
-                'unit_price' => (string) $service->price, 'line_total' => $lineTotal,
+                'unit_price' => $price, 'line_total' => $lineTotal,
             ];
         }
 

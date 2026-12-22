@@ -29,6 +29,12 @@ class Service extends Model
         return ['price' => 'decimal:2', 'is_active' => 'boolean'];
     }
 
+    /** Bulk prices (P2-5). */
+    public function tiers(): HasMany
+    {
+        return $this->hasMany(ServicePriceTier::class);
+    }
+
     public function materials(): HasMany
     {
         return $this->hasMany(ServiceMaterial::class);

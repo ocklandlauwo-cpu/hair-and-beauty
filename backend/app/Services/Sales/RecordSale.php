@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Rules\Quantity;
 use App\Support\Money;
 use App\Support\Permissions;
+use App\Support\PriceBook;
 use App\Support\StockLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -26,6 +27,7 @@ use Illuminate\Validation\ValidationException;
  * sale_date, discount_amount). Options:
  * - wholesale (bool, default true): the wholesale_tier module is on.
  * - location_id (int): the shop, overriding the user's (a customer order's shop).
+ * Stationery lines take bulk and customer prices for the sale's client (PriceBook: the lowest applies).
  * - exact_prices (bool): the unit_price given on each line is the price, with no cost floor; a
  *   service line keeps its price even if the service has since been switched off (an order that
  *   was quoted earlier).
@@ -55,6 +57,8 @@ final class RecordSale
             $itemsToInsert = [];
             // Stationery costs a sale at the weighted average; retail keeps the latest purchase cost.
             $stationery = Permissions::businessType((int) $user->business_id) === 'stationery';
+            // Stationery bulk and customer prices (the lowest applies); none elsewhere.
+            $book = $stationery ? new PriceBook(isset($data['client_id']) ? (int) $data['client_id'] : null) : null;
 
             foreach ($data['items'] ?? [] as $item) {
                 $product = Product::findOrFail($item['product_id']);
@@ -68,13 +72,20 @@ final class RecordSale
                     // N packs = N × size base units, at the pack price (or the price sent, per pack) per base unit.
                     $quantity = Quantity::normalize(bcmul($quantity, (string) $product->pack_size, 3));
                     $priceTier = 'retail';
-                    $defaultPrice = $product->packUnitPrice();
+                    $defaultPrice = $book
+                        ? bcdiv($book->product($product, '1', true, $wholesale)['price'], (string) $product->pack_size, 2)
+                        : $product->packUnitPrice();
                     if (isset($item['unit_price']) && $item['unit_price'] !== null) {
                         $item['unit_price'] = bcdiv((string) $item['unit_price'], (string) $product->pack_size, 2);
                     }
                 } else {
                     $priceTier = $wholesale ? $product->priceTierFor($quantity) : 'retail';
                     $defaultPrice = $wholesale ? $product->priceFor($quantity) : $product->retail_price;
+                    if ($book) {
+                        $best = $book->product($product, $quantity, false, $wholesale);
+                        $defaultPrice = $best['price'];
+                        $priceTier = $best['source'] === 'wholesale' ? 'wholesale' : 'retail';
+                    }
                 }
                 $unitPrice = (isset($item['unit_price']) && $item['unit_price'] !== null)
                     ? max((float) $item['unit_price'], $costFloor)
@@ -99,7 +110,7 @@ final class RecordSale
                 }
                 $off = Service::activitiesOff(Business::findOrFail($user->business_id));
                 foreach ($data['services'] as $i => $line) {
-                    $serviceLines[] = $this->priceServiceLine($line, $i, $off, $exact);
+                    $serviceLines[] = $this->priceServiceLine($line, $i, $off, $exact, $book);
                     $totalAmount = bcadd($totalAmount, end($serviceLines)['line_total'], 2);
                 }
             }
@@ -161,14 +172,16 @@ final class RecordSale
      * @param  list<string>  $off  activities switched off
      * @return array{row: array<string, mixed>, line_total: string, materials: list<array{product_id: int, quantity: string, unit_cost: string}>}
      */
-    private function priceServiceLine(array $line, int $i, array $off, bool $exact): array
+    private function priceServiceLine(array $line, int $i, array $off, bool $exact, ?PriceBook $book = null): array
     {
         $service = Service::with('materials.product')->findOrFail($line['service_id']);
         if (! $exact && (! $service->is_active || in_array($service->activity, $off, true))) {
             throw ValidationException::withMessages(["services.{$i}.service_id" => "{$service->name} is not on sale."]);
         }
         $units = (string) (int) $line['quantity'];
-        $price = $exact && isset($line['unit_price']) ? (string) $line['unit_price'] : (string) $service->price;
+        $price = $exact && isset($line['unit_price'])
+            ? (string) $line['unit_price']
+            : ($book ? $book->service($service, (int) $units)['price'] : (string) $service->price);
         // Duplex only matters when the recipe has per-sheet paper.
         $duplex = (bool) ($line['duplex'] ?? false) && $service->materials->contains(fn ($m) => $m->per_sheet);
 

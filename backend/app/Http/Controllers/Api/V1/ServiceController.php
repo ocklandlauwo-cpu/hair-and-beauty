@@ -33,7 +33,7 @@ class ServiceController extends Controller
         // for_sale: only what can be sold now (active, activity on).
         $forSale = $request->boolean('for_sale');
 
-        $services = Service::with('materials.product:id,name,unit,measure')
+        $services = Service::with(['materials.product:id,name,unit,measure', 'tiers'])
             ->when($forSale, fn ($q) => $q->where('is_active', true)->whereNotIn('activity', $off))
             ->orderBy('activity')->orderBy('name')
             ->get();
@@ -47,13 +47,14 @@ class ServiceController extends Controller
         $data = $this->validated($request);
 
         $service = DB::transaction(function () use ($data) {
-            $service = Service::create(collect($data)->except('materials')->all());
+            $service = Service::create(collect($data)->except(['materials', 'tiers'])->all());
             $this->saveMaterials($service, $data['materials'] ?? []);
+            $this->saveTiers($service, $data['tiers'] ?? []);
 
             return $service;
         });
 
-        return response()->json(['data' => $this->present($service->load('materials.product'), Service::activitiesOff($this->business()))], 201);
+        return response()->json(['data' => $this->present($service->load(['materials.product', 'tiers']), Service::activitiesOff($this->business()))], 201);
     }
 
     public function update(Request $request, Service $service): JsonResponse
@@ -62,7 +63,12 @@ class ServiceController extends Controller
         $data = $this->validated($request, $service);
 
         DB::transaction(function () use ($service, $data) {
-            $service->update(collect($data)->except('materials')->all());
+            $service->update(collect($data)->except(['materials', 'tiers'])->all());
+            // Tiers, when sent, replace the service's bulk prices.
+            if (array_key_exists('tiers', $data)) {
+                $service->tiers()->delete();
+                $this->saveTiers($service, $data['tiers'] ?? []);
+            }
             // Materials, when sent, replace the whole recipe (past sales keep what they used).
             if (array_key_exists('materials', $data)) {
                 $service->materials()->delete();
@@ -70,7 +76,7 @@ class ServiceController extends Controller
             }
         });
 
-        return response()->json(['data' => $this->present($service->fresh()->load('materials.product'), Service::activitiesOff($this->business()))]);
+        return response()->json(['data' => $this->present($service->fresh()->load(['materials.product', 'tiers']), Service::activitiesOff($this->business()))]);
     }
 
     /** Every activity, whether it is on, and how many services it has. */
@@ -143,6 +149,10 @@ class ServiceController extends Controller
             'asset_id' => ['sometimes', 'nullable', 'integer', Rule::exists('assets', 'id')],
             'counter' => ['nullable', Rule::in(array_keys(MachineReading::COUNTERS))],
             'clicks_per_unit' => ['sometimes', 'integer', 'min:1', 'max:1000'],
+            // P2-5: bulk prices, e.g. 100+ at 150 (the service's own price is 1+).
+            'tiers' => ['sometimes', 'array', 'max:10'],
+            'tiers.*.min_quantity' => ['required', 'integer', 'min:2', 'max:1000000', 'distinct'],
+            'tiers.*.price' => ['required', 'numeric', 'min:0', 'max:9999999999'],
         ]);
 
         // The machine link: a machine needs one of its counters; no machine, no counter.
@@ -176,6 +186,13 @@ class ServiceController extends Controller
         return $data;
     }
 
+    private function saveTiers(Service $service, array $tiers): void
+    {
+        foreach ($tiers as $t) {
+            $service->tiers()->create(['min_quantity' => (int) $t['min_quantity'], 'price' => $t['price']]);
+        }
+    }
+
     private function saveMaterials(Service $service, array $materials): void
     {
         foreach ($materials as $m) {
@@ -203,6 +220,7 @@ class ServiceController extends Controller
             'counter' => $s->counter,
             'clicks_per_unit' => $s->clicks_per_unit,
             'has_per_sheet' => $s->materials->contains(fn ($m) => $m->per_sheet),
+            'tiers' => $s->tiers->sortBy('min_quantity')->map(fn ($t) => ['min_quantity' => $t->min_quantity, 'price' => $t->price])->values(),
             'materials' => $s->materials->map(fn ($m) => [
                 'product_id' => $m->product_id,
                 'product_name' => $m->product?->name ?? '—',

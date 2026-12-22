@@ -71,6 +71,7 @@ use App\Http\Controllers\Api\V1\AssetController;
 use App\Http\Controllers\Api\V1\MachineReadingController;
 use App\Http\Controllers\Api\V1\WastageController;
 use App\Http\Controllers\Api\V1\CustomerOrderController;
+use App\Http\Controllers\Api\V1\ClientPriceController;
 use App\Http\Controllers\Api\V1\MaterialUseController;
 use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\SaloonToolController;
@@ -340,6 +341,10 @@ Route::prefix('v1')->name('v1.')->group(function () {
                 Route::post('/orders/{order}/payments', [CustomerOrderController::class, 'pay'])->whereNumber('order')->name('orders.payments.store');
                 Route::post('/orders/{order}/payments/{payment}/void', [CustomerOrderController::class, 'voidPayment'])->whereNumber(['order', 'payment'])->name('orders.payments.void');
                 Route::get('/reports/orders', [CustomerOrderController::class, 'report'])->name('reports.orders');
+                // P2-5: a client's agreed prices (services.manage / products.set_prices, checked in the controller).
+                Route::get('/clients/{client}/prices', [ClientPriceController::class, 'index'])->whereNumber('client')->name('clients.prices.index');
+                Route::post('/clients/{client}/prices', [ClientPriceController::class, 'store'])->whereNumber('client')->name('clients.prices.store');
+                Route::delete('/clients/{client}/prices/{price}', [ClientPriceController::class, 'destroy'])->whereNumber(['client', 'price'])->name('clients.prices.destroy');
             });
         });
 

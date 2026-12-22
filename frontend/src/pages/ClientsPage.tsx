@@ -9,6 +9,7 @@ import { locationsApi } from '@/api/locations'
 import { categoriesApi } from '@/api/categories'
 import { useAuth } from '@/contexts/AuthContext'
 import { usePermissions } from '@/hooks/usePermissions'
+import ClientPricesModal from '@/components/ClientPricesModal'
 import { useEntitlements } from '@/hooks/useEntitlements'
 import DataTable from '@/components/ui/DataTable'
 import Badge from '@/components/ui/Badge'
@@ -457,6 +458,9 @@ export default function ClientsPage() {
   const [showCampaign, setShowCampaign] = useState(false)
   const [modalMode, setModalMode]     = useState<'create' | 'edit' | null>(null)
   const [editingClient, setEditingClient] = useState<Client | null>(null)
+  // Stationery (P2-5): a client's agreed prices.
+  const canSetPrices = useEntitlements().businessType === 'stationery' && (can('services.manage') || can('products.set_prices'))
+  const [pricing, setPricing] = useState<Client | null>(null)
   const [pendingToggleId, setPendingToggleId] = useState<number | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
 
@@ -498,11 +502,15 @@ export default function ClientsPage() {
 
   const columns = useMemo(() => [
     ...BASE_COLUMNS,
-    ...(canManage ? [{
+    ...(canManage || canSetPrices ? [{
       key: 'actions',
       header: '',
       render: (c: Client) => (
         <div className="flex items-center gap-3">
+          {canSetPrices && (
+            <button onClick={() => setPricing(c)} aria-label={`Prices for ${c.name}`} className="text-xs text-primary-600 hover:underline">Prices</button>
+          )}
+          {canManage && <>
           <button
             onClick={() => openEdit(c)}
             aria-label={`Edit ${c.name}`}
@@ -546,10 +554,11 @@ export default function ClientsPage() {
               <Trash2 size={12} /> Delete
             </button>
           )}
+          </>}
         </div>
       ),
     }] : []),
-  ], [openEdit, pendingToggleId, toggleMutation.mutate, confirmDeleteId, deleteMutation.isPending])
+  ], [openEdit, pendingToggleId, toggleMutation.mutate, confirmDeleteId, deleteMutation.isPending, canSetPrices, canManage])
 
   return (
     <div className="space-y-4">
@@ -646,6 +655,7 @@ export default function ClientsPage() {
       {modalMode === 'create' && (
         <ClientFormModal mode="create" onClose={closeModal} isAdmin={isAdmin} />
       )}
+      {pricing && <ClientPricesModal clientId={pricing.id} clientName={pricing.name} onClose={() => setPricing(null)} />}
       {showCampaign && (
         <CampaignExportModal onClose={() => setShowCampaign(false)} isAdmin={isAdmin} />
       )}

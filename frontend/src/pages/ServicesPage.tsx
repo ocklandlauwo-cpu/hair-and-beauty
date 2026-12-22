@@ -29,6 +29,10 @@ function ServiceModal({ service, onClose }: { service: Service | null; onClose: 
   const [assetId, setAssetId] = useState<number | ''>(service?.asset_id ?? '')
   const [counter, setCounter] = useState<MachineCounter | ''>(service?.counter ?? '')
   const [clicks, setClicks] = useState(String(service?.clicks_per_unit ?? 1))
+  // P2-5: bulk prices from a quantity up (the price above is for 1+).
+  const [tiers, setTiers] = useState<Array<{ min_quantity: string; price: string }>>(
+    (service?.tiers ?? []).map(t => ({ min_quantity: String(t.min_quantity), price: String(Number(t.price)) })),
+  )
   const { data: machines } = useQuery({
     queryKey: ['assets'],
     queryFn: () => assetsApi.list().then(r => r.data.data),
@@ -57,6 +61,7 @@ function ServiceModal({ service, onClose }: { service: Service | null; onClose: 
           counter: assetId === '' ? null : (counter || null),
           clicks_per_unit: Number(clicks) || 1,
         } : {}),
+        tiers: tiers.map(t => ({ min_quantity: Number(t.min_quantity), price: Number(t.price) })),
       }
       return service ? servicesApi.update(service.id, payload) : servicesApi.create(payload)
     },
@@ -76,6 +81,10 @@ function ServiceModal({ service, onClose }: { service: Service | null; onClose: 
     if (materials.some(m => m.product_id === '' || !(Number(m.quantity) > 0))) { setError('Choose a product and a quantity for every material.'); return }
     if (new Set(materials.map(m => m.product_id)).size !== materials.length) { setError('Each product can be listed once.'); return }
     if (assetId !== '' && !counter) { setError('Choose the counter this service uses on the machine.'); return }
+    if (tiers.some(t => !(Number.isInteger(Number(t.min_quantity)) && Number(t.min_quantity) >= 2) || t.price === '' || !(Number(t.price) >= 0))) {
+      setError('Each bulk price needs a quantity of 2 or more and a price.'); return
+    }
+    if (new Set(tiers.map(t => Number(t.min_quantity))).size !== tiers.length) { setError('Each bulk quantity can be listed once.'); return }
     setError(null)
     mutation.mutate()
   }
@@ -139,6 +148,32 @@ function ServiceModal({ service, onClose }: { service: Service | null; onClose: 
           <button type="button" onClick={() => setMaterials(rows => [...rows, { product_id: '', quantity: '1', per_sheet: false }])}
             className="flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline">
             <Plus size={12} /> Add material
+          </button>
+        </fieldset>
+
+        <fieldset className="space-y-2 rounded-md border border-gray-200 p-3">
+          <legend className="px-1 text-sm font-medium text-gray-700">Bulk prices (optional)</legend>
+          <p className="text-xs text-gray-500">A lower price from a quantity up, e.g. 100+ {chargeUnit}s at 150. A customer's own price applies instead when it is lower.</p>
+          {tiers.map((t, idx) => (
+            <div key={idx} className="flex items-end gap-2">
+              <div className="w-28">
+                <label htmlFor={`sv-tier-qty-${idx}`} className="block text-xs text-gray-600">From qty</label>
+                <input id={`sv-tier-qty-${idx}`} type="number" min={2} step={1} value={t.min_quantity}
+                  onChange={e => setTiers(ts => ts.map((x, j) => j === idx ? { ...x, min_quantity: e.target.value } : x))} className={input} />
+              </div>
+              <div className="w-32">
+                <label htmlFor={`sv-tier-price-${idx}`} className="block text-xs text-gray-600">Price (TZS)</label>
+                <input id={`sv-tier-price-${idx}`} type="number" min={0} value={t.price}
+                  onChange={e => setTiers(ts => ts.map((x, j) => j === idx ? { ...x, price: e.target.value } : x))} className={input} />
+              </div>
+              <button type="button" onClick={() => setTiers(ts => ts.filter((_, j) => j !== idx))} aria-label={`Remove bulk price ${idx + 1}`} className="h-10 text-gray-300 hover:text-red-500">
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))}
+          <button type="button" onClick={() => setTiers(ts => [...ts, { min_quantity: '', price: '' }])}
+            className="flex items-center gap-1 text-xs font-medium text-primary-700 hover:underline">
+            <Plus size={12} /> Add bulk price
           </button>
         </fieldset>
 
@@ -223,7 +258,17 @@ export default function ServicesPage() {
       key: 'activity', header: 'Activity',
       render: (s: Service) => <span>{s.activity_label}{!s.activity_on && <span className="ml-1 text-xs text-gray-400">(off)</span>}</span>,
     },
-    { key: 'price', header: 'Price', render: (s: Service) => `${Number(s.price).toLocaleString('en-US')} / ${s.charge_unit}` },
+    {
+      key: 'price', header: 'Price',
+      render: (s: Service) => (
+        <span>
+          {Number(s.price).toLocaleString('en-US')} / {s.charge_unit}
+          {(s.tiers ?? []).length > 0 && (
+            <span className="block text-xs text-gray-500">{s.tiers!.map(t => `${t.min_quantity}+ at ${Number(t.price).toLocaleString('en-US')}`).join(', ')}</span>
+          )}
+        </span>
+      ),
+    },
     {
       key: 'materials', header: 'Materials',
       render: (s: Service) => s.materials.length === 0

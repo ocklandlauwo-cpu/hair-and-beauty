@@ -41,6 +41,8 @@ export interface Service {
   asset_id?: number | null
   counter?: MachineCounter | null
   clicks_per_unit?: number
+  /** P2-5: bulk prices from a quantity up (the service's own price is 1+). */
+  tiers?: Array<{ min_quantity: number; price: string }>
 }
 
 export type MachineCounter = 'bw' | 'colour'
@@ -55,6 +57,7 @@ export interface ServicePayload {
   asset_id?: number | null
   counter?: MachineCounter | null
   clicks_per_unit?: number
+  tiers?: Array<{ min_quantity: number; price: number }>
 }
 
 export interface ServiceActivityRow {

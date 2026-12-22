@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { salesApi, type CreateSalePayload } from '@/api/sales'
 import { servicesApi, type Service } from '@/api/services'
+import { clientPricesApi } from '@/api/clientPrices'
+import { bestServicePrice } from '@/lib/pricing'
 import { productsApi, type Product } from '@/api/products'
 import { clientsApi } from '@/api/clients'
 import { locationsApi } from '@/api/locations'
@@ -25,7 +27,7 @@ interface LineItem {
   committedText: string
   /** The over-stock quantity the seller already confirmed, so it is asked only once per value. */
   confirmedQty: number | null
-  priceTier: 'wholesale' | 'retail' | 'custom'
+  priceTier: 'wholesale' | 'retail' | 'custom' | 'customer'
   unitPrice: number
   lineTotal: number
   priceOverridden: boolean
@@ -42,19 +44,24 @@ interface ServiceLine {
 }
 
 const serviceUnits = (l: ServiceLine) => (/^\d+$/.test(l.qtyText.trim()) ? Number(l.qtyText) : NaN)
-const serviceTotal = (l: ServiceLine) => (serviceUnits(l) > 0 ? lineTotal(Number(l.service.price), serviceUnits(l)) : 0)
 
 /** A pack line is counted in whole packs, whatever the product's measure. */
 const lineMeasure = (i: LineItem) => (i.sellUnit === 'pack' ? 'piece' : i.product.measure)
 
 /** Line pricing: wholesale at the threshold only with the wholesale_tier module (the server uses retail otherwise). */
-export function computeItem(product: Product, quantity: number, wholesaleTier = true, sellUnit: 'base' | 'pack' = 'base'): LineItem {
+export function computeItem(product: Product, quantity: number, wholesaleTier = true, sellUnit: 'base' | 'pack' = 'base', customerUnit: number | null = null): LineItem {
   const byPack = sellUnit === 'pack' && !!product.pack_size
   // A pack is always at its own price (no wholesale tier), like the server.
   const isWholesale = !byPack && wholesaleTier && quantity >= parseQty(product.wholesale_threshold)
-  const unitPrice = Number(byPack ? product.pack_price : isWholesale ? product.wholesale_price : product.retail_price)
+  let unitPrice = Number(byPack ? product.pack_price : isWholesale ? product.wholesale_price : product.retail_price)
+  let priceTier: LineItem['priceTier'] = isWholesale ? 'wholesale' : 'retail'
+  // Stationery: the client's agreed price per single unit (a pack is that × its size), when lower.
+  if (customerUnit != null) {
+    const agreed = byPack ? customerUnit * Number(product.pack_size) : customerUnit
+    if (agreed < unitPrice) { unitPrice = agreed; priceTier = 'customer' }
+  }
   const qtyText = String(quantity)
-  return { product, quantity, qtyText, committedText: qtyText, confirmedQty: null, priceTier: isWholesale ? 'wholesale' : 'retail', unitPrice, lineTotal: lineTotal(unitPrice, quantity), priceOverridden: false, sellUnit: byPack ? 'pack' : 'base' }
+  return { product, quantity, qtyText, committedText: qtyText, confirmedQty: null, priceTier, unitPrice, lineTotal: lineTotal(unitPrice, quantity), priceOverridden: false, sellUnit: byPack ? 'pack' : 'base' }
 }
 
 export default function NewSalePage() {
@@ -108,6 +115,25 @@ export default function NewSalePage() {
   const setServiceLine = (idx: number, patch: Partial<ServiceLine>) => setServiceLines(prev => prev.map((l, j) => j === idx ? { ...l, ...patch } : l))
   const hasInvalidServiceQty = serviceLines.some(l => !(serviceUnits(l) >= 1))
 
+  // Stationery (P2-5): the chosen client's agreed prices; the lowest price applies, as on the server.
+  const { data: clientPrices } = useQuery({
+    queryKey: ['client-prices', clientId],
+    queryFn: () => clientPricesApi.list(Number(clientId)).then(r => r.data.data),
+    enabled: stationery && hasCustomers && clientId !== '',
+  })
+  const agreedProducts = useMemo(() => new Map((clientId === '' ? [] : clientPrices ?? []).filter(p => p.product_id).map(p => [p.product_id as number, Number(p.price)])), [clientPrices, clientId])
+  const agreedServices = useMemo(() => new Map((clientId === '' ? [] : clientPrices ?? []).filter(p => p.service_id).map(p => [p.service_id as number, Number(p.price)])), [clientPrices, clientId])
+  const agreedFor = useCallback((p: Product) => agreedProducts.get(p.id) ?? null, [agreedProducts])
+  const servicePrice = (l: ServiceLine) => bestServicePrice(l.service, serviceUnits(l) >= 1 ? serviceUnits(l) : 1, agreedServices.get(l.service.id))
+  const serviceTotal = (l: ServiceLine) => (serviceUnits(l) > 0 ? lineTotal(servicePrice(l).price, serviceUnits(l)) : 0)
+  // A different client re-prices the lines that were not changed by hand.
+  useEffect(() => {
+    setItems(prev => prev.map(i => i.priceOverridden ? i : {
+      ...computeItem(i.product, i.quantity, wholesaleTier, i.sellUnit, agreedFor(i.product)),
+      qtyText: i.qtyText, committedText: i.committedText, confirmedQty: i.confirmedQty,
+    }))
+  }, [agreedFor, wholesaleTier])
+
   // Effective location: admin picks one, seller uses their own
   const effectiveLocationId = isAdmin
     ? (locationId || undefined)
@@ -154,7 +180,8 @@ export default function NewSalePage() {
 
   const subtotal = useMemo(
     () => Math.round((items.reduce((sum, i) => sum + i.lineTotal, 0) + serviceLines.reduce((sum, l) => sum + serviceTotal(l), 0)) * 100) / 100,
-    [items, serviceLines],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, serviceLines, agreedServices],
   )
   const noLines = items.length === 0 && serviceLines.length === 0
   const total = Math.max(0, subtotal - discount)
@@ -167,13 +194,13 @@ export default function NewSalePage() {
     return true
   })
 
-  const addProduct = (p: Product) => { setItems(prev => [...prev, computeItem(p, 1, wholesaleTier)]); setProductSearch('') }
+  const addProduct = (p: Product) => { setItems(prev => [...prev, computeItem(p, 1, wholesaleTier, 'base', agreedFor(p))]); setProductSearch('') }
   /** The line re-priced for a quantity text, keeping the confirmed/committed bookkeeping. */
   const withQty = (i: LineItem, text: string): LineItem => {
     const qty = parseQty(text)
     const priced = i.priceOverridden
       ? { ...i, quantity: qty, lineTotal: lineTotal(i.unitPrice, qty) }
-      : { ...computeItem(i.product, qty, wholesaleTier, i.sellUnit), confirmedQty: i.confirmedQty, committedText: i.committedText }
+      : { ...computeItem(i.product, qty, wholesaleTier, i.sellUnit, agreedFor(i.product)), confirmedQty: i.confirmedQty, committedText: i.committedText }
     return { ...priced, qtyText: text }
   }
   /** Typing: updates the line live; the stock prompt waits until the value is committed (blur, portion tap or submit). */
@@ -219,7 +246,7 @@ export default function NewSalePage() {
     return { ...i, unitPrice: safePrice, lineTotal: lineTotal(safePrice, i.quantity), priceTier: 'custom', priceOverridden: true }
   }))
   /** Switching unit starts the line again at 1, priced for that unit. */
-  const setSellUnit = (idx: number, unit: 'base' | 'pack') => setItems(prev => prev.map((i, j) => j === idx && i.sellUnit !== unit ? computeItem(i.product, 1, wholesaleTier, unit) : i))
+  const setSellUnit = (idx: number, unit: 'base' | 'pack') => setItems(prev => prev.map((i, j) => j === idx && i.sellUnit !== unit ? computeItem(i.product, 1, wholesaleTier, unit, agreedFor(i.product)) : i))
   const hasInvalidQty = items.some(i => !isValidQty(i.qtyText, lineMeasure(i)))
 
   const handleSubmit = (e: React.SyntheticEvent) => {
@@ -313,7 +340,7 @@ export default function NewSalePage() {
                   <tr key={item.product.id}>
                     <td className="px-4 py-2">
                       {item.product.name}
-                      {(wholesaleTier || item.priceTier === 'custom') && (
+                      {(wholesaleTier || item.priceTier === 'custom' || item.priceTier === 'customer') && (
                         <span className="ml-2 rounded-full bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">{item.priceTier}</span>
                       )}
                       {item.product.pack_size ? (
@@ -442,7 +469,10 @@ export default function NewSalePage() {
                           className="w-16 rounded border border-gray-300 h-8 px-2 text-center text-sm focus:outline-none focus:ring-1 focus:ring-primary-600 aria-[invalid=true]:border-red-500" />
                         <span className="ml-1 text-xs text-gray-500">{l.service.charge_unit}</span>
                       </td>
-                      <td className="px-4 py-2 text-right">{Number(l.service.price).toLocaleString('en-US')}</td>
+                      <td className="px-4 py-2 text-right">
+                        {servicePrice(l).price.toLocaleString('en-US')}
+                        {servicePrice(l).label && <span className="block text-xs text-primary-700">{servicePrice(l).label}</span>}
+                      </td>
                       <td className="px-4 py-2 text-right font-medium">{serviceTotal(l).toLocaleString('en-US')}</td>
                       <td className="px-2">
                         <button type="button" onClick={() => setServiceLines(p => p.filter((_, j) => j !== idx))} className="text-gray-300 hover:text-red-500" aria-label={`Remove ${l.service.name}`}>

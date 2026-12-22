@@ -76,7 +76,7 @@ describe('Services page', () => {
     await waitFor(() => expect(servicesApi.create).toHaveBeenCalledWith({
       name: 'Lamination A4', activity: 'lamination', charge_unit: 'piece', price: 1000, is_active: true,
       materials: [{ product_id: 7, quantity: 1, per_sheet: false }],
-      asset_id: null, counter: null, clicks_per_unit: 1,
+      asset_id: null, counter: null, clicks_per_unit: 1, tiers: [],
     }))
   }, 15_000) // types through a long form: slow under a full parallel run
 
