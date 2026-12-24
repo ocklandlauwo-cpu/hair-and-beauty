@@ -15,6 +15,7 @@ use App\Models\Supplier;
 use App\Rules\Quantity;
 use App\Support\BusinessContext;
 use App\Support\Money;
+use App\Support\Permissions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -102,6 +103,7 @@ class PurchaseController extends Controller
                 cat.name                                                                   AS category_name,
                 p.latest_cost                                                              AS latest_cost,
                 ROUND(COALESCE(bs.avg_daily, 0), 2)                                        AS avg_daily_sales,
+                COALESCE(bs.avg_daily, 0)                                                  AS avg_daily_raw,
                 COALESCE(st.current_stock, 0)                                              AS current_stock,
                 CEIL(ROUND(COALESCE(bs.avg_daily, 0) * 30 * ?, 6))::integer                AS projected_need,
                 CEIL(GREATEST(CEIL(ROUND(COALESCE(bs.avg_daily, 0) * 30 * ?, 6)) - COALESCE(st.current_stock, 0), 0))::integer AS suggested_purchase_qty
@@ -113,7 +115,62 @@ class PurchaseController extends Controller
             ORDER BY suggested_purchase_qty DESC
         ", [$locationId, $locationId, $locationId, $months, $months]);
 
-        return response()->json(['data' => $rows]);
+        if (Permissions::businessType(BusinessContext::id()) === 'stationery') {
+            $rows = $this->withMaterialUse($rows, $locationId, $months);
+        }
+
+        return response()->json(['data' => array_map(function ($r) {
+            unset($r->avg_daily_raw);
+
+            return $r;
+        }, $rows)]);
+    }
+
+    /**
+     * Stationery (P3-2): daily use is what the shop uses up, not only what it sells. Over the
+     * last 90 days at the location: units sold (the blend above) + materials used by services
+     * (service_use less reverts) + approved wastage (less reversals). The amount to buy covers
+     * the months chosen; a product with a pack is bought in whole packs (rounded up).
+     */
+    private function withMaterialUse(array $rows, int $locationId, int $months): array
+    {
+        $use = DB::table('stock_movements')
+            ->where('location_id', $locationId)
+            ->where('created_at', '>=', now()->subDays(90))
+            ->whereIn('movement_type', ['service_use', 'service_use_revert', 'wastage', 'wastage_revert'])
+            ->groupBy('product_id')
+            ->selectRaw("product_id,
+                -SUM(CASE WHEN movement_type IN ('service_use', 'service_use_revert') THEN quantity ELSE 0 END) AS services,
+                -SUM(CASE WHEN movement_type IN ('wastage', 'wastage_revert') THEN quantity ELSE 0 END) AS wastage")
+            ->get()->keyBy('product_id');
+        $packs = Product::whereIn('id', array_column($rows, 'product_id'))->whereNotNull('pack_size')->get(['id', 'pack_name', 'pack_size'])->keyBy('id');
+
+        $out = array_map(function ($r) use ($use, $packs, $months) {
+            $services = max((float) ($use[$r->product_id]->services ?? 0), 0) / 90;
+            $wastage = max((float) ($use[$r->product_id]->wastage ?? 0), 0) / 90;
+            $daily = (float) $r->avg_daily_raw + $services + $wastage;
+            $stock = (float) $r->current_stock;
+            $need = (int) ceil(round($daily * 30 * $months, 6));
+            $buy = (int) max(ceil($need - $stock), 0);
+            $pack = $packs[$r->product_id] ?? null;
+            $packsToBuy = $pack ? (int) ceil($buy / $pack->pack_size) : null;
+
+            $r->daily_services = number_format($services, 2, '.', '');
+            $r->daily_wastage = number_format($wastage, 2, '.', '');
+            $r->avg_daily_use = number_format($daily, 2, '.', '');
+            $r->days_left = $daily > 0 ? (int) floor($stock / $daily) : null;
+            $r->projected_need = $need;
+            $r->pack_name = $pack?->pack_name;
+            $r->pack_size = $pack?->pack_size;
+            $r->packs_to_buy = $packsToBuy;
+            // In packs, the amount bought is whole packs.
+            $r->suggested_purchase_qty = $pack ? $packsToBuy * $pack->pack_size : $buy;
+
+            return $r;
+        }, $rows);
+        usort($out, fn ($a, $b) => $b->suggested_purchase_qty <=> $a->suggested_purchase_qty);
+
+        return $out;
     }
 
     /** A deleted purchase stays readable for purchases.correct holders only. */

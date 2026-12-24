@@ -143,6 +143,8 @@ function ForecastTab() {
   })
 
   const shops = (locations ?? []).filter(l => l.type === 'shop' && l.is_active)
+  // Stationery: the forecast counts service materials and wastage too.
+  const usesUp = (data ?? []).some(r => r.avg_daily_use !== undefined)
 
   return (
     <div className="space-y-4">
@@ -191,8 +193,9 @@ function ForecastTab() {
                 <th className="px-4 py-3 text-left font-medium">Product</th>
                 <th className="px-4 py-3 text-left font-medium">Category</th>
                 <th className="px-4 py-3 text-right font-medium">Buying Price (TZS)</th>
-                <th className="px-4 py-3 text-right font-medium">Avg Daily Sales</th>
+                <th className="px-4 py-3 text-right font-medium">{usesUp ? 'Used per Day' : 'Avg Daily Sales'}</th>
                 <th className="px-4 py-3 text-right font-medium">Current Stock</th>
+                {usesUp && <th className="px-4 py-3 text-right font-medium">Days Left</th>}
                 <th className="px-4 py-3 text-right font-medium">Projected Need</th>
                 <th className="px-4 py-3 text-right font-medium">Suggested Purchase Qty</th>
               </tr>
@@ -203,10 +206,22 @@ function ForecastTab() {
                   <td className="px-4 py-3 text-gray-800">{row.product_name}</td>
                   <td className="px-4 py-3 text-gray-500 text-xs">{row.category_name ?? '—'}</td>
                   <td className="px-4 py-3 text-right text-gray-600">{fmt(Number(row.latest_cost))}</td>
-                  <td className="px-4 py-3 text-right text-gray-600">{Number(row.avg_daily_sales).toFixed(2)}</td>
+                  <td className="px-4 py-3 text-right text-gray-600">
+                    {usesUp ? Number(row.avg_daily_use).toFixed(2) : Number(row.avg_daily_sales).toFixed(2)}
+                    {usesUp && (Number(row.daily_services) > 0 || Number(row.daily_wastage) > 0) && (
+                      <span className="block text-xs text-gray-400">
+                        sold {Number(row.avg_daily_sales).toFixed(2)} · services {Number(row.daily_services).toFixed(2)} · wasted {Number(row.daily_wastage).toFixed(2)}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-right text-gray-600">{formatQty(row.current_stock, row.measure)}</td>
+                  {usesUp && <td className={`px-4 py-3 text-right ${row.days_left != null && row.days_left < 7 ? 'font-medium text-red-600' : 'text-gray-600'}`}>{row.days_left ?? '—'}</td>}
                   <td className="px-4 py-3 text-right text-gray-600">{formatQty(row.projected_need, row.measure)}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-gray-900">{formatQty(row.suggested_purchase_qty, row.measure)}</td>
+                  <td className="px-4 py-3 text-right font-semibold text-gray-900">
+                    {row.packs_to_buy
+                      ? <>{row.packs_to_buy} {row.pack_name}{row.packs_to_buy > 1 ? 's' : ''} <span className="font-normal text-gray-500">({formatQty(row.suggested_purchase_qty, row.measure)})</span></>
+                      : formatQty(row.suggested_purchase_qty, row.measure)}
+                  </td>
                 </tr>
               ))}
             </tbody>

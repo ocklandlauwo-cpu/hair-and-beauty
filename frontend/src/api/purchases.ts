@@ -59,6 +59,14 @@ export interface ForecastRow {
   current_stock: Qty
   projected_need: Qty
   suggested_purchase_qty: Qty
+  /** Stationery only (P3-2): what is used up per day, and buying in packs. */
+  daily_services?: string
+  daily_wastage?: string
+  avg_daily_use?: string
+  days_left?: number | null
+  pack_name?: string | null
+  pack_size?: number | null
+  packs_to_buy?: number | null
 }
 
 /** A shop's share of a stock take-back. The store is always used first, automatically. */
