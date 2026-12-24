@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Platform\EndImpersonation;
 use App\Services\Rent\RentPaymentSms;
+use App\Services\Sms\OrderSms;
 use App\Support\Permissions;
 use App\Support\Subscription\AccessStatus;
 use App\Support\Subscription\Entitlements;
@@ -56,6 +57,9 @@ class MeController extends Controller
             ],
             // Vehicle V3: whether drivers are texted when a rent payment is approved (missing = on).
             'rent_payment_sms' => RentPaymentSms::enabledFor($business),
+            // Stationery customer orders (P3-1): the ready SMS and the automatic debt reminders (missing = on).
+            'order_ready_sms' => OrderSms::enabled($business, OrderSms::READY_SETTING),
+            'debt_reminder_sms' => OrderSms::enabled($business, OrderSms::DEBT_SETTING),
             // Vehicle contracts: the terms the business wrote for its contract PDF.
             'contract_terms' => ($business->business_type ?? 'retail') === 'vehicle' ? [
                 'sw' => $business->settings['contract_terms_sw'] ?? null,

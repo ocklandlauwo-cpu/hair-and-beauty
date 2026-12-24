@@ -13,6 +13,8 @@ use App\Models\User;
 use App\Rules\ActivePaymentMethod;
 use App\Rules\Quantity;
 use App\Services\Sales\RecordSale;
+use App\Services\Sms\OrderSms;
+use App\Services\Sms\SmsException;
 use App\Support\Money;
 use App\Support\Permissions;
 use App\Support\PriceBook;
@@ -182,6 +184,8 @@ class CustomerOrderController extends Controller
             ], ['location_id' => $order->location_id, 'exact_prices' => true, 'customer_order_id' => $order->id]);
             $order->update(['status' => 'completed', 'sale_id' => $sale->id, 'completed_at' => now(), 'completed_by' => $user->id]);
         });
+        // After the commit: an SMS problem never undoes the completion (it is recorded on the order).
+        app(OrderSms::class)->sendReady($order->fresh(), $user);
 
         return response()->json(['data' => $this->present($order->fresh()->load(self::WITH), true)]);
     }
@@ -274,6 +278,23 @@ class CustomerOrderController extends Controller
         return response()->json(['data' => $this->present($order->fresh()->load(self::WITH), true)]);
     }
 
+    /** The owner sends a debt reminder SMS now (at most once a day per order). */
+    public function remind(Request $request, CustomerOrder $order): JsonResponse
+    {
+        $user = $request->user();
+        $this->requireAny($user, 'orders.cancel');
+        try {
+            $out = app(OrderSms::class)->remind($order, false, $user);
+        } catch (SmsException|\InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['sms' => $e->getMessage()]);
+        }
+        if ($out->sent !== 1) {
+            throw ValidationException::withMessages(['sms' => 'The SMS provider did not accept the message.']);
+        }
+
+        return response()->json(['data' => $this->present($order->fresh()->load(self::WITH), true)]);
+    }
+
     /** Orders by status, payments received by method, and customer debt (with overdue) for a period. */
     public function report(Request $request): JsonResponse
     {
@@ -296,6 +317,7 @@ class CustomerOrderController extends Controller
             ->filter(fn ($r) => bccomp($r['balance'], '0', 2) > 0);
         $debt = $debts->groupBy(fn ($r) => $r['order']->client_id)->map(fn ($g) => [
             'client_id' => $g->first()['order']->client_id,
+            'order_ids' => $g->map(fn ($r) => $r['order']->id)->values()->all(),
             'client_name' => $g->first()['order']->client?->name,
             'phone' => $g->first()['order']->client?->phone,
             'orders' => $g->count(),
@@ -467,6 +489,8 @@ class CustomerOrderController extends Controller
             'delivered_at' => $o->delivered_at?->toIso8601String(),
             'cancelled_at' => $o->cancelled_at?->toIso8601String(),
             'cancel_reason' => $o->cancel_reason,
+            'ready_sms_at' => $o->ready_sms_at?->toIso8601String(),
+            'ready_sms_error' => $o->ready_sms_error,
             'lines' => $o->lines->map(fn ($l) => [
                 'id' => $l->id,
                 'kind' => $l->product_id ? 'product' : 'service',
@@ -480,7 +504,13 @@ class CustomerOrderController extends Controller
                 'unit_price' => $l->unit_price,
                 'line_total' => $l->line_total,
             ])->values(),
-        ] + ($detail ? ['payments' => $o->payments->sortBy('id')->map(fn (OrderPayment $p) => [
+        ] + ($detail ? ['sms' => $o->smsMessages()->orderBy('id')->get()->map(fn ($m) => [
+            'kind' => $m->kind,
+            'status' => $m->status,
+            'automatic' => str_starts_with((string) $m->period_key, 'auto:'),
+            'sent_at' => $m->created_at?->toIso8601String(),
+            'error' => $m->error,
+        ])->values()] : []) + ($detail ? ['payments' => $o->payments->sortBy('id')->map(fn (OrderPayment $p) => [
             'id' => $p->id,
             'kind' => $p->kind,
             'amount' => $p->amount,

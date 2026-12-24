@@ -72,6 +72,10 @@ export interface User {
     sms_summary?: { frequency: 'off' | 'daily' | 'weekly' | 'monthly'; recipients: number[] }
     /** Vehicle V3: drivers are texted when a rent payment is approved (true when never set). */
     rent_payment_sms?: boolean
+    /** Stationery: SMS the customer when an order is completed (missing = on). */
+    order_ready_sms?: boolean
+    /** Stationery: automatic debt reminder SMS (missing = on). */
+    debt_reminder_sms?: boolean
     /** Vehicle businesses: the terms the business wrote for its contract PDFs. */
     contract_terms?: { sw: string | null; en: string | null } | null
     access?: BusinessAccess

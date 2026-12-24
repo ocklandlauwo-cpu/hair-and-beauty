@@ -20,7 +20,7 @@ export interface SmsUsage {
 
 export interface SmsMessageRow {
   id: number
-  kind: 'summary' | 'customer'
+  kind: 'summary' | 'customer' | 'rent_payment' | 'order_ready' | 'debt_reminder'
   phone: string
   label: string
   segments: number

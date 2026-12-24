@@ -53,7 +53,12 @@ export interface CustomerOrder {
   sale_id: number | null
   created_at: string | null
   cancel_reason: string | null
+  /** P3-1: the "ready for collection" SMS was sent, or why not. */
+  ready_sms_at?: string | null
+  ready_sms_error?: string | null
   lines: OrderLine[]
+  /** Only on the detail: the order's SMS (ready and debt reminders). */
+  sms?: Array<{ kind: 'order_ready' | 'debt_reminder'; status: 'pending' | 'sent' | 'failed' | 'skipped'; automatic: boolean; sent_at: string | null; error: string | null }>
   /** Only on the detail. */
   payments?: OrderPayment[]
 }
@@ -73,7 +78,7 @@ export interface OrdersReport {
   by_status: Array<{ status: OrderStatus; orders: number; total: string }>
   payments: Array<{ payment_method: string; name: string; amount: string }>
   payments_total: string
-  debt: Array<{ client_id: number; client_name: string | null; phone: string | null; orders: number; balance: string; overdue: string }>
+  debt: Array<{ client_id: number; order_ids: number[]; client_name: string | null; phone: string | null; orders: number; balance: string; overdue: string }>
   debt_total: string
 }
 
@@ -87,6 +92,7 @@ export const ordersApi = {
   step: (id: number, step: 'confirm' | 'start' | 'complete' | 'deliver', data?: { assigned_user_id?: number | null }): One => api.post(`/orders/${id}/${step}`, data ?? {}),
   cancel: (id: number, data: { reason: string; refund_amount?: number; refund_method?: string }): One => api.post(`/orders/${id}/cancel`, data),
   pay: (id: number, data: { amount: number; payment_method: string; paid_on?: string }): One => api.post(`/orders/${id}/payments`, data),
+  remind: (id: number): One => api.post(`/orders/${id}/remind`),
   voidPayment: (id: number, paymentId: number, reason: string): One => api.post(`/orders/${id}/payments/${paymentId}/void`, { reason }),
   report: (params: { from: string; to: string }) => api.get<{ data: OrdersReport }>('/reports/orders', { params }),
 }

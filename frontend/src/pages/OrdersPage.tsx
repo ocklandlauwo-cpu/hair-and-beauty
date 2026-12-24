@@ -247,6 +247,7 @@ function OrderPanel({ id, onClose }: { id: number; onClose: () => void }) {
             <div className="flex justify-between"><dt className="text-gray-500">Balance</dt><dd className={balance > 0 ? 'font-semibold text-red-600' : ''}>{tzs(order.balance)}</dd></div>
           </dl>
           {order.notes && <p className="text-xs text-gray-500">Notes: {order.notes}</p>}
+          {order.ready_sms_error && <p className="text-xs text-amber-700 print:hidden">Ready SMS not sent: {order.ready_sms_error}</p>}
           {order.cancel_reason && <p className="text-xs text-red-600">Cancelled: {order.cancel_reason}</p>}
         </div>
 
@@ -307,6 +308,21 @@ function OrderPanel({ id, onClose }: { id: number; onClose: () => void }) {
           </ul>
         )}
 
+        {(order.sms ?? []).length > 0 && (
+          <ul aria-label="SMS" className="space-y-0.5 text-xs text-gray-500 print:hidden">
+            {order.sms!.map((m, i) => (
+              <li key={i}>
+                {m.sent_at?.slice(0, 10)} · {m.kind === 'order_ready' ? 'Ready SMS' : m.automatic ? 'Debt reminder (automatic)' : 'Debt reminder'} · {m.status}{m.error ? ` (${m.error})` : ''}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {canCancel && ['completed', 'delivered'].includes(order.status) && balance > 0 && (
+          <button type="button" onClick={() => act.mutate(() => ordersApi.remind(order.id))}
+            className="h-9 rounded-md border border-gray-300 px-3 text-sm font-medium print:hidden">Send debt reminder SMS</button>
+        )}
+
         {canCancel && (cancellable || (order.payments ?? []).some(p => !p.voided)) && (
           <div className="space-y-2 rounded-md border border-red-100 bg-red-50/40 p-3 print:hidden">
             <label htmlFor="op-reason" className="text-xs text-gray-600">Reason (to cancel the order or void a payment)</label>
@@ -335,6 +351,19 @@ function OrderPanel({ id, onClose }: { id: number; onClose: () => void }) {
 }
 
 function OrdersReportView() {
+  const qc = useQueryClient()
+  const [reminded, setReminded] = useState<Record<number, string>>({})
+  const remind = useMutation({
+    mutationFn: async (orderIds: number[]) => {
+      const results = await Promise.allSettled(orderIds.map(id => ordersApi.remind(id)))
+      return results.filter(r => r.status === 'fulfilled').length
+    },
+    onSuccess: (n, orderIds) => {
+      const clientId = data?.debt.find(d => d.order_ids === orderIds)?.client_id
+      if (clientId !== undefined) setReminded(r => ({ ...r, [clientId]: n > 0 ? `${n} reminder(s) sent` : 'Not sent (already today, no phone, or no SMS left)' }))
+      void qc.invalidateQueries({ queryKey: ['orders'] })
+    },
+  })
   const today = new Date()
   const [from, setFrom] = useState(iso(new Date(today.getFullYear(), today.getMonth(), 1)))
   const [to, setTo] = useState(iso(today))
@@ -366,7 +395,12 @@ function OrdersReportView() {
                 {data.debt.map(d => (
                   <li key={d.client_id} className="flex justify-between py-1.5">
                     <span>{d.client_name}{d.phone ? <span className="text-gray-400"> · {d.phone}</span> : null}</span>
-                    <span className="tabular-nums">{tzs(d.balance)}{Number(d.overdue) > 0 ? <span className="text-red-600"> ({tzs(d.overdue)} overdue)</span> : null}</span>
+                    <span className="flex items-center gap-3">
+                      <span className="tabular-nums">{tzs(d.balance)}{Number(d.overdue) > 0 ? <span className="text-red-600"> ({tzs(d.overdue)} overdue)</span> : null}</span>
+                      {reminded[d.client_id]
+                        ? <span className="text-xs text-gray-500">{reminded[d.client_id]}</span>
+                        : <button type="button" disabled={remind.isPending} onClick={() => remind.mutate(d.order_ids)} aria-label={`Remind ${d.client_name}`} className="text-xs text-primary-700 underline disabled:opacity-50">Remind</button>}
+                    </span>
                   </li>
                 ))}
               </ul>

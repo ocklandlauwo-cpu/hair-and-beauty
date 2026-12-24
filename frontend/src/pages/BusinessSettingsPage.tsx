@@ -9,6 +9,7 @@ import BrandingCard from './settings/BrandingCard'
 import PaymentMethodsCard from './settings/PaymentMethodsCard'
 import SmsCard from './settings/SmsCard'
 import PaymentSmsCard from './settings/PaymentSmsCard'
+import OrderSmsCard from './settings/OrderSmsCard'
 import ContractTermsCard from './settings/ContractTermsCard'
 
 const ROLES: { value: DirectPurchaseRole; label: string }[] = [
@@ -70,6 +71,7 @@ export default function BusinessSettingsPage() {
       <BrandingCard />
       <PaymentMethodsCard />
       <SmsCard />
+      {businessType === 'stationery' && <OrderSmsCard />}
 
       <form
         onSubmit={(e) => { e.preventDefault(); save.mutate() }}

@@ -33,8 +33,10 @@ class BusinessSettingsController extends Controller
     private const KEYS = [
         'direct_purchase_roles', 'display_name', 'default_wholesale_threshold',
         'sms_summary_frequency', 'sms_summary_recipients', 'rent_payment_sms',
-        'contract_terms_sw', 'contract_terms_en',
+        'contract_terms_sw', 'contract_terms_en', 'order_ready_sms', 'debt_reminder_sms',
     ];
+
+    public const STATIONERY_ONLY = 'This setting is for stationery businesses.';
 
     /** Vehicle contracts: the terms each business writes itself (the system writes no legal text). */
     public const CONTRACT_TERMS_MAX = 10000;
@@ -66,12 +68,19 @@ class BusinessSettingsController extends Controller
             'sms_summary_recipients' => ['sometimes', 'present', 'array', 'max:50'],
             'sms_summary_recipients.*' => ['integer', 'distinct'],
             'rent_payment_sms' => ['sometimes', 'required', 'boolean'],
+            // Stationery customer orders (P3-1): the ready SMS and the automatic debt reminders.
+            'order_ready_sms' => ['sometimes', 'required', 'boolean'],
+            'debt_reminder_sms' => ['sometimes', 'required', 'boolean'],
             'contract_terms_sw' => ['sometimes', 'nullable', 'string', 'max:'.self::CONTRACT_TERMS_MAX],
             'contract_terms_en' => ['sometimes', 'nullable', 'string', 'max:'.self::CONTRACT_TERMS_MAX],
         ]);
         $vehicleOnly = array_values(array_intersect(['rent_payment_sms', 'contract_terms_sw', 'contract_terms_en'], array_keys($validated)));
         if ($vehicleOnly !== [] && Business::findOrFail(BusinessContext::id())->business_type !== 'vehicle') {
             throw ValidationException::withMessages(array_fill_keys($vehicleOnly, [self::VEHICLE_ONLY]));
+        }
+        $stationeryOnly = array_values(array_intersect(['order_ready_sms', 'debt_reminder_sms'], array_keys($validated)));
+        if ($stationeryOnly !== [] && Business::findOrFail(BusinessContext::id())->business_type !== 'stationery') {
+            throw ValidationException::withMessages(array_fill_keys($stationeryOnly, [self::STATIONERY_ONLY]));
         }
         $this->validateSummaryRecipients($validated);
 
@@ -91,6 +100,11 @@ class BusinessSettingsController extends Controller
         }
         if (array_key_exists('rent_payment_sms', $validated)) {
             $changes['rent_payment_sms'] = (bool) $validated['rent_payment_sms'];
+        }
+        foreach (['order_ready_sms', 'debt_reminder_sms'] as $key) {
+            if (array_key_exists($key, $validated)) {
+                $changes[$key] = (bool) $validated[$key];
+            }
         }
         foreach (['contract_terms_sw', 'contract_terms_en'] as $key) {
             if (array_key_exists($key, $validated)) {

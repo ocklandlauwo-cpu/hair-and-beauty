@@ -22,20 +22,26 @@ class CustomerOrder extends Model
 
     protected $fillable = [
         'location_id', 'client_id', 'status', 'due_date', 'assigned_user_id', 'notes', 'total', 'sale_id', 'created_by',
-        'confirmed_at', 'completed_at', 'completed_by', 'delivered_at', 'delivered_by', 'cancelled_at', 'cancelled_by', 'cancel_reason',
+        'confirmed_at', 'completed_at', 'completed_by', 'delivered_at', 'delivered_by', 'cancelled_at', 'cancelled_by', 'cancel_reason', 'ready_sms_at', 'ready_sms_error',
     ];
 
     protected function casts(): array
     {
         return [
             'due_date' => 'date', 'total' => 'decimal:2',
-            'confirmed_at' => 'datetime', 'completed_at' => 'datetime', 'delivered_at' => 'datetime', 'cancelled_at' => 'datetime',
+            'confirmed_at' => 'datetime', 'completed_at' => 'datetime', 'delivered_at' => 'datetime', 'cancelled_at' => 'datetime', 'ready_sms_at' => 'datetime',
         ];
     }
 
     public function lines(): HasMany
     {
         return $this->hasMany(CustomerOrderLine::class);
+    }
+
+    /** Order ready and debt reminder SMS (P3-1). */
+    public function smsMessages(): HasMany
+    {
+        return $this->hasMany(SmsMessage::class);
     }
 
     public function payments(): HasMany

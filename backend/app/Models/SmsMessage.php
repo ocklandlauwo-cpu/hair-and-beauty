@@ -12,13 +12,13 @@ class SmsMessage extends Model
 {
     use BelongsToBusiness;
 
-    public const KINDS = ['summary', 'customer', 'rent_payment'];
+    public const KINDS = ['summary', 'customer', 'rent_payment', 'order_ready', 'debt_reminder'];
 
     public const STATUSES = ['pending', 'sent', 'failed', 'skipped'];
 
     protected $fillable = [
         'kind', 'phone', 'user_id', 'client_id', 'message', 'segments', 'status',
-        'attempts', 'provider_ref', 'error', 'sent_by', 'period_key', 'rent_payment_id',
+        'attempts', 'provider_ref', 'error', 'sent_by', 'period_key', 'rent_payment_id', 'customer_order_id',
     ];
 
     protected function casts(): array

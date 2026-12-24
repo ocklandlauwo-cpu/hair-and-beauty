@@ -342,6 +342,7 @@ Route::prefix('v1')->name('v1.')->group(function () {
                     Route::post("/orders/{order}/{$step}", [CustomerOrderController::class, $step])->whereNumber('order')->name("orders.{$step}");
                 }
                 Route::post('/orders/{order}/payments', [CustomerOrderController::class, 'pay'])->whereNumber('order')->name('orders.payments.store');
+                Route::post('/orders/{order}/remind', [CustomerOrderController::class, 'remind'])->whereNumber('order')->name('orders.remind');
                 Route::post('/orders/{order}/payments/{payment}/void', [CustomerOrderController::class, 'voidPayment'])->whereNumber(['order', 'payment'])->name('orders.payments.void');
                 Route::get('/reports/orders', [CustomerOrderController::class, 'report'])->name('reports.orders');
                 // P2-5: a client's agreed prices (services.manage / products.set_prices, checked in the controller).

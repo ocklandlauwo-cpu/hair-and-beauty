@@ -16,5 +16,8 @@ Artisan::command('inspire', function () {
 // the next ones for a day; the unique index on claimed summaries already prevents double sends.
 Schedule::command('sms:send-summaries')->everyMinute()->withoutOverlapping(5);
 
+// Stationery customer orders: automatic debt reminder SMS at 09:00 Africa/Dar_es_Salaam (P3-1).
+Schedule::command('orders:send-debt-reminders')->dailyAt('09:00')->timezone('Africa/Dar_es_Salaam')->withoutOverlapping(30);
+
 // Hardening: close "log in as" logs whose token expired and delete expired staff and driver tokens.
 Schedule::command('auth:prune-sessions')->hourly()->withoutOverlapping(10);
