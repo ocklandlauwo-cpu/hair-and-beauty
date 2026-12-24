@@ -45,6 +45,7 @@ import EquipmentPage from '@/pages/EquipmentPage'
 import CountersPage from '@/pages/CountersPage'
 import WastagePage from '@/pages/WastagePage'
 import OrdersPage from '@/pages/OrdersPage'
+import PerformancePage from '@/pages/PerformancePage'
 import GraphicalViewPage from '@/pages/GraphicalViewPage'
 import SlowProductsPage from '@/pages/ai-reports/SlowProductsPage'
 import TopClientsPage from '@/pages/ai-reports/TopClientsPage'
@@ -228,7 +229,10 @@ export const appRoutes: RouteObject[] = [
           // Stationery only: services, their prices and material recipes.
           { element: <BusinessTypeRoute type="stationery" />, children: [
             { element: <PermissionRoute perm="services.manage" />, children: [{ path: 'services', element: <ServicesPage /> }] },
-            { element: <PermissionRoute perm="reports.sales" />, children: [{ path: 'reports/material-use', element: <MaterialUsePage /> }] },
+            { element: <PermissionRoute perm="reports.sales" />, children: [
+              { path: 'reports/material-use', element: <MaterialUsePage /> },
+              { path: 'reports/performance', element: <PerformancePage /> },
+            ] },
             { element: <PermissionRoute perm="equipment.manage" />, children: [{ path: 'equipment', element: <EquipmentPage /> }] },
             { element: <PermissionRoute perm="counters.record" />, children: [{ path: 'counters', element: <CountersPage /> }] },
             { element: <PermissionRoute perm="wastage.record" />, children: [{ path: 'wastage', element: <WastagePage /> }] },

@@ -73,6 +73,7 @@ use App\Http\Controllers\Api\V1\MachineReadingController;
 use App\Http\Controllers\Api\V1\WastageController;
 use App\Http\Controllers\Api\V1\CustomerOrderController;
 use App\Http\Controllers\Api\V1\ClientPriceController;
+use App\Http\Controllers\Api\V1\EmployeePerformanceController;
 use App\Http\Controllers\Api\V1\MaterialUseController;
 use App\Http\Controllers\Api\V1\ServiceController;
 use App\Http\Controllers\Api\V1\SaloonToolController;
@@ -332,6 +333,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::post('/wastage/{entry}/reject', [WastageController::class, 'reject'])->whereNumber('entry')->name('wastage.reject');
             Route::post('/wastage/{entry}/reverse', [WastageController::class, 'reverse'])->whereNumber('entry')->name('wastage.reverse');
             Route::get('/reports/wastage', [WastageController::class, 'report'])->name('reports.wastage');
+            // Phase 3: employee performance (owner only: reports.sales, checked in the controller).
+            Route::get('/reports/performance', EmployeePerformanceController::class)->name('reports.performance');
             // Phase 2: customer orders and debt (orders.manage / orders.cancel, checked in the controller; needs Customers).
             Route::middleware('module:customers')->group(function () {
                 Route::get('/orders', [CustomerOrderController::class, 'index'])->name('orders.index');
