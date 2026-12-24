@@ -145,6 +145,7 @@ function matrixExpected(): array
         'POST locations' => ['allowed', 'refused', 'refused'],
         'POST news' => ['allowed', 'refused', 'refused'],
         'POST products' => ['allowed', 'refused', 'refused'],
+        'POST products/migrate' => ['allowed', 'refused', 'refused'],
         'POST products/{product}/batches' => ['allowed', 'allowed', 'refused'],
         'POST providers' => ['allowed', 'refused', 'refused'],
         'POST payment-methods' => ['allowed', 'refused', 'refused'],

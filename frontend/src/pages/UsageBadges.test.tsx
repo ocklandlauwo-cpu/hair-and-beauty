@@ -98,7 +98,7 @@ describe('Products page Asked Products tab', () => {
   it('shows the upgrade text instead of the list when asked_products is locked', async () => {
     signIn('admin', makeEntitlements({ features: [], locked: { asked_products: 'Professional' } }))
     wrap(<ProductsPage />)
-    await userEvent.setup().click(screen.getByRole('button', { name: /asked products/i }))
+    await userEvent.setup().click(screen.getByRole('tab', { name: /asked products/i }))
     expect(screen.getByTestId('upgrade-message')).toHaveTextContent('Available on Professional plan — contact Biashara Kidigit')
   })
 })

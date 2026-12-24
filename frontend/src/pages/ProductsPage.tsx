@@ -1,7 +1,8 @@
 import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Search, Plus, Pencil, Trash2, X, Package, HelpCircle, Lock } from 'lucide-react'
+import { Search, Plus, Pencil, Trash2, X, Package, HelpCircle, Lock, FileUp } from 'lucide-react'
+import ProductMigrationTab from '@/pages/products/ProductMigrationTab'
 import { productsApi, type Product } from '@/api/products'
 import { askedProductsApi, type AskedProduct } from '@/api/askedProducts'
 import { locationsApi } from '@/api/locations'
@@ -286,7 +287,7 @@ export default function ProductsPage() {
   const productsFull = access.isFull('products')
   const productsMax = access.limit('products')?.max ?? null
   const askedLock = access.lockFor('asked_products')
-  const [tab, setTab] = useState<'catalog' | 'asked'>('catalog')
+  const [tab, setTab] = useState<'catalog' | 'migration' | 'asked'>('catalog')
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
@@ -325,6 +326,8 @@ export default function ProductsPage() {
   })
 
   const { can } = usePermissions()
+  // Product migration creates products with prices and opening stock.
+  const canMigrate = can('products.manage') && can('products.set_prices') && can('stock.adjust')
   const isAdmin = can('products.manage')
   const canCreate = isAdmin && can('products.set_prices')
 
@@ -404,13 +407,16 @@ export default function ProductsPage() {
     <div className="space-y-4">
       <h1 className="text-xl font-semibold text-gray-900">Products</h1>
 
-      <div className="flex gap-1 border-b border-gray-200 overflow-x-auto">
+      <div role="tablist" aria-label="Products" className="flex gap-1 border-b border-gray-200 overflow-x-auto">
         {([
-          ['catalog', 'Catalog',        Package],
-          ['asked',   'Asked Products', HelpCircle],
+          ['catalog',   'New Product',           Package],
+          ...(canMigrate ? [['migration', 'Migration of Products', FileUp] as const] : []),
+          ['asked',     'Asked Products',        HelpCircle],
         ] as const).map(([id, label, Icon]) => (
           <button
             key={id}
+            role="tab"
+            aria-selected={tab === id}
             onClick={() => setTab(id)}
             title={id === 'asked' && askedLock ? askedLock : undefined}
             className={`flex shrink-0 items-center gap-2 px-3 sm:px-4 py-2.5 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${tab === id ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
@@ -422,6 +428,7 @@ export default function ProductsPage() {
         ))}
       </div>
 
+      {tab === 'migration' && canMigrate && <ProductMigrationTab />}
       {tab === 'catalog' && (
         <>
           <div className="flex items-center justify-end gap-3 flex-wrap">

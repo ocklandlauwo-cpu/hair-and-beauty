@@ -67,6 +67,7 @@ use App\Http\Controllers\Api\V1\SaleController;
 use App\Http\Controllers\Api\V1\SaloonSaleController;
 use App\Http\Controllers\Api\V1\SaloonServiceController;
 use App\Http\Controllers\Api\V1\SupplierController;
+use App\Http\Controllers\Api\V1\ProductMigrationController;
 use App\Http\Controllers\Api\V1\AssetController;
 use App\Http\Controllers\Api\V1\MachineReadingController;
 use App\Http\Controllers\Api\V1\WastageController;
@@ -180,6 +181,8 @@ Route::prefix('v1')->name('v1.')->group(function () {
             Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
             Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
             Route::put('/categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
+            // Product migration: existing products with their current stock (preview with dry_run; checked in the controller).
+            Route::post('/products/migrate', ProductMigrationController::class)->name('products.migrate');
             Route::apiResource('/products', ProductController::class);
             Route::get('/products/{product}/batches', [BatchController::class, 'index'])->name('products.batches.index');
             Route::post('/products/{product}/batches', [BatchController::class, 'store'])->name('products.batches.store');

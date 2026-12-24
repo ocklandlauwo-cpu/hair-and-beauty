@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from '@/contexts/AuthContext'
@@ -9,6 +10,7 @@ import { makeEntitlements, signIn } from '@/test/entitlements'
 
 // Prevent real API calls — default resolves to an unresolved promise (isLoading: true)
 // unless a test overrides it via productsApi.list.mockResolvedValueOnce(...).
+vi.mock('@/api/locations', () => ({ locationsApi: { list: vi.fn(() => Promise.resolve({ data: { data: [] } })) } }))
 vi.mock('@/api/products', () => ({
   productsApi: { list: vi.fn(() => new Promise(() => {})) },
 }))
@@ -89,6 +91,26 @@ describe('ProductsPage', () => {
       expect(screen.getByText('Retail (TZS)')).toBeInTheDocument()
       expect(screen.queryByText('Wholesale (TZS)')).not.toBeInTheDocument()
       expect(screen.queryByText('Wholesale Qty')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('sub-tabs', () => {
+    afterEach(() => localStorage.clear())
+
+    it('has New Product and Migration of Products for someone who may migrate', async () => {
+      signIn('admin', makeEntitlements())
+      renderProductsPage()
+      expect(screen.getByRole('tab', { name: 'New Product' })).toBeInTheDocument()
+      await userEvent.setup().click(screen.getByRole('tab', { name: 'Migration of Products' }))
+      expect(screen.getByRole('tab', { name: 'Import from Excel' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /download sample file/i })).toBeInTheDocument()
+    })
+
+    it('hides Migration of Products without the stock permission', () => {
+      signIn('admin', makeEntitlements(), { permissions: ['products.manage', 'products.set_prices'] })
+      renderProductsPage()
+      expect(screen.getByRole('tab', { name: 'New Product' })).toBeInTheDocument()
+      expect(screen.queryByRole('tab', { name: 'Migration of Products' })).toBeNull()
     })
   })
 })
