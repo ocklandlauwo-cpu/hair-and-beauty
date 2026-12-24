@@ -8,6 +8,7 @@ use App\Models\SmsMessage;
 use App\Models\User;
 use App\Support\BusinessContext;
 use App\Support\Sms\SmsPhone;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Throwable;
 
@@ -92,9 +93,14 @@ final class OrderSms
             throw new \InvalidArgumentException('A reminder was already sent for this order today.');
         }
 
-        return $this->sender->send($business, 'debt_reminder', $this->debtText($business, $order), [
-            new SmsRecipient($order->client->phone, clientId: $order->client_id, label: $order->client->name),
-        ], $by, $key, ['customer_order_id' => $order->id]);
+        try {
+            return $this->sender->send($business, 'debt_reminder', $this->debtText($business, $order), [
+                new SmsRecipient($order->client->phone, clientId: $order->client_id, label: $order->client->name),
+            ], $by, $key, ['customer_order_id' => $order->id]);
+        } catch (UniqueConstraintViolationException) {
+            // Another request sent it at the same moment (sms_messages_debt_reminder_unique): nothing charged twice.
+            throw new \InvalidArgumentException('A reminder was already sent for this order today.');
+        }
     }
 
     /** Whether the automatic schedule sends this order a reminder on $today. Run in the business's context. */

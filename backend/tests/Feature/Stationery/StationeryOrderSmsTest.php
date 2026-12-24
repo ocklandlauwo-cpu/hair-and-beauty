@@ -5,6 +5,7 @@ use App\Services\Sms\BeemClient;
 use App\Services\Sms\BeemResult;
 use App\Support\BusinessContext;
 use App\Support\Subscription\Entitlements;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /* Stationery Phase 3, P3-1: order ready and debt reminder SMS (spec 2026-12-24-stationery-phase3-design.md). */
@@ -147,4 +148,17 @@ it('sends no automatic reminders when the setting is off, and keeps the settings
 
     stHeaders(User::factory()->admin()->create(['business_id' => 1]));
     $this->putJson('/api/v1/business/settings', ['order_ready_sms' => false])->assertUnprocessable()->assertJsonValidationErrors('order_ready_sms');
+});
+
+it('lets the database refuse a second live reminder with the same key (two requests at once)', function () {
+    osBeem();
+    [$b, , , $pen, $client] = osSetup();
+    $id = osCompleted($client, $pen);
+    $this->postJson("/api/v1/orders/{$id}/remind")->assertOk();
+    $row = BusinessContext::run($b, fn () => DB::table('sms_messages')->where('customer_order_id', $id)->where('kind', 'debt_reminder')->first());
+
+    expect(fn () => BusinessContext::run($b, fn () => DB::table('sms_messages')->insert([
+        'kind' => 'debt_reminder', 'phone' => $row->phone, 'message' => 'x', 'segments' => 1, 'status' => 'pending', 'attempts' => 0,
+        'period_key' => $row->period_key, 'customer_order_id' => $id, 'created_at' => now(), 'updated_at' => now(),
+    ])))->toThrow(UniqueConstraintViolationException::class);
 });

@@ -14,6 +14,12 @@ For: the person deploying to Railway. Spec: `docs/superpowers/specs/2026-12-24-s
 | SMS allowance | Every order SMS uses the plan's allowance, then SMS packs, like customer SMS. With SMS off or nothing left, nothing is sent, and the reason is recorded or shown. |
 | Other business types | Unchanged. The settings are refused for non-stationery businesses. |
 
+## Follow-up fix (migration `2026_12_24_100000_debt_reminder_unique`)
+
+A unique index, `sms_messages_debt_reminder_unique`, allows one live debt reminder per order and key (`auto:` or `manual:` plus the order and the date). Two reminder requests at the same moment, such as a double click or two owners, can no longer both send and be charged. The second is refused as *already sent today*. The migration stops before any change if duplicates already exist.
+
+Verify: `SELECT indexname FROM pg_indexes WHERE indexname = 'sms_messages_debt_reminder_unique';` returns one row.
+
 ## Steps
 
 1. **Back up** the database, as in Step 1 of the V1 runbook.
