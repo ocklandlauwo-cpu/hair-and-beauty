@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Role;
 use App\Models\User;
 use App\Support\BusinessContext;
 use App\Support\Subscription\Entitlements;
@@ -12,7 +13,7 @@ require_once __DIR__.'/stationery_helpers.php';
 
 it('reports each employee\'s sales, service jobs, orders, wastage, counter gaps and attendance', function () {
     [$b, $admin, $shop] = svBusiness();
-    DB::table('businesses')->where('id', $b->id)->update(['modules' => json_encode(['customers'])]);
+    DB::table('businesses')->where('id', $b->id)->update(['modules' => json_encode(['customers', 'attendance'])]);
     Entitlements::forget($b->fresh());
     stHeaders($admin);
     $pen = svStocked($admin, $shop, 'Pen', 100, 300, 500);
@@ -76,4 +77,19 @@ it('is for the owner only, and for stationery', function () {
     $this->getJson('/api/v1/reports/performance', stHeaders(User::factory()->seller()->create(['business_id' => $b->id, 'location_id' => $shop])))
         ->assertForbidden()->assertJsonPath('permission', 'reports.sales');
     $this->getJson('/api/v1/reports/performance', stHeaders(User::factory()->admin()->create(['business_id' => 1])))->assertForbidden();
+});
+
+it('leaves attendance out without attendance.view_all, or when the business has attendance off', function () {
+    [$b, $admin, $shop] = svBusiness();
+    DB::table('businesses')->where('id', $b->id)->update(['modules' => json_encode(['attendance'])]);
+    Entitlements::forget($b->fresh());
+    $role = BusinessContext::run($b, fn () => Role::create(['name' => 'Reports '.uniqid(), 'base_role' => 'admin', 'permissions' => ['reports.sales'], 'is_builtin' => false]));
+    $reports = User::factory()->admin()->create(['business_id' => $b->id, 'role_id' => $role->id]);
+    $data = $this->getJson('/api/v1/reports/performance', stHeaders($reports))->assertOk()->json('data');
+    expect($data['attendance'])->toBeFalse()->and($data['rows'][0]['days_present'])->toBeNull()->and($data['totals']['hours'])->toBeNull();
+
+    expect($this->getJson('/api/v1/reports/performance', stHeaders($admin))->json('data.attendance'))->toBeTrue();
+    DB::table('businesses')->where('id', $b->id)->update(['modules' => json_encode([])]);
+    Entitlements::forget($b->fresh());
+    expect($this->getJson('/api/v1/reports/performance', stHeaders($admin))->json('data.attendance'))->toBeFalse();
 });

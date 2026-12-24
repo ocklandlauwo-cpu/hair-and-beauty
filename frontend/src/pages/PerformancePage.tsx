@@ -47,6 +47,8 @@ export default function PerformancePage() {
     placeholderData: keepPreviousData,
   })
 
+  // Attendance columns only when the server includes them (permission and module).
+  const columns = data?.attendance === false ? COLUMNS.filter(c => c.key !== 'days_present' && c.key !== 'hours') : COLUMNS
   const rows = useMemo(() => {
     const out = [...(data?.rows ?? [])]
     out.sort((a, b) => {
@@ -68,9 +70,9 @@ export default function PerformancePage() {
     const wb = new Workbook()
     const ws = wb.addWorksheet('Performance')
     ws.addRow([`Employee performance ${data.period.from} to ${data.period.to}`])
-    ws.addRow(COLUMNS.map(c => c.label))
-    rows.forEach(r => ws.addRow(COLUMNS.map(c => (c.key === 'name' ? r.name : Number(r[c.key])))))
-    ws.addRow(COLUMNS.map(c => (c.key === 'name' ? 'Total' : Number((data.totals as Record<string, unknown>)[c.key]))))
+    ws.addRow(columns.map(c => c.label))
+    rows.forEach(r => ws.addRow(columns.map(c => (c.key === 'name' ? r.name : Number(r[c.key])))))
+    ws.addRow(columns.map(c => (c.key === 'name' ? 'Total' : Number((data.totals as Record<string, unknown>)[c.key]))))
     ws.getRow(2).font = { bold: true }
     const blob = new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
     const url = URL.createObjectURL(blob)
@@ -113,7 +115,7 @@ export default function PerformancePage() {
         <table className="w-full min-w-[1100px] text-sm">
           <thead className="bg-gray-50 text-xs text-gray-500">
             <tr>
-              {COLUMNS.map(c => (
+              {columns.map(c => (
                 <th key={c.key} className={`px-3 py-2 font-medium ${c.key === 'name' ? 'text-left' : 'text-right'}`}
                   aria-sort={sort.key === c.key ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
                   <button type="button" onClick={() => setSort(s => ({ key: c.key, desc: s.key === c.key ? !s.desc : c.key !== 'name' }))} className="hover:text-gray-800">
@@ -124,10 +126,10 @@ export default function PerformancePage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {rows.length === 0 && <tr><td colSpan={COLUMNS.length} className="px-3 py-6 text-center text-gray-400">No employees.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={columns.length} className="px-3 py-6 text-center text-gray-400">No employees.</td></tr>}
             {rows.map(r => (
               <tr key={r.user_id}>
-                {COLUMNS.map(c => (
+                {columns.map(c => (
                   <td key={c.key} className={`px-3 py-2 tabular-nums ${c.key === 'name' ? 'text-left' : 'text-right'} ${c.key === 'unaccounted_pages' && r.unaccounted_pages > 0 ? 'text-red-600' : ''}`}>
                     {c.key === 'name' ? <>{r.name}{!r.is_active && <span className="ml-1 text-xs text-gray-400">(inactive)</span>}</> : cell(r, c)}
                   </td>
@@ -138,7 +140,7 @@ export default function PerformancePage() {
           {data && (
             <tfoot className="bg-gray-50 font-medium">
               <tr>
-                {COLUMNS.map(c => (
+                {columns.map(c => (
                   <td key={c.key} className={`px-3 py-2 tabular-nums ${c.key === 'name' ? 'text-left' : 'text-right'}`}>{c.key === 'name' ? 'Total' : cell(data.totals, c)}</td>
                 ))}
               </tr>

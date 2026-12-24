@@ -28,7 +28,7 @@ beforeEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
   vi.mocked(performanceApi.get).mockResolvedValue({ data: { data: {
-    period: { from: '2026-12-01', to: '2026-12-24' }, rows,
+    period: { from: '2026-12-01', to: '2026-12-24' }, attendance: true, rows,
     totals: { ...zero, sales_count: 7, sales_value: '12000.00', unaccounted_pages: 40, wastage_entries: 1, wastage_cost: '600.00', days_present: 1, hours: '8.5' },
   } } } as never)
 })
@@ -48,6 +48,20 @@ describe('Employee performance', () => {
     expect(names()).toEqual(['Asha2', 'Barak'])
     await user.click(within(table).getByRole('button', { name: 'Sales' }))
     expect(names()).toEqual(['Barak', 'Asha2'])
+  })
+
+  it('hides the attendance columns when they are not included', async () => {
+    vi.mocked(performanceApi.get).mockResolvedValue({ data: { data: {
+      period: { from: '2026-12-01', to: '2026-12-24' }, attendance: false,
+      rows: rows.map(r => ({ ...r, days_present: null, hours: null })), totals: { ...zero, days_present: null, hours: null },
+    } } } as never)
+    signIn('admin', makeEntitlements(), { business_type: 'stationery' })
+    wrap(<PerformancePage />)
+    const table = await screen.findByRole('table')
+    await within(table).findByText('Asha')
+    expect(within(table).queryByRole('button', { name: 'Days present' })).toBeNull()
+    expect(within(table).queryByRole('button', { name: 'Hours' })).toBeNull()
+    expect(within(table).getByRole('button', { name: 'Unaccounted pages' })).toBeInTheDocument()
   })
 
   it('locks the Excel download when the plan has no exports', async () => {

@@ -18,12 +18,15 @@ export interface PerformanceRow {
   wastage_cost: string
   readings: number
   unaccounted_pages: number
-  days_present: number
-  hours: string
+  /** Null without attendance.view_all, or when the business has attendance off. */
+  days_present: number | null
+  hours: string | null
 }
 
 export interface PerformanceReport {
   period: { from: string; to: string }
+  /** Whether the attendance figures are included. */
+  attendance: boolean
   rows: PerformanceRow[]
   totals: Omit<PerformanceRow, 'user_id' | 'name' | 'role' | 'is_active'>
 }

@@ -8,6 +8,7 @@ use App\Models\MachineReading;
 use App\Support\BusinessContext;
 use App\Support\CounterReconciliation;
 use App\Support\Permissions;
+use App\Support\Subscription\Entitlements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -23,7 +24,8 @@ use Illuminate\Support\Facades\DB;
  *   assigned orders late now (confirmed or in progress past their deadline);
  * - wastage: approved entries they were responsible for, and the cost;
  * - counter gaps: unaccounted pages on the closed readings they recorded;
- * - attendance: days with a clock-in, and hours from the first clock-in to the last clock-out each day.
+ * - attendance: days with a clock-in, and hours from the first clock-in to the last clock-out each day;
+ *   only for attendance.view_all in a business with the attendance module and feature (else null).
  */
 class EmployeePerformanceController extends Controller
 {
@@ -73,7 +75,12 @@ class EmployeePerformanceController extends Controller
                 $gaps[$r->recorded_by]['pages'] = ($gaps[$r->recorded_by]['pages'] ?? 0) + max((int) $f['unaccounted'], 0);
             });
 
-        $attendance = $this->attendance($from, $to, $shop);
+        // Attendance only for those who may see everyone's, in a business with attendance on.
+        $user = $request->user();
+        $entitlements = Entitlements::forUser($user);
+        $withAttendance = $user->hasPermission('attendance.view_all')
+            && ($entitlements === null || ($entitlements->hasModule('attendance') && $entitlements->hasFeature('attendance')));
+        $attendance = $withAttendance ? $this->attendance($from, $to, $shop) : [];
 
         $ids = collect([$sales->keys(), $services->keys(), $completed->keys(), $assignedDone->keys(), $assignedLate->keys(),
             $wastage->keys(), array_keys($gaps), array_keys($attendance)])->flatten()->filter()->map(fn ($v) => (int) $v)->unique();
@@ -101,14 +108,15 @@ class EmployeePerformanceController extends Controller
             'wastage_cost' => $fmt($wastage[$u->id]->cost ?? 0),
             'readings' => (int) ($gaps[$u->id]['readings'] ?? 0),
             'unaccounted_pages' => (int) ($gaps[$u->id]['pages'] ?? 0),
-            'days_present' => (int) ($attendance[$u->id]['days'] ?? 0),
-            'hours' => number_format((float) ($attendance[$u->id]['hours'] ?? 0), 1, '.', ''),
+            'days_present' => $withAttendance ? (int) ($attendance[$u->id]['days'] ?? 0) : null,
+            'hours' => $withAttendance ? number_format((float) ($attendance[$u->id]['hours'] ?? 0), 1, '.', '') : null,
         ])->values();
 
         $sum = fn (string $k) => $rows->sum(fn ($r) => (float) $r[$k]);
 
         return response()->json(['data' => [
             'period' => ['from' => $from, 'to' => $to],
+            'attendance' => $withAttendance,
             'rows' => $rows,
             'totals' => [
                 'sales_count' => (int) $sum('sales_count'), 'sales_value' => $fmt($sum('sales_value')),
@@ -117,7 +125,8 @@ class EmployeePerformanceController extends Controller
                 'assigned_done' => (int) $sum('assigned_done'), 'assigned_late' => (int) $sum('assigned_late'),
                 'wastage_entries' => (int) $sum('wastage_entries'), 'wastage_cost' => $fmt($sum('wastage_cost')),
                 'readings' => (int) $sum('readings'), 'unaccounted_pages' => (int) $sum('unaccounted_pages'),
-                'days_present' => (int) $sum('days_present'), 'hours' => number_format($sum('hours'), 1, '.', ''),
+                'days_present' => $withAttendance ? (int) $sum('days_present') : null,
+                'hours' => $withAttendance ? number_format($sum('hours'), 1, '.', '') : null,
             ],
         ]]);
     }
